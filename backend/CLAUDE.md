@@ -6,16 +6,16 @@ Python (FastAPI) + SQLite. Конвенции, специфичные для `ba
 ## Commands
 
 ```bash
-cd backend && source venv/bin/activate
-python run.py              # Production server :8000
-python run.py --dev        # Dev server with reload
-pytest                     # Тесты — ВСЕГДА последовательно, не параллельно
+# Из корня репо, по одной команде за вызов
+env -C backend ./venv/bin/python run.py         # Production server :8000
+env -C backend ./venv/bin/python run.py --dev   # Dev server with reload
+env -C backend ./venv/bin/python -m pytest      # Тесты — ВСЕГДА последовательно, не параллельно
 ```
 
 Зависимости — с обновлением до свежих, как на выкладке и в CI:
 
 ```bash
-cd backend && ./venv/bin/pip install --upgrade --upgrade-strategy eager -r requirements.txt
+env -C backend ./venv/bin/pip install --upgrade --upgrade-strategy eager -r requirements.txt
 ```
 
 В `requirements.txt` — только нижние пороги, без точных версий. Простой
@@ -26,7 +26,7 @@ cd backend && ./venv/bin/pip install --upgrade --upgrade-strategy eager -r requi
 на том же порту 8000, сертификат `~/dev-ca/tailscale.{key,crt}`:
 
 ```bash
-cd backend && ./venv/bin/python run.py --dev --ssl
+env -C backend ./venv/bin/python run.py --dev --ssl
 ```
 
 `./venv/bin/python` напрямую, без `source venv/bin/activate`. Порт не
@@ -108,45 +108,6 @@ pyright                    # Полный прогон
   cast'ов потребуется.
 - Известные «чужие» проблемы (заглушены `# pyright: ignore`):
   lxml `etree`, `requests.compat`, Pydantic `Field(default_factory=...)`.
-
-## LSP (Python)
-
-Принцип «LSP вместо grep» из корневого `CLAUDE.md`. Для backend используется
-тот же language server, который читает `pyrightconfig.json` (см. выше — pyright).
-Работает на файлах `.py` в `backend/app/`.
-
-Типичные операции (через инструмент `LSP`):
-
-- `workspaceSymbol` — найти где определён символ во всём backend. Полезно для
-  «существует ли функция / класс / Pydantic-модель X», «в каком модуле она
-  объявлена».
-- `documentSymbol` — структура одного `.py`-файла: классы, функции, методы,
-  глобальные константы. Полезно для проверки «есть ли в роутере такой
-  endpoint», «какова структура DAL-модуля» без полного Read.
-- `findReferences` — все использования символа. Полезно для проверки «где
-  вызывается DAL-метод X», «кто импортирует service Y», «затронут ли мой
-  endpoint при рефакторинге типа Z».
-- `goToDefinition` — куда указывает имя при impl-чтении. Полезно для перехода
-  от router handler'а к DAL-функции.
-- `hover` — сигнатура и docstring. Полезно для проверки «совпадает ли
-  Pydantic-модель в роутере с тем, что я думал».
-- `incomingCalls` / `outgoingCalls` — кто вызывает функцию / кому она звонит.
-  Полезно для трассировки «service → DAL → SQL» при ревью изменений.
-
-**Особенность aiosql:** методы `Queries.get_books()`, `Queries.insert_book()`
-и т.п. генерируются динамически из `*.sql` файлов. Pyright их видит через
-stub'ы в `backend/typings/aiosql/`. LSP `workspaceSymbol` на конкретный DAL-метод
-их найдёт через stub-файл, но `goToDefinition` укажет на stub, не на реальный
-`.sql`-файл — это известное ограничение. Для понимания SQL — Read соответствующего
-`.sql`-файла в `backend/app/dal/`.
-
-Позиция в `LSP`-вызове — 1-based `line`/`character`. Курсор ставится на любой
-character внутри identifier'а символа.
-
-**Когда LSP не помогает:** проверка отсутствия конкретного текстового
-шаблона (`grep -n 'log.warning(' file.py`), дифф-сверка веток (`git diff main`),
-инспекция полного тела функции (Read), SQL-запросы в `.sql`-файлах
-(LSP их не индексирует — Read).
 
 ## SonarCloud
 
