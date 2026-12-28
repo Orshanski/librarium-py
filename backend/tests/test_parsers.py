@@ -22,8 +22,7 @@ def test_parse_fb2_with_cover():
     meta = parse_book(str(FIXTURES / "with-cover.fb2"), "fb2")
     assert meta.title == "Book With Cover"
     assert "Cover Writer" in meta.authors
-    assert meta.cover_data is not None
-    assert meta.cover_ext is not None
+    assert meta.cover is not None
 
 
 def test_parse_epub():
@@ -226,8 +225,9 @@ class TestEpubFieldExtractors:
 
 import base64
 import logging
+from app.covers.fb2 import find_cover as fb2_find_cover
+from app.covers.picture import CoverPicture
 from app.parsers.fb2 import (
-    NS as FB2_NS,
     _extract_title as fb2_extract_title,
     _extract_authors as fb2_extract_authors,
     _extract_series as fb2_extract_series,
@@ -237,7 +237,6 @@ from app.parsers.fb2 import (
     _extract_publisher as fb2_extract_publisher,
     _extract_pub_date as fb2_extract_pub_date,
     _extract_isbn as fb2_extract_isbn,
-    _extract_cover as fb2_extract_cover,
 )
 
 
@@ -415,9 +414,7 @@ class TestFb2FieldExtractors:
             title_info='<coverpage><image l:href="#c1"/></coverpage>',
             binaries='<binary xmlns="http://www.gribuser.ru/xml/fictionbook/2.0" id="c1" content-type="image/jpeg">' + b64 + '</binary>',
         )
-        data, ext = fb2_extract_cover(tree)
-        assert data == img_bytes
-        assert ext == "jpg"
+        assert fb2_find_cover(tree) == CoverPicture(img_bytes, "jpg")
 
     def test_fb2_cover_no_ns_binary_fallback(self):
         img_bytes = make_jpeg()
@@ -427,9 +424,7 @@ class TestFb2FieldExtractors:
             title_info='<coverpage><image l:href="#c2"/></coverpage>',
             binaries='<binary xmlns="" id="c2" content-type="image/jpeg">' + b64 + '</binary>',
         )
-        data, ext = fb2_extract_cover(tree)
-        assert data == img_bytes
-        assert ext == "jpg"
+        assert fb2_find_cover(tree) == CoverPicture(img_bytes, "jpg")
 
     def test_fb2_cover_png(self):
         img_bytes = make_png()
@@ -438,9 +433,7 @@ class TestFb2FieldExtractors:
             title_info='<coverpage><image l:href="#cpng"/></coverpage>',
             binaries='<binary xmlns="http://www.gribuser.ru/xml/fictionbook/2.0" id="cpng" content-type="image/png">' + b64 + '</binary>',
         )
-        data, ext = fb2_extract_cover(tree)
-        assert data == img_bytes
-        assert ext == "png"
+        assert fb2_find_cover(tree) == CoverPicture(img_bytes, "png")
 
     def test_fb2_cover_unrecognized_picture(self):
         img_bytes = b"TIFF_DATA"
@@ -449,19 +442,17 @@ class TestFb2FieldExtractors:
             title_info='<coverpage><image l:href="#ctiff"/></coverpage>',
             binaries='<binary xmlns="http://www.gribuser.ru/xml/fictionbook/2.0" id="ctiff" content-type="image/tiff">' + b64 + '</binary>',
         )
-        assert fb2_extract_cover(tree) == (None, None)
+        assert fb2_find_cover(tree) is None
 
     def test_fb2_cover_missing_coverpage(self):
         tree = _build_fb2()
-        assert fb2_extract_cover(tree) == (None, None)
+        assert fb2_find_cover(tree) is None
 
     def test_fb2_cover_invalid_base64(self, caplog):
-        with caplog.at_level(logging.WARNING, logger="app.parsers.fb2"):
+        with caplog.at_level(logging.WARNING, logger="librarium.covers.rule"):
             tree = _build_fb2(
                 title_info='<coverpage><image l:href="#cbad"/></coverpage>',
                 binaries='<binary xmlns="http://www.gribuser.ru/xml/fictionbook/2.0" id="cbad" content-type="image/jpeg">!!!NOT_VALID_BASE64!!!</binary>',
             )
-            data, ext = fb2_extract_cover(tree)
-        assert data is None
-        assert ext is None
-        assert any("Cannot extract FB2 cover" in r.message for r in caplog.records)
+            assert fb2_find_cover(tree) is None
+        assert any("Cannot find book cover" in r.message for r in caplog.records)

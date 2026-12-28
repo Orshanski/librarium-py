@@ -82,10 +82,10 @@ async def _save_cover_if_present(
     meta: ParsedMetadata, temp_id: str, temp_artifacts: list[str]
 ) -> str | None:
     """Write cover bytes to a temp file if present. Returns cover URL or None."""
-    if not (meta.cover_data and meta.cover_ext):
+    if meta.cover is None:
         return None
-    cover_path = temp_cover_path(temp_id, meta.cover_ext)
-    await asyncio.to_thread(Path(cover_path).write_bytes, meta.cover_data)
+    cover_path = temp_cover_path(temp_id, meta.cover.ext)
+    await asyncio.to_thread(Path(cover_path).write_bytes, meta.cover.data)
     temp_artifacts.append(cover_path)
     return cover_service.temp_cover_url(temp_id)
 

@@ -4,11 +4,18 @@
 VisibleMarkup.swift (`isBlank`).
 """
 import html
-from collections.abc import Iterable, Iterator
+import logging
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Protocol, TypeVar
 
 from lxml import etree  # pyright: ignore[reportAttributeAccessIssue]  # lxml stubs miss etree
+
+from ..logging_utils import safe as safe_log
+
+log = logging.getLogger("librarium.covers.rule")
+
+Found = TypeVar("Found")
 
 _ZERO_WIDTH = frozenset("\u200b\u200c\u200d\u2060\ufeff")
 
@@ -37,6 +44,15 @@ class Choice:
     address: str
     named: bool
     """Книга сама назвала картинку обложкой; иначе это картинка из начала текста."""
+
+
+def found_or_none(search: Callable[[], Found | None]) -> Found | None:
+    """Поиск обложки сорвался — книга считается книгой без обложки."""
+    try:
+        return search()
+    except Exception as e:
+        log.warning("Cannot find book cover: %s", safe_log(e))
+        return None
 
 
 def choose(source: CoverSource) -> Choice | None:

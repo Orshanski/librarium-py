@@ -1,6 +1,6 @@
 from lxml import etree  # pyright: ignore[reportAttributeAccessIssue]  # lxml stubs miss etree
 from ..covers.epub import EpubCover, open_epub
-from . import ParsedMetadata, cover_or_none, normalize_language
+from . import ParsedMetadata, normalize_language
 
 NS = {
     "pkg": "http://www.idpf.org/2007/opf",
@@ -104,5 +104,5 @@ def parse_epub(file_path: str) -> ParsedMetadata:
         meta.pub_date = _extract_pub_date(p)
         meta.series, meta.series_number = _extract_series(package.opf)
         meta.isbn = _extract_isbn(p)
-        meta.cover_data, meta.cover_ext = cover_or_none("EPUB", lambda: EpubCover(package).find())
+        meta.cover = EpubCover(package).find()
     return meta

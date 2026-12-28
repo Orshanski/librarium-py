@@ -39,17 +39,8 @@ def enrich_pdf(meta: ParsedMetadata, original_filename: str, file_path: str) -> 
     meta.genres = list(llm.genres) if llm.genres else meta.genres
 
     # Cover: try LLM cover_url first, fallback to first page render
-    if llm.cover_url:
-        cover_bytes, cover_ext = fetch_cover(llm.cover_url)
-        if cover_bytes:
-            meta.cover_data = cover_bytes
-            meta.cover_ext = cover_ext
-
-    if not meta.cover_data:
-        cover_bytes, cover_ext = render_cover(file_path)
-        if cover_bytes:
-            meta.cover_data = cover_bytes
-            meta.cover_ext = cover_ext
+    downloaded = fetch_cover(llm.cover_url) if llm.cover_url else None
+    meta.cover = downloaded or meta.cover or render_cover(file_path)
 
     # Title fallback
     if not meta.title:

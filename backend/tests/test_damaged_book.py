@@ -12,7 +12,7 @@ import pytest
 from app.config import LIBRARY_DIR
 from app.parsers import parse_book
 from tests._helpers import assert_error, assert_ok
-from tests._helpers.books import make_epub
+from tests._helpers.books import make_epub, page
 from tests._helpers.images import make_jpeg
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "books"
@@ -158,8 +158,10 @@ def test_pdf_with_password_is_not_damaged(tmp_path):
 
 def test_missing_optional_file_is_not_damage(admin_client):
     # Обложка не названа: её ищут по ориентирам оглавления, файла которого в архиве нет, а затем в тексте.
-    page = PAGE.replace("<body>", '<body><img src="pic.jpg"/>')
-    content = _epub(opf=OPF.replace(' properties="cover-image"', ""), page=page)
+    content = _epub(
+        opf=OPF.replace(' properties="cover-image"', ""),
+        page=PAGE.replace("<body>", '<body><img src="pic.jpg"/>'),
+    )
     answer = assert_ok(_upload(admin_client, content, "b.epub"))
     assert (answer["metadata"]["title"], bool(answer["coverUrl"])) == ("Книга", True)
 
@@ -171,11 +173,40 @@ def test_damage_outside_the_description_is_not_refused(admin_client, broken, has
     assert (answer["metadata"]["title"], bool(answer["coverUrl"])) == ("Книга", has_cover)
 
 
+def _replace_cover(client, book_id: int, cover: bytes) -> None:
+    chosen = {"file": ("new.jpg", cover, "image/jpeg")}
+    assert_ok(client.post(f"/api/books/{book_id}/cover", files=chosen))
+    assert_ok(client.put(f"/api/books/{book_id}", json={"commitCover": True}))
+
+
+def _create(client, temp_id: str) -> int:
+    body = {"tempIds": [temp_id], "coverTempId": None, "metadata": {"title": "Книга", "authors": "А"}}
+    return assert_ok(client.post("/api/books/create", json=body))["bookId"]
+
+
 def test_failed_cover_search_does_not_refuse_the_book(admin_client, tmp_path):
-    book = make_epub(tmp_path / "b.epub", {}, "")
-    with patch("app.parsers.epub.EpubCover", side_effect=ValueError("cover")):
-        answer = assert_ok(_upload(admin_client, book.read_bytes(), "b.epub"))
-    assert (answer["metadata"]["title"], answer["coverUrl"]) == ("Книга", None)
+    book = make_epub(tmp_path / "b.epub", {}, "").read_bytes()
+    with patch("app.covers.epub.choose", side_effect=ValueError("cover")):
+        answer = assert_ok(_upload(admin_client, book, "b.epub"))
+        assert (answer["metadata"]["title"], answer["coverUrl"]) == ("Книга", None)
+        book_id = _create(admin_client, answer["tempId"])
+        _replace_cover(admin_client, book_id, make_jpeg(color="blue"))
+    cover = parse_book(str(LIBRARY_DIR / str(book_id) / "book.epub"), "epub").cover
+    assert cover is not None and cover.data == make_jpeg(color="blue")
+
+
+@pytest.mark.parametrize("empty", ["nav.xhtml", "page.xhtml"])
+def test_empty_page_does_not_hinder_the_cover(admin_client, tmp_path, empty):
+    pages = {"nav.xhtml": page("<nav/>"), "page.xhtml": page("<p>Текст</p>"), empty: b""}
+    manifest = (
+        '<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>'
+        '<item id="page" href="page.xhtml" media-type="application/xhtml+xml"/>'
+    )
+    book = make_epub(tmp_path / "b.epub", pages, manifest, '<itemref idref="page"/>').read_bytes()
+    book_id = _create(admin_client, assert_ok(_upload(admin_client, book, "b.epub"))["tempId"])
+    _replace_cover(admin_client, book_id, make_jpeg(color="blue"))
+    cover = parse_book(str(LIBRARY_DIR / str(book_id) / "book.epub"), "epub").cover
+    assert cover is not None and cover.data == make_jpeg(color="blue")
 
 
 @pytest.mark.parametrize(("ext", "content"), [
@@ -192,9 +223,7 @@ def test_cover_of_a_damaged_book_changes_only_in_the_library(admin_client, ext, 
     (book_dir / f"book.{ext}").write_bytes(content)
 
     cover = make_jpeg(color="blue")
-    chosen = {"file": ("new.jpg", cover, "image/jpeg")}
-    assert_ok(admin_client.post(f"/api/books/{book_id}/cover", files=chosen))
-    assert_ok(admin_client.put(f"/api/books/{book_id}", json={"commitCover": True}))
+    _replace_cover(admin_client, book_id, cover)
 
     files = {path.name: path.read_bytes() for path in book_dir.iterdir()}
     assert files == {f"book.{ext}": content, "cover.jpg": cover}

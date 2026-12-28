@@ -6,6 +6,7 @@ import pytest
 from PIL import Image
 
 from app.cover_embedder import embed_cover_epub, embed_cover_fb2
+from app.covers.picture import CoverPicture
 from app.parsers import parse_book
 from tests._helpers.books import make_epub, make_fb2, page
 from tests._helpers.images import make_jpeg
@@ -25,12 +26,14 @@ SPINE_1 = '<itemref idref="p1"/>'
 SPINE_2 = '<itemref idref="p2"/>'
 
 
-def _epub_cover(path):
-    return parse_book(str(path), "epub").cover_data
+def _epub_cover(path) -> bytes | None:
+    cover = parse_book(str(path), "epub").cover
+    return cover.data if cover else None
 
 
-def _fb2_cover(path):
-    return parse_book(str(path), "fb2").cover_data
+def _fb2_cover(path) -> bytes | None:
+    cover = parse_book(str(path), "fb2").cover
+    return cover.data if cover else None
 
 
 def _pixel(data: bytes, x: float, y: float) -> tuple[int, ...]:
@@ -79,7 +82,12 @@ class TestEpubNamedCover:
     def test_kind_is_read_from_content(self, tmp_path):
         manifest = '<item id="a" href="cover_thumbnail" media-type="image/jpeg" properties="cover-image"/>'
         meta = parse_book(str(make_epub(tmp_path / "b.epub", {"cover_thumbnail": RED}, manifest)), "epub")
-        assert (meta.cover_data, meta.cover_ext) == (RED, "jpg")
+        assert meta.cover == CoverPicture(RED, "jpg")
+
+    @pytest.mark.parametrize("declared", ["Image/JPEG", " image/jpeg; charset=binary"])
+    def test_kind_is_declared_loosely(self, tmp_path, declared):
+        manifest = f'<item id="a" href="a.jpg" media-type="{declared}" properties="cover-image"/>'
+        assert _epub_cover(make_epub(tmp_path / "b.epub", {"a.jpg": RED}, manifest)) == RED
 
 
 class TestEpubLeadingPicture:
@@ -127,16 +135,14 @@ class TestUnrecognizedPicture:
     def test_epub(self, tmp_path):
         manifest = PAGE_1 + PICTURES.replace('id="b"', 'id="b" properties="cover-image"')
         files = {"a.jpg": RED, "b.jpg": UNRECOGNIZED, "p1.xhtml": page('<img src="a.jpg"/>')}
-        meta = parse_book(str(make_epub(tmp_path / "b.epub", files, manifest, SPINE_1)), "epub")
-        assert (meta.cover_data, meta.cover_ext) == (None, None)
+        assert _epub_cover(make_epub(tmp_path / "b.epub", files, manifest, SPINE_1)) is None
 
     def test_fb2(self, tmp_path):
         book = make_fb2(
             tmp_path / "b.fb2", '<section><image l:href="#a"/><p>Т</p></section>', {"a": RED, "b": UNRECOGNIZED},
             coverpage='<coverpage><image l:href="#b"/></coverpage>',
         )
-        meta = parse_book(str(book), "fb2")
-        assert (meta.cover_data, meta.cover_ext) == (None, None)
+        assert _fb2_cover(book) is None
 
 
 class TestSvgCover:
@@ -144,39 +150,38 @@ class TestSvgCover:
 
     def _cover(self, tmp_path, drawing: str, files: dict[str, bytes] | None = None):
         book = make_epub(tmp_path / "b.epub", {"img/cover.svg": drawing.encode(), **(files or {})}, self.ITEM)
-        return parse_book(str(book), "epub")
+        cover = parse_book(str(book), "epub").cover
+        assert cover is not None and cover.ext == "jpg"
+        return cover.data
 
     def test_styles_and_white_background(self, tmp_path):
-        meta = self._cover(
+        cover = self._cover(
             tmp_path,
             '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 200"><style>.box{fill:#00f}</style>'
             '<rect class="box" width="100" height="100"/></svg>',
         )
-        assert meta.cover_ext == "jpg" and meta.cover_data is not None
-        r, g, b = _pixel(meta.cover_data, 0.5, 0.25)
+        r, g, b = _pixel(cover, 0.5, 0.25)
         assert b > 200 and r < 60 and g < 60
-        assert min(_pixel(meta.cover_data, 0.5, 0.75)) > 240
+        assert min(_pixel(cover, 0.5, 0.75)) > 240
 
     def test_picture_from_archive(self, tmp_path):
-        meta = self._cover(
+        cover = self._cover(
             tmp_path,
             '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 20 20">'
             '<image width="20" height="20" xlink:href="../a.jpg"/></svg>',
             {"a.jpg": RED},
         )
-        assert meta.cover_data is not None
-        r, g, b = _pixel(meta.cover_data, 0.5, 0.5)
+        r, g, b = _pixel(cover, 0.5, 0.5)
         assert r > 200 and g < 60 and b < 60
 
     def test_unrecognized_picture_does_not_spoil_the_drawing(self, tmp_path):
-        meta = self._cover(
+        cover = self._cover(
             tmp_path,
             '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 20 20">'
             '<rect width="20" height="20" fill="#f00"/><image width="20" height="20" xlink:href="../a.jpg"/></svg>',
             {"a.jpg": UNRECOGNIZED},
         )
-        assert meta.cover_data is not None
-        r, g, b = _pixel(meta.cover_data, 0.5, 0.5)
+        r, g, b = _pixel(cover, 0.5, 0.5)
         assert r > 200 and g < 60 and b < 60
 
     def test_drawing_inside_page(self, tmp_path):

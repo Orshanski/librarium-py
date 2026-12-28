@@ -4,6 +4,11 @@ from app.enrichers.cover_fetcher import fetch_cover
 from tests._helpers.images import make_jpeg, make_png
 
 
+def _fetch(url: str) -> tuple[bytes | None, str | None]:
+    cover = fetch_cover(url)
+    return (cover.data, cover.ext) if cover else (None, None)
+
+
 def _mock_stream_response(status_code=200, content_type="image/jpeg", content=make_jpeg(), content_length=None, is_redirect=False, location=""):
     """Build a mock context manager returning a response-like object for httpx.stream."""
     resp = MagicMock()
@@ -32,7 +37,7 @@ def test_fetch_cover_jpeg_success():
     with patch("app.enrichers.cover_fetcher.is_safe_url", return_value=True), \
          patch("app.enrichers.cover_fetcher.httpx.stream") as mock_stream:
         mock_stream.return_value = _mock_stream_response()
-        data, ext = fetch_cover("https://cdn.ast.ru/cover.jpg")
+        data, ext = _fetch("https://cdn.ast.ru/cover.jpg")
     assert data is not None
     assert ext == "jpg"
     assert data.startswith(b"\xff\xd8\xff")
@@ -43,13 +48,13 @@ def test_fetch_cover_png_success():
     with patch("app.enrichers.cover_fetcher.is_safe_url", return_value=True), \
          patch("app.enrichers.cover_fetcher.httpx.stream") as mock_stream:
         mock_stream.return_value = _mock_stream_response(content_type="image/png", content=png_bytes)
-        data, ext = fetch_cover("https://example.com/cover.png")
+        data, ext = _fetch("https://example.com/cover.png")
     assert data == png_bytes
     assert ext == "png"
 
 
 def test_fetch_cover_empty_url_returns_none():
-    data, ext = fetch_cover("")
+    data, ext = _fetch("")
     assert data is None
     assert ext is None
 
@@ -57,7 +62,7 @@ def test_fetch_cover_empty_url_returns_none():
 def test_fetch_cover_non_http_scheme_returns_none():
     # javascript:, ftp://, file:// etc. — all rejected
     for url in ("javascript:alert(1)", "ftp://example.com/f.jpg", "file:///etc/passwd"):
-        data, ext = fetch_cover(url)
+        data, ext = _fetch(url)
         assert data is None
         assert ext is None
 
@@ -66,7 +71,7 @@ def test_fetch_cover_non_image_content_type_returns_none():
     with patch("app.enrichers.cover_fetcher.is_safe_url", return_value=True), \
          patch("app.enrichers.cover_fetcher.httpx.stream") as mock_stream:
         mock_stream.return_value = _mock_stream_response(content_type="text/html")
-        data, ext = fetch_cover("https://example.com/page.html")
+        data, ext = _fetch("https://example.com/page.html")
     assert data is None
     assert ext is None
 
@@ -76,7 +81,7 @@ def test_fetch_cover_rejected_by_content_length_header():
     with patch("app.enrichers.cover_fetcher.is_safe_url", return_value=True), \
          patch("app.enrichers.cover_fetcher.httpx.stream") as mock_stream:
         mock_stream.return_value = _mock_stream_response(content_length=50 * 1024 * 1024)
-        data, ext = fetch_cover("https://example.com/huge.jpg")
+        data, ext = _fetch("https://example.com/huge.jpg")
     assert data is None
     assert ext is None
 
@@ -87,7 +92,7 @@ def test_fetch_cover_rejected_by_streamed_size():
     with patch("app.enrichers.cover_fetcher.is_safe_url", return_value=True), \
          patch("app.enrichers.cover_fetcher.httpx.stream") as mock_stream:
         mock_stream.return_value = _mock_stream_response(content=huge_chunk, content_length="")
-        data, ext = fetch_cover("https://example.com/huge.jpg")
+        data, ext = _fetch("https://example.com/huge.jpg")
     assert data is None
     assert ext is None
 
@@ -96,7 +101,7 @@ def test_fetch_cover_http_error_returns_none():
     with patch("app.enrichers.cover_fetcher.is_safe_url", return_value=True), \
          patch("app.enrichers.cover_fetcher.httpx.stream") as mock_stream:
         mock_stream.side_effect = Exception("connection refused")
-        data, ext = fetch_cover("https://example.com/cover.jpg")
+        data, ext = _fetch("https://example.com/cover.jpg")
     assert data is None
     assert ext is None
 
@@ -122,7 +127,7 @@ def test_fetch_cover_follows_safe_redirect():
     with patch("app.enrichers.cover_fetcher.is_safe_url", return_value=True), \
          patch("app.enrichers.cover_fetcher.httpx.stream") as mock_stream:
         mock_stream.side_effect = responses
-        data, ext = fetch_cover("https://example.com/r")
+        data, ext = _fetch("https://example.com/r")
     assert data is not None
     assert ext == "jpg"
 
@@ -134,7 +139,7 @@ def test_fetch_cover_rejects_redirect_to_internal_ip():
     with patch("app.enrichers.cover_fetcher.is_safe_url", side_effect=lambda u: next(safe_url_results)), \
          patch("app.enrichers.cover_fetcher.httpx.stream") as mock_stream:
         mock_stream.return_value = _mock_stream_response(is_redirect=True, location="http://169.254.169.254/metadata")
-        data, ext = fetch_cover("https://example.com/r")
+        data, ext = _fetch("https://example.com/r")
     assert data is None
     assert ext is None
 
@@ -144,7 +149,7 @@ def test_fetch_cover_redirect_chain_limit():
     with patch("app.enrichers.cover_fetcher.is_safe_url", return_value=True), \
          patch("app.enrichers.cover_fetcher.httpx.stream") as mock_stream:
         mock_stream.return_value = _mock_stream_response(is_redirect=True, location="https://example.com/loop")
-        data, ext = fetch_cover("https://example.com/loop")
+        data, ext = _fetch("https://example.com/loop")
     assert data is None
     assert ext is None
 
@@ -164,7 +169,7 @@ def test_fetch_cover_redirect_without_location_returns_none():
     with patch("app.enrichers.cover_fetcher.is_safe_url", return_value=True), \
          patch("app.enrichers.cover_fetcher.httpx.stream") as mock_stream:
         mock_stream.return_value = _mock_stream_response(is_redirect=True, location="")
-        data, ext = fetch_cover("https://example.com/r")
+        data, ext = _fetch("https://example.com/r")
     assert data is None
     assert ext is None
 
@@ -190,7 +195,7 @@ def test_fetch_cover_malformed_content_length_falls_through():
     with patch("app.enrichers.cover_fetcher.is_safe_url", return_value=True), \
          patch("app.enrichers.cover_fetcher.httpx.stream") as mock_stream:
         mock_stream.return_value = cm
-        data, ext = fetch_cover("https://example.com/cover.jpg")
+        data, ext = _fetch("https://example.com/cover.jpg")
     assert data == body
     assert ext == "jpg"
 
@@ -216,7 +221,7 @@ def test_fetch_cover_content_type_with_charset_success():
     with patch("app.enrichers.cover_fetcher.is_safe_url", return_value=True), \
          patch("app.enrichers.cover_fetcher.httpx.stream") as mock_stream:
         mock_stream.return_value = cm
-        data, ext = fetch_cover("https://example.com/cover.jpg")
+        data, ext = _fetch("https://example.com/cover.jpg")
     assert data == body
     assert ext == "jpg"
 
@@ -234,7 +239,7 @@ def test_fetch_cover_relative_redirect_resolves():
     with patch("app.enrichers.cover_fetcher.is_safe_url", return_value=True), \
          patch("app.enrichers.cover_fetcher.httpx.stream") as mock_stream:
         mock_stream.side_effect = responses
-        data, ext = fetch_cover("https://example.com/books/1")
+        data, ext = _fetch("https://example.com/books/1")
     assert data == body
     assert ext == "jpg"
     # Second call must have been made with the absolute resolved URL
@@ -257,7 +262,7 @@ def test_fetch_cover_alternating_redirect_cycle_hits_limit():
 
     with patch("app.enrichers.cover_fetcher.is_safe_url", return_value=True), \
          patch("app.enrichers.cover_fetcher.httpx.stream", side_effect=_side_effect):
-        data, ext = fetch_cover(url_a)
+        data, ext = _fetch(url_a)
     assert data is None
     assert ext is None
 
@@ -276,7 +281,7 @@ def test_fetch_cover_ssrf_on_third_hop_rejects():
     with patch("app.enrichers.cover_fetcher.is_safe_url", side_effect=lambda u: next(safe_results)), \
          patch("app.enrichers.cover_fetcher.httpx.stream") as mock_stream:
         mock_stream.side_effect = responses
-        data, ext = fetch_cover("https://public.com/1")
+        data, ext = _fetch("https://public.com/1")
     assert data is None
     assert ext is None
 
@@ -299,7 +304,7 @@ def test_fetch_cover_missing_content_type_returns_none(caplog):
          patch("app.enrichers.cover_fetcher.is_safe_url", return_value=True), \
          patch("app.enrichers.cover_fetcher.httpx.stream") as mock_stream:
         mock_stream.return_value = cm
-        data, ext = fetch_cover("https://example.com/cover.jpg")
+        data, ext = _fetch("https://example.com/cover.jpg")
     assert data is None
     assert ext is None
     assert any("Missing content-type" in r.message for r in caplog.records)

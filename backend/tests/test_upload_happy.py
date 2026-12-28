@@ -141,8 +141,6 @@ class TestBuildUploadResponseSeriesNumber:
             publisher=None,
             pub_date=None,
             isbn=None,
-            cover_data=None,
-            cover_ext=None,
         )
         resp = _build_upload_response(meta, temp_id="t1", ext="fb2", temp_cover_url=None, duplicate=None)
         return resp.metadata.series_number

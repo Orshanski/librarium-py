@@ -74,7 +74,7 @@ def embed_cover_epub(file_path: Path, cover_bytes: bytes) -> None:
     with open_epub(file_path) as (zf, package):
         choice = EpubCover(package).choice
         item = package.item(choice.address) if choice is not None and choice.named else None
-        if item is not None and item.media_type != SVG_MEDIA_TYPE:
+        if item is not None and item.picture_type != SVG_MEDIA_TYPE:
             item.element.set("media-type", _IMAGE_JPEG)
             cover_path = item.path
         else:

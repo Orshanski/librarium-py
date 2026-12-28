@@ -1,6 +1,6 @@
 from lxml import etree  # pyright: ignore[reportAttributeAccessIssue]  # lxml stubs miss etree
 from ..covers.fb2 import find_cover, read_fb2
-from . import Cover, ParsedMetadata, cover_or_none, normalize_language
+from . import ParsedMetadata, normalize_language
 
 NS = {
     "fb": "http://www.gribuser.ru/xml/fictionbook/2.0",
@@ -101,10 +101,6 @@ def _extract_isbn(tree: etree._Element) -> str | None:
     return str(isbn[0]).strip() or None
 
 
-def _extract_cover(tree: etree._Element) -> Cover:
-    return cover_or_none("FB2", lambda: find_cover(tree))
-
-
 def parse_fb2(file_path: str) -> ParsedMetadata:
     tree = read_fb2(file_path)
     meta = ParsedMetadata()
@@ -117,5 +113,5 @@ def parse_fb2(file_path: str) -> ParsedMetadata:
     meta.publisher = _extract_publisher(tree)
     meta.pub_date = _extract_pub_date(tree)
     meta.isbn = _extract_isbn(tree)
-    meta.cover_data, meta.cover_ext = _extract_cover(tree)
+    meta.cover = find_cover(tree)
     return meta

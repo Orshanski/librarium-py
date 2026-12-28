@@ -5,7 +5,7 @@ from unittest.mock import patch
 import pytest
 from PIL import Image
 
-from app.covers.picture import on_white, stored_cover, to_jpeg
+from app.covers.picture import CoverPicture, on_white, read_cover, to_jpeg
 from app.enrichers.cover_fetcher import fetch_cover
 from app.parsers import parse_book
 from tests._helpers import assert_error, assert_ok
@@ -46,8 +46,7 @@ def _choose_by_hand(client, content: bytes, name: str, media_type: str):
 
 def _from_book(tmp_path, content: bytes, media_type: str = "image/jpeg"):
     manifest = f'<item id="a" href="a.bin" media-type="{media_type}" properties="cover-image"/>'
-    meta = parse_book(str(make_epub(tmp_path / "b.epub", {"a.bin": content}, manifest)), "epub")
-    return meta.cover_data, meta.cover_ext
+    return parse_book(str(make_epub(tmp_path / "b.epub", {"a.bin": content}, manifest)), "epub").cover
 
 
 class TestChosenByHand:
@@ -60,7 +59,7 @@ class TestChosenByHand:
         address = assert_ok(_choose_by_hand(admin_client, content, name, media_type))["tempCoverUrl"]
         shown = admin_client.get(address)
         assert shown.headers["content-type"] == "image/jpeg"
-        assert (shown.content, "jpg") == _from_book(tmp_path, content, media_type)
+        assert CoverPicture(shown.content, "jpg") == _from_book(tmp_path, content, media_type)
 
     def test_kind_is_read_from_content_and_not_from_name(self, admin_client):
         content = _picture("PNG")
@@ -75,6 +74,10 @@ class TestChosenByHand:
         assert shown.headers["content-type"] == "image/jpeg"
         assert _pixel(shown.content)[2] > 240
 
+    def test_declared_svg_is_drawn_whatever_the_file_starts_with(self, admin_client):
+        content = b"<!--" + b" " * 2000 + b"-->" + SVG
+        assert_ok(_choose_by_hand(admin_client, content, "cover.svg", "Image/SVG+xml; charset=utf-8"))
+
     @pytest.mark.parametrize("fmt", ["JPEG", "PNG", "GIF", "BMP", "TIFF"])
     def test_damaged_picture_is_refused(self, admin_client, fmt):
         # BMP и TIFF проверяет перевод в JPEG, остальные — чтение целиком. Краснеют все,
@@ -86,7 +89,7 @@ class TestChosenByHand:
 @pytest.mark.parametrize(("fmt", "ext"), [("JPEG", "jpg"), ("PNG", "png"), ("GIF", "gif")])
 def test_damaged_picture_of_a_book_is_kept(tmp_path, fmt, ext):
     content = _halved(fmt)
-    assert _from_book(tmp_path, content) == (content, ext)
+    assert _from_book(tmp_path, content) == CoverPicture(content, ext, damaged=True)
 
 
 class TestDownloadedForPdf:
@@ -98,11 +101,11 @@ class TestDownloadedForPdf:
             return fetch_cover("https://example.com/cover")
 
     def test_not_a_picture(self):
-        assert self._fetch(b"<html>gone</html>", "image/jpeg") == (None, None)
+        assert self._fetch(b"<html>gone</html>", "image/jpeg") is None
 
     def test_kind_is_read_from_content(self):
         content = _picture("PNG")
-        assert self._fetch(content, "image/jpeg") == (content, "png")
+        assert self._fetch(content, "image/jpeg") == CoverPicture(content, "png")
 
 
 class TestTransparency:
@@ -128,15 +131,15 @@ class TestTransparency:
     def test_original_keeps_transparency(self):
         # Ловит белый фон, положенный под саму обложку, а не только под миниатюру.
         content = _picture("PNG", "RGBA", self.CLEAR)
-        assert stored_cover(content, "image/png", lambda _address: None) == (content, "png")
+        assert read_cover(content, "image/png") == CoverPicture(content, "png")
 
 
 def test_kinds_outside_the_list_are_not_opened(tmp_path):
     # Для EPS Pillow запускает Ghostscript: содержимое чужой книги до него доходить не должно.
-    assert _from_book(tmp_path, _picture("EPS")) == (None, None)
+    assert _from_book(tmp_path, _picture("EPS")) is None
 
 
 def test_jpeg_is_stored_as_is():
     # Ловит повторное сжатие: в JPEG переводятся только виды, которых браузер не показывает.
     content = make_jpeg()
-    assert stored_cover(content, "image/jpeg", lambda _address: None) == (content, "jpg")
+    assert read_cover(content, "image/jpeg") == CoverPicture(content, "jpg")

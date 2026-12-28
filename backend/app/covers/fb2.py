@@ -9,8 +9,8 @@ from lxml import etree  # pyright: ignore[reportAttributeAccessIssue]  # lxml st
 from .. import xml_safe
 from ..exceptions import DamagedBookError
 from ..logging_utils import safe as safe_log
-from .picture import stored_cover
-from .rule import attribute, choose, local_name
+from .picture import CoverPicture, read_cover
+from .rule import attribute, choose, found_or_none, local_name
 
 log = logging.getLogger("librarium.covers.fb2")
 
@@ -48,14 +48,16 @@ def attachments(root: etree._Element) -> dict[str, etree._Element]:
     return found
 
 
-def find_cover(root: etree._Element) -> tuple[bytes | None, str | None]:
-    source = _Fb2Cover(root)
-    choice = choose(source)
-    if choice is None:
-        return None, None
-    binary = source.attachments[choice.address]
-    data = base64.b64decode(binary.text.strip())
-    return stored_cover(data, binary.get("content-type", ""))
+def find_cover(root: etree._Element) -> CoverPicture | None:
+    def search() -> CoverPicture | None:
+        source = _Fb2Cover(root)
+        choice = choose(source)
+        if choice is None:
+            return None
+        binary = source.attachments[choice.address]
+        return read_cover(base64.b64decode(binary.text.strip()), binary.get("content-type"))
+
+    return found_or_none(search)
 
 
 class _Fb2Cover:

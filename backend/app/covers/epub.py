@@ -17,8 +17,8 @@ from .. import xml_safe
 from ..exceptions import DamagedBookError
 from ..logging_utils import safe as safe_log
 from ..zip_utils import open_zip, safe_zip_read
-from .picture import SVG_MEDIA_TYPE, stored_cover
-from .rule import Choice, attribute, choose, local_name
+from .picture import SVG_MEDIA_TYPE, CoverPicture, picture_type, read_cover
+from .rule import Choice, attribute, choose, found_or_none, local_name
 
 log = logging.getLogger("librarium.covers.epub")
 
@@ -35,12 +35,9 @@ class ManifestItem:
     element: etree._Element
     path: str
     """Путь файла в архиве."""
-    media_type: str
+    picture_type: str | None
+    """None — файл не картинка."""
     properties: tuple[str, ...]
-
-    @property
-    def is_image(self) -> bool:
-        return self.media_type.startswith("image/")
 
 
 @dataclass(frozen=True)
@@ -67,7 +64,7 @@ class EpubPackage:
         self.items = [
             ManifestItem(
                 element, resolve(element.get("href", ""), self.opf_path),
-                element.get("media-type", ""), tuple(element.get("properties", "").split()),
+                picture_type(element.get("media-type")), tuple(element.get("properties", "").split()),
             )
             for element in self.manifest.iterfind("{*}item")
         ]
@@ -82,6 +79,16 @@ class EpubPackage:
 
     def has_file(self, path: str) -> bool:
         return path in self._names
+
+    def page(self, path: str) -> etree._Element | None:
+        """None — страницы нет в архиве, она пуста или не разбирается."""
+        data = self.read(path)
+        if data is None:
+            return None
+        try:
+            return xml_safe.page(data)
+        except etree.LxmlError:
+            return None
 
     def spine(self) -> Iterator[tuple[ManifestItem, bool]]:
         """Страницы книги; второе — страница стоит в порядке чтения."""
@@ -102,13 +109,13 @@ class EpubPackage:
         meta = next((m.get("content", "") for m in self.metadata.iterfind("{*}meta[@name='cover']")), "")
         guide = next((r.path for r in self._guide() if "cover" in r.types), "")
         candidates = (
-            next((item for item in self.items if "cover-image" in item.properties and item.is_image), None),
+            next((item for item in self.items if "cover-image" in item.properties and item.picture_type), None),
             self._by_id.get(meta) if meta else None,
             self.item(resolve(meta, self.opf_path)),
             self._by_id.get("cover-image"),
             self.item(guide),
         )
-        return next((item for item in candidates if item is not None and item.is_image), None)
+        return next((item for item in candidates if item is not None and item.picture_type), None)
 
     def _guide(self) -> list[_Reference]:
         return [
@@ -118,10 +125,9 @@ class EpubPackage:
 
     def _landmarks(self) -> list[_Reference]:
         navigation = self.navigation()
-        data = self.read(navigation.path) if navigation else None
-        if navigation is None or data is None:
+        root = self.page(navigation.path) if navigation else None
+        if navigation is None or root is None:
             return []
-        root = xml_safe.page(data)
         nav = next((n for n in root.iter("{*}nav") if "landmarks" in _epub_types(n)), None)
         if nav is None:
             return []
@@ -157,21 +163,22 @@ class EpubCover:
         self._bodies: dict[str, etree._Element | None] = {}
         self._page_paths: dict[etree._Element, str] = {}
         self._drawings: dict[str, etree._Element] = {}
-        self.choice: Choice | None = choose(self)
+        self.choice: Choice | None = found_or_none(lambda: choose(self))
 
-    def find(self) -> tuple[bytes | None, str | None]:
-        if self.choice is None:
-            return None, None
-        address = self.choice.address
+    def find(self) -> CoverPicture | None:
+        choice = self.choice
+        return found_or_none(lambda: self._picture(choice.address)) if choice else None
+
+    def _picture(self, address: str) -> CoverPicture | None:
         drawing = self._drawings.get(address)
         if drawing is not None:
             data = etree.tostring(drawing, encoding="utf-8", with_tail=False)
-            return stored_cover(data, SVG_MEDIA_TYPE, linked=lambda href: self._linked(href, self._page_path(drawing)))
+            return read_cover(data, SVG_MEDIA_TYPE, linked=lambda href: self._linked(href, self._page_path(drawing)))
         item = self._package.item(address)
         data = self._package.read(address)
         if item is None or data is None:
-            return None, None
-        return stored_cover(data, item.media_type, linked=lambda href: self._linked(href, address))
+            return None
+        return read_cover(data, item.picture_type, linked=lambda href: self._linked(href, address))
 
     def named_pictures(self) -> Iterator[str]:
         described = self._package.described_cover()
@@ -206,7 +213,7 @@ class EpubCover:
         if address in self._drawings:
             return True
         item = self._package.item(address)
-        return item is not None and item.is_image and self._package.has_file(address)
+        return item is not None and item.picture_type is not None and self._package.has_file(address)
 
     def is_heading(self, element: etree._Element) -> bool:
         name = local_name(element)
@@ -230,16 +237,12 @@ class EpubCover:
         return self._bodies[item.path]
 
     def _read_body(self, item: ManifestItem) -> etree._Element | None:
-        if item.media_type == SVG_MEDIA_TYPE:
+        if item.picture_type == SVG_MEDIA_TYPE:
             root = etree.Element("body")
             etree.SubElement(root, "img", src="/" + quote(item.path))
         else:
-            data = self._package.read(item.path)
-            if data is None:
-                return None
-            try:
-                root = xml_safe.page(data)
-            except etree.LxmlError:
+            root = self._package.page(item.path)
+            if root is None:
                 return None
         self._page_paths[root] = item.path
         return next((e for e in root.iter("{*}*") if local_name(e) == "body"), None)

@@ -2,7 +2,7 @@ import logging
 
 import httpx
 
-from ..covers.picture import picture_type, stored_cover
+from ..covers.picture import CoverPicture, picture_type, read_cover
 from ..ssrf import is_safe_url
 from ..logging_utils import safe as safe_log
 
@@ -76,13 +76,13 @@ def _stream_with_cap(response: httpx.Response, url: str) -> bytes | None:
     return b"".join(chunks)
 
 
-def _attempt(current_url: str) -> tuple[str | None, tuple[bytes, str] | None]:
+def _attempt(current_url: str) -> tuple[str | None, CoverPicture | None]:
     """One HTTP hop: GET, handle redirect/success/fail.
 
     Returns:
         (next_url, None) — redirect to next_url (caller does continue); next_url may be
             None if Location header is missing, which caller treats as fail.
-        (None, (cover, ext)) — success
+        (None, cover) — success
         (None, None) — any fail (HTTP error, missing/bad Content-Length, unsupported
             content-type, stream cap exceeded, not a picture, or exception)
     """
@@ -105,8 +105,7 @@ def _attempt(current_url: str) -> tuple[str | None, tuple[bytes, str] | None]:
             if body is None:
                 return (None, None)
 
-            cover, ext = stored_cover(body, media_type)
-            return (None, (cover, ext) if cover and ext else None)
+            return (None, read_cover(body, media_type))
     except Exception as e:
         log.warning(
             "Cover fetch failed for %s: %s",
@@ -115,27 +114,27 @@ def _attempt(current_url: str) -> tuple[str | None, tuple[bytes, str] | None]:
         return (None, None)
 
 
-def fetch_cover(url: str) -> tuple[bytes | None, str | None]:
-    """Download image from URL. Returns (bytes, ext) or (None, None) on failure.
+def fetch_cover(url: str) -> CoverPicture | None:
+    """Download image from URL. Returns None on failure.
 
     Redirects are followed manually with SSRF check on every hop, so a public
     URL that redirects to an internal IP gets rejected.
     """
     if not url or not url.startswith(("http://", "https://")):
-        return None, None
+        return None
 
     current_url = url
     for _ in range(MAX_REDIRECTS + 1):
         # SSRF check on every hop (initial URL + each redirect target)
         if not is_safe_url(current_url):
-            return None, None
+            return None
 
         next_url, result = _attempt(current_url)
         if result is not None:
             return result
         if next_url is None:
-            return None, None
+            return None
         current_url = next_url
 
     log.warning("Too many redirects starting from %s", safe_log(str(url)))
-    return None, None
+    return None
