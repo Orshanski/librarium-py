@@ -5,7 +5,7 @@ import { renderHook, act, waitFor } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { server } from "../test/msw/server";
 import { DEFAULT_SETTINGS, FONT_OPTIONS } from "../constants/reader-defaults";
-import { _resetDB, getSettings, saveSettings } from "../utils/offline-storage";
+import { _resetDB, getSettings, markSettingsSynced, saveSettings } from "../utils/offline-storage";
 import { useReaderSettings } from "./useReaderSettings";
 
 const deviceName = "desktop";
@@ -83,6 +83,14 @@ describe("useReaderSettings — unsynced local settings", () => {
     expect(sent).toEqual([{ settings: { fontSize: 20, theme: "dark" } }]);
     expect((await getSettings(deviceName))?.synced).toBe(true);
   });
+});
+
+// Зелёный и до правки; ловит отправку без проверки, отправлена ли уже запись.
+it("открытие книги не отправляет то, что уже на сервере", async () => {
+  await saveSettings(deviceName, { fontSize: 20 });
+  await markSettingsSynced(deviceName, { fontSize: 20 });
+  await openBook(mountSettings());
+  expect(sent).toEqual([]);
 });
 
 describe("useReaderSettings — шрифт из сохранённой записи", () => {

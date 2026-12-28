@@ -24,6 +24,10 @@ export interface UseReaderSettingsResult {
 // Шрифт по умолчанию раньше записывался так; в списке шрифтов такого значения нет, руками его не выбирали.
 const FORMER_DEFAULT_FONT = "Georgia, serif";
 
+function hasSettings<T extends { settings: Record<string, unknown> }>(source: T | null): source is T {
+  return Object.keys(source?.settings ?? {}).length > 0;
+}
+
 function settingsFromRecord(record: Record<string, unknown>): ReaderSettings {
   const settings = { ...DEFAULT_SETTINGS, ...record } as ReaderSettings;
   if (settings.fontFamily === FORMER_DEFAULT_FONT) settings.fontFamily = DEFAULT_SETTINGS.fontFamily;
@@ -34,19 +38,19 @@ export function useReaderSettings({ deviceName }: UseReaderSettingsOptions): Use
   const [settings, setSettings] = useState<ReaderSettings>(DEFAULT_SETTINGS);
 
   const applyLocalSettings = useCallback((localSettings: LocalSettings | null) => {
-    if (localSettings?.settings && Object.keys(localSettings.settings).length > 0) {
+    if (hasSettings(localSettings)) {
       setSettings(settingsFromRecord(localSettings.settings));
     }
   }, []);
 
   const syncSettingsWithServer = useCallback(async (localSettings: LocalSettings | null) => {
-    if (localSettings?.settings && Object.keys(localSettings.settings).length > 0) {
-      if (!localSettings.synced) await pushSettingsToServer(deviceName);
+    if (hasSettings(localSettings)) {
+      await pushSettingsToServer(deviceName);
       return;
     }
 
     const serverSettings = await getSettings().catch(() => null);
-    if (serverSettings?.settings && Object.keys(serverSettings.settings).length > 0) {
+    if (hasSettings(serverSettings)) {
       // No local settings — seed from server
       setSettings(settingsFromRecord(serverSettings.settings));
       await saveLocalSettings(deviceName, serverSettings.settings);
