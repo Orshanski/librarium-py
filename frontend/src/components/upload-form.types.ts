@@ -1,4 +1,5 @@
 import type { UploadDuplicate, UploadMetadata } from "@/api/endpoints/upload";
+import type { ErrorReason } from "@/api/error-reason";
 
 export type UploadDuplicateAction = "add-format" | "new-book";
 
@@ -11,7 +12,14 @@ export interface UploadEntry {
   progress: number;
   status: "uploading" | "ready" | "error";
   error?: string;
+  hasCover?: boolean;
 }
+
+export type SaveOutcome =
+  | { status: "saving" }
+  /** skipped — форматы, которые у книги уже есть. */
+  | { status: "saved"; skipped: string[] }
+  | { status: "failed"; reason: ErrorReason };
 
 export interface BookGroup {
   key: string;
@@ -19,5 +27,6 @@ export interface BookGroup {
   files: UploadEntry[];
   duplicate: UploadDuplicate | null;
   duplicateAction: UploadDuplicateAction | null;
-  hasDuplicateFormat: boolean;
+  /** null — книгу не сохраняли. */
+  outcome: SaveOutcome | null;
 }

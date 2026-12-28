@@ -2,17 +2,33 @@ import { useState } from "react";
 import {
   uploadTempFile, deleteTempUpload, createBookFromUpload,
 } from "@/api/endpoints/upload";
-import { addFormat } from "@/api/endpoints/books";
-import type { BookGroup, UploadEntry, UploadDuplicateAction } from "./upload-form.types";
+import { addFormats } from "@/api/endpoints/books";
+import { errorReason } from "@/api/error-reason";
+import type { BookGroup, SaveOutcome, UploadEntry, UploadDuplicateAction } from "./upload-form.types";
 import {
-  formatSize, groupKey, mergeMeta, updateFileInGroups,
-  groupHasReadyFormat, groupsShareReadyFormat,
+  coverFile, formatSize, groupKey, mergeMeta, splitByFormat, updateFileInGroups,
 } from "./upload-form.helpers";
+
+async function saveGroup(g: BookGroup): Promise<SaveOutcome> {
+  const { kept, repeated } = splitByFormat(g.files);
+  const files = { tempIds: kept.map((f) => f.tempId), coverTempId: coverFile(g)?.tempId ?? null };
+  const skipped = repeated.map((f) => f.format);
+  try {
+    if (g.duplicate && g.duplicateAction === "add-format") {
+      const added = await addFormats(g.duplicate.id, files);
+      skipped.push(...added.skipped);
+    } else {
+      await createBookFromUpload(files, g.metadata);
+    }
+    return { status: "saved", skipped: [...new Set(skipped)] };
+  } catch (err) {
+    console.warn("Failed to save uploaded book:", err);
+    return { status: "failed", reason: errorReason(err) };
+  }
+}
 
 export function useUploadGroups() {
   const [groups, setGroups] = useState<BookGroup[]>([]);
-  const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
   const [mergeSource, setMergeSource] = useState<string | null>(null);
 
   function handleFiles(fileList: FileList) {
@@ -32,12 +48,12 @@ export function useUploadGroups() {
         metadata: {
           title: file.name, authors: "", series: "", seriesNumber: "",
           description: "", language: "", tags: "", publisher: "",
-          pubDate: "", isbn: "", coverUrl: null,
+          pubDate: "", isbn: "",
         },
         files: [entry],
         duplicate: null,
         duplicateAction: null,
-        hasDuplicateFormat: false,
+        outcome: null,
       }]);
       uploadFile(id, file);
     }
@@ -63,15 +79,14 @@ export function useUploadGroups() {
         const updatedEntry: UploadEntry = {
           id, tempId: result.tempId, name: file.name,
           size: formatSize(file.size), format: fmt, progress: 100, status: "ready",
+          hasCover: result.hasCover,
         };
 
         if (existing) {
-          const hasDupeFmt = groupHasReadyFormat(existing, fmt);
           return without.map((g) => g.key === key ? {
             ...g,
             files: [...g.files, updatedEntry],
-            hasDuplicateFormat: g.hasDuplicateFormat || hasDupeFmt,
-            metadata: !g.metadata.coverUrl && meta.coverUrl ? meta : g.metadata,
+            metadata: !coverFile(g) && result.hasCover ? meta : g.metadata,
           } : g);
         }
         return [...without, {
@@ -80,7 +95,7 @@ export function useUploadGroups() {
           files: [updatedEntry],
           duplicate: result.duplicate,
           duplicateAction: null,
-          hasDuplicateFormat: false,
+          outcome: null,
         }];
       });
     } catch (e: unknown) {
@@ -96,7 +111,11 @@ export function useUploadGroups() {
       const updated: BookGroup[] = [];
       for (const g of prev) {
         const file = g.files.find((f) => f.id === fileId);
-        if (file?.tempId) {
+        if (!file) {
+          updated.push(g);
+          continue;
+        }
+        if (file.tempId) {
           deleteTempUpload(file.tempId).catch((err) => console.warn("Upload cleanup failed:", err));
         }
         const remaining = g.files.filter((f) => f.id !== fileId);
@@ -120,54 +139,23 @@ export function useUploadGroups() {
     });
   }
 
-  async function saveAsAddFormat(g: BookGroup): Promise<void> {
-    if (!g.duplicate) return;
-    const readyFiles = g.files.filter((f) => f.status === "ready");
-    for (const f of readyFiles) {
-      try {
-        await addFormat(g.duplicate.id, f.tempId);
-      } catch (err) {
-        console.warn("Failed to add format:", err);
-        alert("Не удалось добавить формат");
-      }
-    }
-  }
+  async function save(targets: BookGroup[]) {
+    const setOutcome = (keys: string[], outcome: SaveOutcome) =>
+      setGroups((prev) => prev.map((g) => keys.includes(g.key) ? { ...g, outcome } : g));
 
-  async function saveAsNewBook(g: BookGroup): Promise<void> {
-    const readyFiles = g.files.filter((f) => f.status === "ready");
-    if (readyFiles.length === 0) return;
-    const first = readyFiles[0];
-    try {
-      const created = await createBookFromUpload(first.tempId, g.metadata);
-      if (created) {
-        for (const f of readyFiles.slice(1)) {
-          try {
-            await addFormat(created.bookId, f.tempId);
-          } catch (err) {
-            console.warn("Failed to add format:", err);
-            alert("Не удалось добавить формат");
-          }
-        }
-      }
-    } catch (err) {
-      console.warn("Failed to create book:", err);
-      alert("Не удалось создать книгу");
+    setOutcome(targets.map((g) => g.key), { status: "saving" });
+    for (const g of targets) {
+      setOutcome([g.key], await saveGroup(g));
     }
   }
 
   async function saveAll() {
-    const ready = groups.filter((g) => g.files.some((f) => f.status === "ready"));
-    if (ready.length === 0) return;
-    setSaving(true);
-    for (const g of ready) {
-      if (g.duplicate && g.duplicateAction === "add-format") {
-        await saveAsAddFormat(g);
-      } else {
-        await saveAsNewBook(g);
-      }
-    }
-    setSaving(false);
-    setSaved(true);
+    setMergeSource(null);
+    await save(groups.filter((g) => g.files.some((f) => f.status === "ready")));
+  }
+
+  async function retry(key: string) {
+    await save(groups.filter((g) => g.key === key));
   }
 
   function mergeInto(targetKey: string) {
@@ -182,7 +170,6 @@ export function useUploadGroups() {
       const merged: BookGroup = {
         ...target,
         files: [...target.files, ...source.files],
-        hasDuplicateFormat: target.hasDuplicateFormat || groupsShareReadyFormat(target, source),
         metadata: mergeMeta(target.metadata, source.metadata),
       };
       return prev.filter((g) => g.key !== mergeSource).map((g) => g.key === targetKey ? merged : g);
@@ -194,7 +181,7 @@ export function useUploadGroups() {
     setGroups((prev) => prev.map((g) => g.key === key ? { ...g, duplicateAction: action } : g));
   }
 
-  function cancelAll() {
+  function clearAll() {
     for (const g of groups) {
       for (const f of g.files) {
         if (f.tempId) deleteTempUpload(f.tempId).catch((err) => console.warn("Upload cleanup failed:", err));
@@ -203,15 +190,9 @@ export function useUploadGroups() {
     setGroups([]);
   }
 
-  function resetSaved() {
-    setGroups([]);
-    setSaved(false);
-  }
-
   return {
-    groups, saving, saved, mergeSource,
-    handleFiles, removeFile, removeGroup, saveAll,
-    setMergeSource, mergeInto, setDuplicateAction,
-    cancelAll, resetSaved,
+    groups, mergeSource,
+    handleFiles, removeFile, removeGroup, saveAll, retry,
+    setMergeSource, mergeInto, setDuplicateAction, clearAll,
   };
 }

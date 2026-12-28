@@ -21,7 +21,6 @@ const FULL_METADATA: UploadResponse["metadata"] = {
   publisher: "",
   pubDate: "",
   isbn: "",
-  coverUrl: null,
 };
 
 function makeUploadHandler(overrides: Partial<UploadResponse> = {}) {
@@ -29,6 +28,7 @@ function makeUploadHandler(overrides: Partial<UploadResponse> = {}) {
     HttpResponse.json({
       tempId: "abc123",
       format: "FB2",
+      hasCover: false,
       metadata: FULL_METADATA,
       duplicate: null,
       ...overrides,
@@ -55,7 +55,7 @@ describe("mergeMeta", () => {
   const empty: UploadResponse["metadata"] = {
     title: "", authors: "", series: "", seriesNumber: "",
     description: "", language: "", tags: "", publisher: "",
-    pubDate: "", isbn: "", coverUrl: null,
+    pubDate: "", isbn: "",
   };
 
   it("prefers non-empty for pick fields", () => {
@@ -82,16 +82,6 @@ describe("mergeMeta", () => {
     const a = { ...empty, tags: "fiction,drama" };       // 2 tags, 13 chars
     const b = { ...empty, tags: "supercalifragilistic" }; // 1 tag, 20 chars
     expect(mergeMeta(a, b).tags).toBe("supercalifragilistic");
-  });
-
-  it("coverUrl: null in a falls back to b", () => {
-    const a = { ...empty, coverUrl: null };
-    const b = { ...empty, coverUrl: "/c.jpg" };
-    expect(mergeMeta(a, b).coverUrl).toBe("/c.jpg");
-  });
-
-  it("coverUrl: both null returns null", () => {
-    expect(mergeMeta({ ...empty, coverUrl: null }, { ...empty, coverUrl: null }).coverUrl).toBeNull();
   });
 
   it("target wins on tie (length-equal title)", () => {
@@ -144,7 +134,7 @@ describe("UploadForm", () => {
     });
   });
 
-  it("save all → POST /api/books/create fires with tempId and metadata", async () => {
+  it("save all → POST /api/books/create fires with tempIds and metadata", async () => {
     let capturedBody: unknown = null;
     const events: Array<{ bookId: number; book?: { id: number; title?: string } }> = [];
     domainEvents.subscribe("bookCreated", (payload) => events.push(payload));
@@ -169,7 +159,7 @@ describe("UploadForm", () => {
 
     await waitFor(() => {
       expect(capturedBody).toMatchObject({
-        tempId: "abc123",
+        tempIds: ["abc123"],
         metadata: expect.objectContaining({ title: "Test Book" }),
       });
     });
@@ -209,6 +199,7 @@ describe("UploadForm", () => {
         HttpResponse.json({
           tempId: "def456",
           format: "EPUB",
+          hasCover: false,
           metadata: { ...FULL_METADATA, title: "Second Book", authors: "Author Two" },
           duplicate: null,
         } satisfies UploadResponse)
@@ -240,7 +231,7 @@ describe("UploadForm", () => {
   it("duplicate warning: upload returns duplicate → UI shows duplicate book info", async () => {
     server.use(
       makeUploadHandler({
-        duplicate: { id: 42, title: "Existing Book", authors: [{ id: 1, name: "Some Author" }] },
+        duplicate: { id: 42, title: "Existing Book", authors: [{ id: 1, name: "Some Author" }], coverUrl: null },
       })
     );
 
@@ -333,7 +324,7 @@ describe("UploadForm", () => {
   it("duplicate-action toggle: clicking sets duplicateAction, switching toggles", async () => {
     server.use(
       makeUploadHandler({
-        duplicate: { id: 42, title: "Existing", authors: [{ id: 1, name: "X" }] },
+        duplicate: { id: 42, title: "Existing", authors: [{ id: 1, name: "X" }], coverUrl: null },
       })
     );
 
@@ -378,9 +369,9 @@ describe("UploadForm", () => {
     });
   });
 
-  it("save with duplicate=add-format multi-file: addFormat called per file, no createBookFromUpload", async () => {
+  it("save with duplicate=add-format multi-file: one add-format request with all files, no createBookFromUpload", async () => {
     let createCalls = 0;
-    const addFormatCalls: Array<{ id: string; tempId: string }> = [];
+    const addFormatCalls: Array<{ id: string; tempIds: string[] }> = [];
     const events: Array<{ book: { id: number }; changedFields: string[] }> = [];
     domainEvents.subscribe("bookUpdated", (payload) => events.push(payload));
     let n = 0;
@@ -391,14 +382,14 @@ describe("UploadForm", () => {
           tempId: `t-${n}`,
           format: n === 1 ? "FB2" : "EPUB",
           metadata: FULL_METADATA,
-          duplicate: { id: 42, title: "Existing", authors: [{ id: 1, name: "X" }] },
+          duplicate: { id: 42, title: "Existing", authors: [{ id: 1, name: "X" }], coverUrl: null },
         });
       }),
       http.post("/api/books/create", () => { createCalls += 1; return HttpResponse.json({ bookId: 100 }); }),
       http.post("/api/books/:id/add-format", async ({ params, request }) => {
-        const body = await request.json() as { tempId: string };
-        addFormatCalls.push({ id: params.id as string, tempId: body.tempId });
-        return HttpResponse.json({ ok: true, format: "FB2" });
+        const body = await request.json() as { tempIds: string[] };
+        addFormatCalls.push({ id: params.id as string, tempIds: body.tempIds });
+        return HttpResponse.json({ ok: true, added: ["FB2", "EPUB"], skipped: [] });
       })
     );
 
@@ -413,9 +404,9 @@ describe("UploadForm", () => {
     await user.click(screen.getByRole("button", { name: /Добавить как формат/ }));
     await user.click(screen.getByRole("button", { name: /Сохранить всё/i }));
 
-    await waitFor(() => expect(addFormatCalls.length).toBe(2));
+    await waitFor(() => expect(screen.getByText("Сохранена")).toBeInTheDocument());
+    expect(addFormatCalls).toEqual([{ id: "42", tempIds: ["t-1", "t-2"] }]);
     expect(createCalls).toBe(0);
-    expect(addFormatCalls.every((c) => c.id === "42")).toBe(true);
     expect(events).toEqual([]);
   });
 
@@ -444,13 +435,14 @@ describe("UploadForm", () => {
     expect(screen.getAllByTestId("upload-group")).toHaveLength(2);
   });
 
-  it("auto-group metadata pick: second upload with cover replaces first's null cover", async () => {
+  it("auto-group metadata pick: second upload with cover, first without", async () => {
     server.use(
       http.post("/api/upload", () =>
         HttpResponse.json({
           tempId: "t-1",
           format: "FB2",
-          metadata: { ...FULL_METADATA, title: "Same Title", authors: "Same Author", coverUrl: null },
+          hasCover: false,
+          metadata: { ...FULL_METADATA, title: "Same Title", authors: "Same Author" },
           duplicate: null,
         })
       )
@@ -468,7 +460,8 @@ describe("UploadForm", () => {
         HttpResponse.json({
           tempId: "t-2",
           format: "EPUB",
-          metadata: { ...FULL_METADATA, title: "Same Title", authors: "Same Author", coverUrl: "/uploads/cover/abc" },
+          hasCover: true,
+          metadata: { ...FULL_METADATA, title: "Same Title", authors: "Same Author" },
           duplicate: null,
         })
       )
@@ -479,14 +472,14 @@ describe("UploadForm", () => {
       const group = screen.getByTestId("upload-group");
       const img = group.querySelector("img");
       expect(img).not.toBeNull();
-      expect(img).toHaveAttribute("src", "/uploads/cover/abc");
+      expect(img).toHaveAttribute("src", "/api/uploads/cover/t-2");
     });
   });
 
   it("save button disabled when duplicate present without action chosen", async () => {
     server.use(
       makeUploadHandler({
-        duplicate: { id: 42, title: "Existing", authors: [{ id: 1, name: "X" }] },
+        duplicate: { id: 42, title: "Existing", authors: [{ id: 1, name: "X" }], coverUrl: null },
       })
     );
     const { container } = renderWithProviders(<UploadForm />);
@@ -521,11 +514,10 @@ describe("UploadForm", () => {
     expect(deleted).not.toContain("ready-1");
   });
 
-  it("error in addFormat: console.warn + alert + saving cleared", async () => {
-    const alertSpy = vi.spyOn(globalThis, "alert").mockImplementation(() => {});
+  it("error in addFormat: console.warn + reason on the card + saving cleared", async () => {
     server.use(
       makeUploadHandler({
-        duplicate: { id: 42, title: "Existing", authors: [{ id: 1, name: "X" }] },
+        duplicate: { id: 42, title: "Existing", authors: [{ id: 1, name: "X" }], coverUrl: null },
       }),
       http.post("/api/books/:id/add-format", () => HttpResponse.json({ detail: "fail" }, { status: 500 }))
     );
@@ -537,8 +529,9 @@ describe("UploadForm", () => {
     await user.click(screen.getByRole("button", { name: /Добавить как формат/ }));
     await user.click(screen.getByRole("button", { name: /Сохранить всё/i }));
 
-    await waitFor(() => expect(alertSpy).toHaveBeenCalledWith("Не удалось добавить формат"));
-    alertSpy.mockRestore();
+    await waitFor(() => expect(screen.getByText(/Не сохранена\. Ошибка на сервере/)).toBeInTheDocument());
+    expect(console.warn).toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: /Сохранение/ })).not.toBeInTheDocument();
   });
 
   it("resetSaved: «Загрузить ещё» clears saved state, ready for new upload", async () => {

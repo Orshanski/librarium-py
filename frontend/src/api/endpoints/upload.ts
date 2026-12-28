@@ -12,20 +12,28 @@ export interface UploadMetadata {
   publisher: string;
   pubDate: string;
   isbn: string;
-  coverUrl?: string | null;
 }
 
 export interface UploadDuplicate {
   id: number;
   title: string;
   authors: AuthorRef[];
+  /** null — у книги нет обложки. */
+  coverUrl: string | null;
 }
 
 export interface UploadResponse {
   tempId: string;
   format: string;
+  hasCover: boolean;
   metadata: UploadMetadata;
   duplicate: UploadDuplicate | null;
+}
+
+/** Загруженные файлы одной книги и тот из них, чья обложка показана на карточке. */
+export interface SavedFiles {
+  tempIds: string[];
+  coverTempId: string | null;
 }
 
 export interface UploadOptions {
@@ -104,11 +112,15 @@ export function deleteTempUpload(tempId: string): Promise<DeleteTempResponse> {
   return client<DeleteTempResponse>("DELETE", `/api/uploads/${tempId}`);
 }
 
+export function uploadedCoverUrl(tempId: string): string {
+  return `/api/uploads/cover/${tempId}`;
+}
+
 export function createBookFromUpload(
-  tempId: string,
+  files: SavedFiles,
   metadata: UploadMetadata,
 ): Promise<CreateBookResponse> {
   return client<CreateBookResponse>("POST", "/api/books/create", {
-    body: { tempId, metadata },
+    body: { ...files, metadata },
   });
 }

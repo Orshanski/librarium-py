@@ -6,7 +6,7 @@ import { renderWithProviders } from "@/test/render";
 import UploadActions from "../UploadActions";
 
 const baseProps = {
-  saved: false, saving: false, uploading: false,
+  saved: false, allSaved: false, saving: false, uploading: false,
   readyCount: 0, saveDisabledExtra: false,
   onSave: () => {}, onCancel: () => {}, onResetSaved: () => {},
 };
@@ -19,7 +19,7 @@ describe("UploadActions", () => {
   });
 
   it("saved → success footer with both nav buttons", () => {
-    renderWithProviders(<UploadActions {...baseProps} saved={true} />);
+    renderWithProviders(<UploadActions {...baseProps} saved={true} allSaved={true} />);
     expect(screen.getByText("Сохранено!")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "В каталог" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Загрузить ещё" })).toBeInTheDocument();

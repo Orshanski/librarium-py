@@ -2,7 +2,9 @@ import { useNavigate } from "react-router-dom";
 import { colors } from "../../theme";
 
 interface Props {
+  /** Сохранение кончилось, удачно или нет. */
   saved: boolean;
+  allSaved: boolean;
   saving: boolean;
   uploading: boolean;
   readyCount: number;
@@ -13,7 +15,7 @@ interface Props {
 }
 
 export default function UploadActions({
-  saved, saving, uploading, readyCount, saveDisabledExtra,
+  saved, allSaved, saving, uploading, readyCount, saveDisabledExtra,
   onSave, onCancel, onResetSaved,
 }: Readonly<Props>) {
   const navigate = useNavigate();
@@ -26,7 +28,7 @@ export default function UploadActions({
   if (saved) {
     return (
       <div style={{ display: "flex", gap: 12, alignItems: "center", marginTop: 8 }}>
-        <span style={{ fontSize: 14, color: colors.success }}>Сохранено!</span>
+        {allSaved && <span style={{ fontSize: 14, color: colors.success }}>Сохранено!</span>}
         <button onClick={() => navigate("/")} style={secondaryButtonStyle}>В каталог</button>
         <button onClick={onResetSaved} style={secondaryButtonStyle}>Загрузить ещё</button>
       </div>

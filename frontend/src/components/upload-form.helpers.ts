@@ -1,4 +1,4 @@
-import type { UploadMetadata } from "@/api/endpoints/upload";
+import { uploadedCoverUrl, type UploadMetadata } from "@/api/endpoints/upload";
 import type { BookGroup, UploadEntry } from "./upload-form.types";
 
 export function formatSize(bytes: number): string {
@@ -23,8 +23,33 @@ export function mergeMeta(a: UploadMetadata, b: UploadMetadata): UploadMetadata 
     publisher: pick(a.publisher, b.publisher),
     pubDate: pick(a.pubDate, b.pubDate),
     isbn: pick(a.isbn, b.isbn),
-    coverUrl: (a.coverUrl ?? null) || (b.coverUrl ?? null),
   };
+}
+
+/** Из файлов одного формата в книгу идёт первый. */
+export function splitByFormat(files: UploadEntry[]): { kept: UploadEntry[]; repeated: UploadEntry[] } {
+  const kept: UploadEntry[] = [];
+  const repeated: UploadEntry[] = [];
+  for (const file of files) {
+    if (file.status !== "ready") continue;
+    (kept.some((k) => k.format === file.format) ? repeated : kept).push(file);
+  }
+  return { kept, repeated };
+}
+
+export function hasRepeatedFormat(group: BookGroup): boolean {
+  return splitByFormat(group.files).repeated.length > 0;
+}
+
+/** Файл, обложка которого становится обложкой книги. */
+export function coverFile(group: BookGroup): UploadEntry | null {
+  return group.files.find((f) => f.hasCover) ?? null;
+}
+
+export function shownCoverUrl(group: BookGroup): string | null {
+  if (group.duplicateAction === "add-format" && group.duplicate?.coverUrl) return group.duplicate.coverUrl;
+  const file = coverFile(group);
+  return file && uploadedCoverUrl(file.tempId);
 }
 
 export function updateFileInGroups(
@@ -36,14 +61,4 @@ export function updateFileInGroups(
     ...g,
     files: g.files.map((f) => (f.id === fileId ? transform(f) : f)),
   }));
-}
-
-export function groupHasReadyFormat(group: BookGroup, format: string): boolean {
-  return group.files.some((f) => f.format === format && f.status === "ready");
-}
-
-export function groupsShareReadyFormat(a: BookGroup, b: BookGroup): boolean {
-  return a.files.some((af) =>
-    af.status === "ready" && b.files.some((bf) => bf.status === "ready" && bf.format === af.format)
-  );
 }

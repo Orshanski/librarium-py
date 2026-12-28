@@ -11,17 +11,17 @@ function makeGroup(overrides: Partial<BookGroup> = {}): BookGroup {
     metadata: {
       title: "Book", authors: "Author", series: "", seriesNumber: "",
       description: "", language: "ru", tags: "", publisher: "", pubDate: "", isbn: "",
-      coverUrl: null,
     },
     files: [{ id: "f1", tempId: "t1", name: "book.fb2", size: "1 KB", format: "FB2", progress: 100, status: "ready" }],
     duplicate: null,
     duplicateAction: null,
-    hasDuplicateFormat: false,
+    outcome: null,
     ...overrides,
   };
 }
 
 const handlers = {
+  saveStarted: false, saving: false, onRetry: () => {},
   onStartMerge: () => {}, onCancelMerge: () => {}, onPickAsTarget: () => {},
   onRemoveGroup: () => {}, onRemoveFile: () => {}, onSetDuplicateAction: () => {},
 };
@@ -39,13 +39,14 @@ describe("UploadGroupCard", () => {
     expect(screen.queryByText("Book")).not.toBeInTheDocument();
   });
 
-  it("hasDuplicateFormat=true → shows red warning", () => {
-    render(<UploadGroupCard group={makeGroup({ hasDuplicateFormat: true })} isMergeSource={false} isMergeTarget={false} showMergeButton={false} {...handlers} />);
+  it("two files of one format → shows red warning", () => {
+    const [file] = makeGroup().files;
+    render(<UploadGroupCard group={makeGroup({ files: [file, { ...file, id: "f2", tempId: "t2" }] })}isMergeSource={false} isMergeTarget={false} showMergeButton={false} {...handlers} />);
     expect(screen.getByText(/Одинаковый формат — дубликат будет пропущен/)).toBeInTheDocument();
   });
 
   it("duplicate present → DuplicateActionPicker rendered", () => {
-    const g = makeGroup({ duplicate: { id: 42, title: "Existing", authors: [{ id: 1, name: "X" }] } });
+    const g = makeGroup({ duplicate: { id: 42, title: "Existing", authors: [{ id: 1, name: "X" }], coverUrl: null } });
     render(<UploadGroupCard group={g} isMergeSource={false} isMergeTarget={false} showMergeButton={false} {...handlers} />);
     expect(screen.getByText(/Похожая книга/)).toBeInTheDocument();
   });
@@ -86,7 +87,7 @@ describe("UploadGroupCard", () => {
   });
 
   it("isMergeTarget=true + duplicate present → DuplicateActionPicker hidden", () => {
-    const g = makeGroup({ duplicate: { id: 42, title: "Existing", authors: [{ id: 1, name: "X" }] } });
+    const g = makeGroup({ duplicate: { id: 42, title: "Existing", authors: [{ id: 1, name: "X" }], coverUrl: null } });
     render(<UploadGroupCard group={g} isMergeSource={false} isMergeTarget={true} showMergeButton={false} {...handlers} />);
     expect(screen.queryByText(/Похожая книга/)).not.toBeInTheDocument();
   });
