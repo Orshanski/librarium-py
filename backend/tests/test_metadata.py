@@ -82,6 +82,20 @@ class TestCoverProxy:
         assert_error(resp, 403)
         assert asked == [self.URL]
 
+    @pytest.mark.parametrize("target", ["ftp://cv5.litres.ru/a.jpg", "file:///etc/passwd"])
+    def test_other_schemes_are_refused_the_same_at_every_step(self, reader_client, target):
+        direct = reader_client.get("/api/metadata/cover-proxy", params={"url": target})
+        redirected, asked = self._get(reader_client, answer(302, location=target))
+        for resp in (direct, redirected):
+            assert_error(resp, 400, message_matches="Обложку с этого адреса скачать нельзя")
+        assert asked == [self.URL]
+
+    def test_scheme_in_capitals_is_the_same_scheme(self, reader_client):
+        url = self.URL.replace("https", "HTTPS")
+        with answering({url: answer(content=b"picture", content_type="image/jpeg")}):
+            resp = reader_client.get("/api/metadata/cover-proxy", params={"url": url})
+        assert (resp.status_code, resp.content) == (200, b"picture")
+
     def test_allowed_host_with_internal_address_rejected(self, reader_client):
         inside = [(2, 1, 6, "", ("10.0.0.1", 0))]
         with patch("app.ssrf.socket.getaddrinfo", return_value=inside):

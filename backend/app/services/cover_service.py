@@ -116,7 +116,7 @@ def get_thumb(book_id: int, cover_path: str) -> str | None:
     Returns thumb path on success, or None on any failure. Caller (router)
     decides fallback (e.g. serve full cover when thumb generation failed).
     """
-    thumb_path = str(thumb.THUMBS_DIR / f"{book_id}.jpg")
+    thumb_path = thumb.path(book_id)
     try:
         if os.path.exists(thumb_path) and os.path.getmtime(thumb_path) >= os.path.getmtime(cover_path):
             return thumb_path

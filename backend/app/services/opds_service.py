@@ -3,6 +3,7 @@ import sqlite3
 from typing import Any, get_args
 from urllib.parse import urlencode
 
+from ..book_formats import file_extension
 from ..config.sort import SORT_CONFIG
 from ..covers.picture import COVER_MEDIA_TYPES
 from ..dal import books as books_dal
@@ -130,7 +131,7 @@ def _publication(row: PublicationRow) -> dict[str, Any] | None:
     publication: dict[str, Any] = {"metadata": metadata, "links": links}
     if row["cover_path"]:
         t = row["updated_at"]
-        ext = row["cover_path"].rsplit(".", 1)[-1].lower()
+        ext = file_extension(row["cover_path"])
         thumb: dict[str, Any] = {"href": _href(f"/opds/covers/{book_id}", t=t), "type": "image/jpeg"}
         full: dict[str, Any] = {"href": _href(f"/opds/covers/{book_id}", full=1, t=t),
                                 "type": COVER_MEDIA_TYPES.get(ext, "image/jpeg")}

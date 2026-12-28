@@ -8,10 +8,10 @@ from ..auth import CurrentUser, get_current_user, require_admin
 from ..config import MAX_COVER_SIZE
 from ..database import db_session
 from ..dtos.covers import CoverUploadResponse
-from ..file_size import too_large
 from ..services import cover_service
 from ..services.temp_files import temp_cover
 from ._file_responses import cover_response
+from ._uploads import read_upload
 from ._validators import TempIdStr
 
 log = logging.getLogger("librarium.covers")
@@ -36,13 +36,7 @@ async def upload_cover(
     db: Annotated[sqlite3.Connection, Depends(db_session)],
     file: Annotated[UploadFile, File()],
 ) -> CoverUploadResponse:
-    file.file.seek(0, 2)
-    size = file.file.tell()
-    file.file.seek(0)
-    if size > MAX_COVER_SIZE:
-        raise too_large("Файл обложки", size, MAX_COVER_SIZE)
-
-    content = await file.read()
+    content = await read_upload(file, "Файл обложки", MAX_COVER_SIZE)
     temp_id = cover_service.upload_temp(db, book_id, content, file.content_type or "")
     return CoverUploadResponse(coverTempId=temp_id, tempCoverUrl=cover_service.temp_cover_url(temp_id))
 

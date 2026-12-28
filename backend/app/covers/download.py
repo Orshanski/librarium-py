@@ -9,7 +9,7 @@ from ..config import MAX_COVER_SIZE
 from ..exceptions import BadInputError, ForbiddenError, UpstreamError
 from ..file_size import too_large
 from ..logging_utils import safe as safe_log
-from ..ssrf import is_safe_url
+from ..ssrf import is_http, is_safe_url
 from .picture import NOT_A_PICTURE, picture_type
 
 log = logging.getLogger("librarium.covers.download")
@@ -30,9 +30,9 @@ def download_cover(url: str, allowed_hosts: Collection[str] | None = None) -> tu
     Raises: BadInputError — не http, не картинка или больше предела; ForbiddenError — адрес не разрешён;
     UpstreamError — чужой сервер недоступен, ответил не 200 или перенаправляет без конца.
     """
-    if urlparse(url).scheme not in ("http", "https"):
-        raise BadInputError(_REFUSED)
     for _ in range(_MAX_REDIRECTS + 1):
+        if not is_http(url):
+            raise BadInputError(_REFUSED)
         if allowed_hosts is not None and urlparse(url).hostname not in allowed_hosts:
             raise ForbiddenError(_REFUSED)
         if not is_safe_url(url):

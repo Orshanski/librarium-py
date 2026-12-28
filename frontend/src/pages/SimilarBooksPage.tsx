@@ -14,6 +14,7 @@ import { useIsMobile } from "../responsive";
 import { getBook } from "../api/endpoints/books";
 import { fullCoverUrl } from "../api/endpoints/covers";
 import { getSimilar } from "../api/endpoints/similar";
+import { loadById } from "@/cache";
 import { failureText } from "@/api/error-reason";
 import { NotFoundError, UpstreamError } from "@/api/errors";
 import type { BookDetail } from "../types";
@@ -33,10 +34,12 @@ export default function SimilarBooksPage() {
   useEffect(() => {
     const controller = new AbortController();
 
-    Promise.all([
-      getBook(Number(id), controller.signal),
-      getSimilar(Number(id), controller.signal),
-    ])
+    const bookId = Number(id);
+
+    loadById(bookId, () => Promise.all([
+      getBook(bookId, controller.signal),
+      getSimilar(bookId, controller.signal),
+    ]), "Книга не найдена")
       .then(([bookData, similarData]) => {
         if (controller.signal.aborted) return;
         setBook(bookData.book);

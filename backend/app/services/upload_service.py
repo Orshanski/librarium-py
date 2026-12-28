@@ -7,7 +7,7 @@ import zipfile
 from dataclasses import dataclass
 from typing import cast
 
-from ..book_formats import BOOK_EXTENSIONS, file_extension, format_names
+from ..book_formats import BOOK_EXTENSIONS, file_extension, format_code, format_names
 from ..dtos.books import BookCreateData, DuplicateHit, DuplicateHitItem
 from ..dtos.upload import CreateBookMetadataIn, CreateBookMetadataOut, UploadParseResponse
 from ..exceptions import BadInputError
@@ -17,7 +17,7 @@ from ..zip_utils import open_zip, safe_zip_read
 from ..parsers import parse_book, ParsedMetadata
 from ..enrichers import enrich_metadata, resolve_genres
 from ..dal.books import (
-    create_book as dal_create_book, add_book_identifier, find_duplicates_by_title, require_book_row,
+    create_book as dal_create_book, find_duplicates_by_title, require_book_row,
 )
 from . import cover_service
 from .book_fields import prepare_fields
@@ -72,7 +72,7 @@ def _build_upload_response(
     """Assemble UploadParseResponse from parsed metadata and upload context."""
     return UploadParseResponse(
         temp_id=temp_id,
-        format=ext.upper(),
+        format=format_code(ext),
         cover_url=temp_cover_url,
         metadata=CreateBookMetadataOut(
             title=meta.title,
@@ -164,9 +164,6 @@ def create_book(
         place_books(db, folder, books)
         if cover:
             cover_service.put_cover(db, folder, cover)
-        isbn = fields.get("isbn")
-        if isbn:
-            add_book_identifier(db, book_id, "isbn", isbn)
 
     forget_temp_after_commit(db, [*temp_ids, cover_temp_id] if cover_temp_id else temp_ids)
     return book_id

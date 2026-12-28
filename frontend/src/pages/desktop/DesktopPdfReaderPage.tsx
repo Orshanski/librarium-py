@@ -106,7 +106,7 @@ export default function DesktopPdfReaderPage() {
   }, [bookReady, resumePosition, clearResumePosition]);
 
   if (loading && !bookBlob) return <ReaderLoadingScreen loadProgress={loadProgress} />;
-  if (error || openError || !bookBlob) return <ReaderErrorScreen error={error ?? openError}onBack={() => exitReader(navigate)} />;
+  if (error || openError || !bookBlob) return <ReaderErrorScreen error={error ?? openError} onBack={() => exitReader(navigate)} />;
 
   return (
     <div ref={containerRef} style={{ position: "relative", height: "100dvh", paddingTop: "env(safe-area-inset-top)", paddingBottom: "env(safe-area-inset-bottom)", backgroundColor: "#2a2a2a" }}>

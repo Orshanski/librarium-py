@@ -14,11 +14,11 @@ from ..dtos.upload import (
 )
 from ..events import EventScope, publish_domain_event_after_commit
 from ..exceptions import BadInputError
-from ..file_size import too_large
 from ..logging_utils import safe as safe_log
 from ..services import book_service
 from ..services.temp_files import delete_temp_files
 from ..services.upload_service import upload_and_parse, create_book, add_formats
+from ._uploads import read_upload
 from ._validators import TempIdStr
 
 log = logging.getLogger("librarium.upload")
@@ -37,14 +37,7 @@ async def upload_file(
         # Тот же текст до отправки файла показывает `hooks/useTempUpload.ts`.
         raise BadInputError(f"Формат файла не поддерживается, нужен {format_names(UPLOAD_EXTENSIONS)}")
 
-    # Check size before reading into memory
-    file.file.seek(0, 2)
-    size = file.file.tell()
-    file.file.seek(0)
-    if size > config.MAX_BOOK_SIZE:
-        raise too_large("Файл", size, config.MAX_BOOK_SIZE)
-
-    content = await file.read()
+    content = await read_upload(file, "Файл", config.MAX_BOOK_SIZE)
     result = await upload_and_parse(db, content, filename)
 
     log.info(

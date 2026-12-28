@@ -42,6 +42,7 @@ class BookCreateData(TypedDict):
     cover_path: NotRequired[str | None]
     author_ids: list[int]
     tag_ids: list[int]
+    isbn: NotRequired[str | None]
 
 
 class BookUpdateData(TypedDict, total=False):

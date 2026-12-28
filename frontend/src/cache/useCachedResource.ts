@@ -17,9 +17,12 @@ export type CachedResourceOptions = {
   context?: BookListContext;
 };
 
-/** Загрузка по номеру из адреса страницы: негодный номер (NaN) — «такого нет», сервер не спрашивается. */
-export function loadById<T>(id: number, load: () => Promise<T>): Promise<T> {
-  return Number.isNaN(id) ? Promise.reject(new NotFoundError(404, "Not found")) : load();
+/**
+ * Загрузка по номеру из адреса страницы: негодный номер (NaN) — «такого нет», сервер не спрашивается.
+ * `missing` — что сказать человеку там, где причина показывается текстом.
+ */
+export function loadById<T>(id: number, load: () => Promise<T>, missing = "Не найдено"): Promise<T> {
+  return Number.isNaN(id) ? Promise.reject(new NotFoundError(404, missing)) : load();
 }
 
 export function useCachedResource<T>(

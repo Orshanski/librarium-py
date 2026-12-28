@@ -16,6 +16,7 @@ export function useTempUpload() {
         throw new UnknownError(400, `Формат файла не поддерживается, нужен ${formatNames(uploadExtensions)}`);
       }
       if (file.size > maxUploadSize) {
+        // Тем же текстом отказывает сервер: `too_large` в file_size.py.
         throw new TooLargeError(
           413, `Файл слишком большой: ${formatSize(file.size)}, можно не больше ${formatSize(maxUploadSize)}`,
         );

@@ -18,9 +18,9 @@ function brokenDownload() {
   }));
 }
 
-async function openingError(): Promise<string | null> {
+async function openingError(bookId = "7"): Promise<string | null> {
   const { result } = renderHook(() => usePwaBookLoader({
-    bookId: "7", format: "fb2", deviceName: "mac",
+    bookId, format: "fb2", deviceName: "mac",
     onLocalDataLoaded: () => {}, onSyncNeeded: async () => {},
   }));
   await waitFor(() => expect(result.current.loading).toBe(false));
@@ -48,6 +48,10 @@ describe("Книга не открылась: что видит читатель
   ])("%s", async (_case, answer, text) => {
     server.use(http.get("/api/books/7/download", answer));
     expect(await openingError()).toBe(text);
+  });
+
+  it("негодный номер в адресе", async () => {
+    expect(await openingError("abc")).toBe("Книга не найдена");
   });
 
   it("файл скачан, сведения о книге — нет", async () => {

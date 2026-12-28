@@ -86,6 +86,21 @@ describe("SimilarBooksPage", () => {
     });
   });
 
+  it("негодный номер в адресе: книги нет, сервер не спрашивается", async () => {
+    const asked: string[] = [];
+    const refuse = ({ request }: { request: Request }) => {
+      asked.push(request.url);
+      return HttpResponse.json({ detail: [] }, { status: 422 });
+    };
+    server.use(http.get("/api/books/:id", refuse), http.get("/api/books/:id/similar", refuse));
+    renderWithProviders(
+      <Routes><Route path="/similar/:id" element={<SimilarBooksPage />} /></Routes>,
+      { initialEntries: ["/similar/abc"] },
+    );
+    expect(await screen.findByText("Не удалось загрузить рекомендации. Книга не найдена")).toBeInTheDocument();
+    expect(asked).toEqual([]);
+  });
+
   it("service_unavailable: shows error UI on 200 with business-state error, book metadata still visible", async () => {
     server.use(
       http.get("/api/books/42", () =>

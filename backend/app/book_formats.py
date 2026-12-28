@@ -11,7 +11,12 @@ def file_extension(filename: str) -> str:
     return os.path.splitext(filename)[1][1:].lower()
 
 
+def format_code(extension: str) -> str:
+    """Как формат называется в базе и на экране: «fb2» — «FB2»."""
+    return extension.upper()
+
+
 def format_names(extensions: tuple[str, ...]) -> str:
     """«FB2, EPUB, PDF или ZIP»; на страницах то же пишет `utils/upload-formats.ts`."""
-    *names, last = [ext.upper() for ext in extensions]
+    *names, last = map(format_code, extensions)
     return f"{', '.join(names)} или {last}"

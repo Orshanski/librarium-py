@@ -13,9 +13,16 @@ from .logging_utils import safe as safe_log
 log = logging.getLogger(__name__)
 
 
+def is_http(url: str) -> bool:
+    try:
+        return urlparse(url).scheme in ("http", "https")
+    except ValueError:
+        return False
+
+
 def is_safe_url(url: str) -> bool:
     """Reject URLs resolving to private/loopback/link-local IPs."""
-    if not url.startswith(("http://", "https://")):
+    if not is_http(url):
         log.warning("Rejected non-http(s) URL: %s", safe_log(str(url)))
         return False
     try:

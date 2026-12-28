@@ -6,7 +6,7 @@ import uuid
 from contextlib import suppress
 from dataclasses import dataclass
 
-from ..book_formats import BOOK_EXTENSIONS
+from ..book_formats import BOOK_EXTENSIONS, format_code
 from ..config import UPLOADS_DIR
 from ..covers.picture import COVER_MEDIA_TYPES, CoverPicture
 from ..exceptions import BadInputError
@@ -28,7 +28,7 @@ class TempBook:
 
     @property
     def format(self) -> str:
-        return self.ext.upper()
+        return format_code(self.ext)
 
 
 @dataclass(frozen=True)

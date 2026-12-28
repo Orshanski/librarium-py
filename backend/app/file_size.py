@@ -17,6 +17,9 @@ def _round_half_up(size: int, unit: int) -> int:
 
 
 def too_large(what: str, size: int | None, limit: int) -> BadInputError:
-    """`size` — None, если файл не дочитан и его размер неизвестен."""
+    """`size` — None, если файл не дочитан и его размер неизвестен.
+
+    Тот же текст до отправки файла показывает `hooks/useTempUpload.ts`.
+    """
     named = "" if size is None else f": {format_size(size)}"
     return BadInputError(f"{what} слишком большой{named}, можно не больше {format_size(limit)}")

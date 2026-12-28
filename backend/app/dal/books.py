@@ -125,7 +125,14 @@ def create_book(db: sqlite3.Connection, data: BookCreateData) -> int:
         queries.insert_book_author(db, book_id=book_id, author_id=aid)
     for tid in data.get("tag_ids", []):
         queries.insert_book_tag(db, book_id=book_id, tag_id=tid)
+    _set_isbn(db, book_id, data.get("isbn"))
     return book_id
+
+
+def _set_isbn(db: sqlite3.Connection, book_id: int, isbn: str | None) -> None:
+    queries.delete_book_identifier_isbn(db, book_id=book_id)
+    if isbn:
+        queries.insert_book_identifier(db, book_id=book_id, type="isbn", value=isbn)
 
 
 SCALAR_UPDATE_FIELDS = (
@@ -164,9 +171,7 @@ def update_book(db: sqlite3.Connection, book_id: int, data: BookUpdateData) -> N
             queries.insert_book_tag(db, book_id=book_id, tag_id=tid)
 
     if "isbn" in data:
-        queries.delete_book_identifier_isbn(db, book_id=book_id)
-        if data["isbn"]:
-            queries.insert_book_identifier(db, book_id=book_id, type="isbn", value=data["isbn"])
+        _set_isbn(db, book_id, data["isbn"])
 
 
 def delete_book(db: sqlite3.Connection, book_id: int) -> None:
@@ -294,10 +299,6 @@ def get_cover_path(db: sqlite3.Connection, book_id: int) -> str | None:
 
 def update_cover_path(db: sqlite3.Connection, book_id: int, cover_path: str) -> None:
     queries.update_cover_path(db, id=book_id, cover_path=cover_path)
-
-
-def add_book_identifier(db: sqlite3.Connection, book_id: int, id_type: str, value: str) -> None:
-    queries.insert_book_identifier(db, book_id=book_id, type=id_type, value=value)
 
 
 def find_duplicates_by_title(db: sqlite3.Connection, title: str) -> list[DuplicateHit]:

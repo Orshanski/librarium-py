@@ -4,6 +4,7 @@ import { useState, useRef, useEffect } from "react";
 import { LocalProgress, LocalSettings, getProgress, getSettings as getLocalSettings } from "../utils/offline-storage";
 import { getBook, setRead as apiSetRead } from "@/api/endpoints/books";
 import type { BookDetailResponse } from "@/api/endpoints/books";
+import { loadById } from "@/cache";
 import { errorReason } from "@/api/error-reason";
 import type { LoadProgress } from "../components/ReaderLoadingScreen";
 
@@ -153,7 +154,9 @@ export function useBookLoaderBase(
 
     (async () => {
       try {
-        const { localProgress, localSettings } = await loadLocalData(bookId, deviceName);
+        const { localProgress, localSettings } = await loadById(
+          bookId, () => loadLocalData(bookId, deviceName), "Книга не найдена",
+        );
         onLocalDataLoadedRef.current(localProgress, localSettings);
 
         const { blob, title: blobTitle, fromOffline } = await blobStrategyRef.current({
