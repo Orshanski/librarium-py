@@ -16,7 +16,7 @@ import { useOfflineBookIds } from "../hooks/useOfflineBookIds";
 import { useSeriesPage } from "../hooks/useSeriesPage";
 
 export default function SeriesPage() {
-  const { user } = useAuth();
+  const { isAdmin } = useAuth();
   const isMobile = useIsMobile();
 
   const {
@@ -45,7 +45,7 @@ export default function SeriesPage() {
     );
   }
 
-  const adminButton = user?.role === "admin" && series ? (
+  const adminButton = isAdmin && series ? (
     <button
       onClick={() => setShowAdmin(!showAdmin)}
       style={{

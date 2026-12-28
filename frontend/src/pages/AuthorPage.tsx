@@ -11,7 +11,7 @@ import { useIsMobile } from "../responsive";
 import { useAuthorPage } from "../hooks/useAuthorPage";
 
 export default function AuthorPage() {
-  const { user } = useAuth();
+  const { isAdmin } = useAuth();
   const isMobile = useIsMobile();
 
   const {
@@ -45,7 +45,7 @@ export default function AuthorPage() {
     </div>
   ) : undefined;
 
-  const adminButton = user?.role === "admin" && author ? (
+  const adminButton = isAdmin && author ? (
     <button
       onClick={() => setShowAdmin(!showAdmin)}
       style={{

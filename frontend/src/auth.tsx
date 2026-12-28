@@ -18,6 +18,7 @@ interface StoredAuth {
 
 interface AuthContextValue {
   user: User | null;
+  isAdmin: boolean;
   /** null — сервер их ещё не назвал. */
   uploadLimits: UploadLimits | null;
   loading: boolean;
@@ -71,6 +72,8 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
       .finally(() => setLoading(false));
   }, []);
 
+  const isAdmin = user?.role === "admin";
+
   async function login(username: string, password: string) {
     try {
       const data = await authApi.login({ username, password });
@@ -101,20 +104,20 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
   }
 
   return (
-    <AuthContext.Provider value={{ user, uploadLimits, loading, login, logout }}>
+    <AuthContext.Provider value={{ user, isAdmin, uploadLimits, loading, login, logout }}>
       {children}
     </AuthContext.Provider>
   );
 }
 
 export function ProtectedRoute({ children, adminOnly = false }: Readonly<{ children: ReactNode; adminOnly?: boolean }>) {
-  const { user, loading } = useAuth();
+  const { user, isAdmin, loading } = useAuth();
 
   if (loading) return <div style={{ textAlign: "center", padding: 48, color: "#666" }}>Загрузка...</div>;
   if (!user) {
     return <Navigate to="/login" replace />;
   }
-  if (adminOnly && user.role !== "admin") {
+  if (adminOnly && !isAdmin) {
     return <Navigate to="/" replace />;
   }
 

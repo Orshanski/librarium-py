@@ -22,7 +22,7 @@ export default function DesktopPageHeader({
   breadcrumb,
   actionSlot,
 }: PageHeaderProps) {
-  const { user } = useAuth();
+  const { user, isAdmin } = useAuth();
   const navigate = useNavigate();
   const headerRef = useRef<HTMLDivElement | null>(null);
   const meName = user?.displayName || user?.username || "";
@@ -157,7 +157,7 @@ export default function DesktopPageHeader({
           {sortOptions && sortValue !== undefined && onSortChange && (
             <SortSelect options={sortOptions} value={sortValue} onChange={onSortChange} />
           )}
-          {showUpload && user?.role === "admin" && (
+          {showUpload && isAdmin && (
             <Link
               to="/upload"
               style={{

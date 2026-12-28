@@ -158,6 +158,31 @@ describe("auth provider — /api/auth/me", () => {
   });
 });
 
+describe("auth provider — кто администратор", () => {
+  function AdminConsumer() {
+    const { isAdmin, loading } = useAuth();
+    if (loading) return <div data-testid="admin">loading</div>;
+    return <div data-testid="admin">{String(isAdmin)}</div>;
+  }
+
+  it.each([
+    ["admin", "true"],
+    ["reader", "false"],
+  ])("роль %s → %s", async (role, expected) => {
+    server.use(http.get("/api/auth/me", () => (
+      HttpResponse.json({ id: 1, username: "u", displayName: null, email: null, role })
+    )));
+    render(<AuthProvider><AdminConsumer /></AuthProvider>);
+    await waitFor(() => expect(screen.getByTestId("admin")).toHaveTextContent(expected));
+  });
+
+  it("никто не вошёл → false", async () => {
+    server.use(http.get("/api/auth/me", () => new HttpResponse(null, { status: 401 })));
+    render(<AuthProvider><AdminConsumer /></AuthProvider>);
+    await waitFor(() => expect(screen.getByTestId("admin")).toHaveTextContent("false"));
+  });
+});
+
 // Кнопка выхода нужна тестам выхода: базовый Consumer только показывает, кто вошёл.
 function LogoutConsumer() {
   const { user, loading, logout } = useAuth();
