@@ -120,6 +120,7 @@ describe("причина перемещения в relocate", () => {
   describe("«Страницы»", () => {
     beforeEach(() => open("paginated"));
 
+    // Зелёный и до правки; ловит версию, которая любое смахивание считает вернувшимся.
     it("палец перелистнул — snap", async () => {
       await layout.swipe(120, true);
       await settle();
