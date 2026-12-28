@@ -344,10 +344,16 @@ describe("reader settings", () => {
   it("getUnsyncedSettings returns unsynced only", async () => {
     await saveSettings("device-1", { fontSize: 18 });
     await saveSettings("device-2", { fontSize: 20 });
-    await markSettingsSynced("device-1");
+    await markSettingsSynced("device-1", { fontSize: 18 });
     const unsynced = await getUnsyncedSettings();
     expect(unsynced).toHaveLength(1);
     expect(unsynced[0].deviceType).toBe("device-2");
+  });
+
+  it("отправили одно, на устройстве уже другое — запись остаётся неотправленной", async () => {
+    await saveSettings("device-1", { fontSize: 20 });
+    await markSettingsSynced("device-1", { fontSize: 18 });
+    expect(await getSettings("device-1")).toMatchObject({ settings: { fontSize: 20 }, synced: false });
   });
 });
 

@@ -1,8 +1,8 @@
-import { useState, useRef, useEffect, ReactNode } from "react";
 import { colors } from "../theme";
 import type { ReaderSettings } from "../types/reader-settings";
 import { FONT_OPTIONS } from "../constants/reader-defaults";
 import ReaderChoiceButton from "./reader-choice-button";
+import ReaderRange from "./reader-range";
 
 const labelStyle: React.CSSProperties = {
   fontSize: 11,
@@ -13,47 +13,6 @@ const labelStyle: React.CSSProperties = {
   display: "block",
 };
 
-function DebouncedRange({
-  label,
-  value,
-  onCommit,
-  min,
-  max,
-  step,
-  debounceRef,
-}: Readonly<{
-  label: ReactNode;
-  value: number;
-  onCommit: (v: number) => void;
-  min: number;
-  max: number;
-  step: number;
-  debounceRef: React.RefObject<ReturnType<typeof setTimeout> | undefined>;
-}>) {
-  const [local, setLocal] = useState(value);
-  useEffect(() => { setLocal(value); }, [value]);
-
-  return (
-    <>
-      <span style={labelStyle}>{label}</span>
-      <input
-        type="range"
-        min={min}
-        max={max}
-        step={step}
-        value={local}
-        onChange={(e) => {
-          const v = Number(e.target.value);
-          setLocal(v);
-          clearTimeout(debounceRef.current);
-          debounceRef.current = setTimeout(() => onCommit(v), 150);
-        }}
-        style={{ width: "100%", marginBottom: 16, accentColor: colors.accent }}
-      />
-    </>
-  );
-}
-
 interface ReaderGeneralSettingsProps {
   settings: ReaderSettings;
   onChange: (s: ReaderSettings) => void;
@@ -63,10 +22,6 @@ const THEME_LABELS: Record<string, string> = { dark: "Тёмная", warm: "Тё
 const FLOW_LABELS: Record<string, string> = { paginated: "Страницы", scrolled: "Скролл" };
 
 export default function ReaderGeneralSettings({ settings, onChange }: Readonly<ReaderGeneralSettingsProps>) {
-  const debounceRef = useRef<ReturnType<typeof setTimeout>>(undefined);
-
-  useEffect(() => () => clearTimeout(debounceRef.current), []);
-
   function update(patch: Partial<ReaderSettings>) {
     onChange({ ...settings, ...patch });
   }
@@ -103,24 +58,26 @@ export default function ReaderGeneralSettings({ settings, onChange }: Readonly<R
         ))}
       </div>
 
-      <DebouncedRange
-        label={`Размер шрифта: ${settings.fontSize}px`}
+      <ReaderRange
+        label={() => `Размер шрифта: ${settings.fontSize}px`}
+        labelStyle={labelStyle}
         value={settings.fontSize}
         onCommit={(v) => update({ fontSize: v })}
         min={12}
         max={28}
         step={1}
-        debounceRef={debounceRef}
+        marginBottom={16}
       />
 
-      <DebouncedRange
-        label={`Межстрочный интервал: ${settings.lineSpacing.toFixed(1)}`}
+      <ReaderRange
+        label={() => `Межстрочный интервал: ${settings.lineSpacing.toFixed(1)}`}
+        labelStyle={labelStyle}
         value={settings.lineSpacing}
         onCommit={(v) => update({ lineSpacing: v })}
         min={1}
         max={2.5}
         step={0.1}
-        debounceRef={debounceRef}
+        marginBottom={16}
       />
 
       {/* Flow mode */}

@@ -5,6 +5,7 @@ import type { ReaderSettings, ReaderTheme } from "../../types/reader-settings";
 import { FONT_OPTIONS } from "../../constants/reader-defaults";
 import { flattenToc } from "../../utils/reader-toc";
 import ReaderChoiceButton from "../reader-choice-button";
+import ReaderRange from "../reader-range";
 
 const THEME_LABELS: Record<ReaderTheme, string> = {
   dark: "Тёмная",
@@ -25,9 +26,6 @@ export default function MobileReaderToolbar({
 }: Readonly<ReaderToolbarProps>) {
   const panelId = useId();
   const [panel, setPanel] = useState<null | "toc" | "settings">(null);
-  const [localFontSize, setLocalFontSize] = useState(settings.fontSize);
-  const [localLineSpacing, setLocalLineSpacing] = useState(settings.lineSpacing);
-  const debounceRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   const tocListRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -37,17 +35,8 @@ export default function MobileReaderToolbar({
     }
   }, [panel]);
 
-  useEffect(() => { setLocalFontSize(settings.fontSize); }, [settings.fontSize]);
-  useEffect(() => { setLocalLineSpacing(settings.lineSpacing); }, [settings.lineSpacing]);
-  useEffect(() => () => clearTimeout(debounceRef.current), []);
-
   function update(patch: Partial<ReaderSettings>) {
     onSettingsChange({ ...settings, ...patch });
-  }
-
-  function debouncedUpdate(patch: Partial<ReaderSettings>) {
-    clearTimeout(debounceRef.current);
-    debounceRef.current = setTimeout(() => update(patch), 150);
   }
 
   const progressPct = Math.round(fraction * 100);
@@ -259,21 +248,27 @@ export default function MobileReaderToolbar({
               </div>
 
               {/* Font size */}
-              <span style={labelStyle}>Размер шрифта: {localFontSize}px</span>
-              <input
-                type="range" min={14} max={32} step={1}
-                value={localFontSize}
-                onChange={(e) => { const v = Number(e.target.value); setLocalFontSize(v); debouncedUpdate({ fontSize: v }); }}
-                style={{ width: "100%", marginBottom: 20, accentColor: colors.accent }}
+              <ReaderRange
+                label={(shown) => `Размер шрифта: ${shown}px`}
+                labelStyle={labelStyle}
+                value={settings.fontSize}
+                onCommit={(v) => update({ fontSize: v })}
+                min={14}
+                max={32}
+                step={1}
+                marginBottom={20}
               />
 
               {/* Line spacing */}
-              <span style={labelStyle}>Межстрочный интервал: {localLineSpacing.toFixed(1)}</span>
-              <input
-                type="range" min={1} max={2.5} step={0.1}
-                value={localLineSpacing}
-                onChange={(e) => { const v = Number(e.target.value); setLocalLineSpacing(v); debouncedUpdate({ lineSpacing: v }); }}
-                style={{ width: "100%", marginBottom: 20, accentColor: colors.accent }}
+              <ReaderRange
+                label={(shown) => `Межстрочный интервал: ${shown.toFixed(1)}`}
+                labelStyle={labelStyle}
+                value={settings.lineSpacing}
+                onCommit={(v) => update({ lineSpacing: v })}
+                min={1}
+                max={2.5}
+                step={0.1}
+                marginBottom={20}
               />
 
               {/* Flow mode */}

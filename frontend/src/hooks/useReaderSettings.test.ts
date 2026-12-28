@@ -1,90 +1,87 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from "vitest";
+import "fake-indexeddb/auto";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderHook, act, waitFor } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { server } from "../test/msw/server";
-import { FONT_OPTIONS } from "../constants/reader-defaults";
+import { DEFAULT_SETTINGS, FONT_OPTIONS } from "../constants/reader-defaults";
+import { _resetDB, getSettings, saveSettings } from "../utils/offline-storage";
 import { useReaderSettings } from "./useReaderSettings";
-import type { LocalSettings } from "../utils/offline-storage";
-import type { ReaderSettings } from "@/types/reader-settings";
-
-// Mock offline-storage to avoid real IDB in hook tests
-vi.mock("../utils/offline-storage", () => ({
-  getSettings: vi.fn().mockResolvedValue(null),
-  saveSettings: vi.fn().mockResolvedValue(undefined),
-  markSettingsSynced: vi.fn().mockResolvedValue(undefined),
-}));
-
-import {
-  saveSettings as mockSaveLocalSettings,
-  markSettingsSynced as mockMarkSettingsSynced,
-} from "../utils/offline-storage";
-
-afterEach(() => {
-  server.resetHandlers();
-  vi.clearAllMocks();
-  vi.useRealTimers();
-});
 
 const deviceName = "desktop";
 
+/** Тела запросов на запись настроек в порядке прихода. */
+let sent: unknown[] = [];
+let sentKeepalive: boolean[] = [];
+
+beforeEach(async () => {
+  await _resetDB();
+  sent = [];
+  sentKeepalive = [];
+  server.use(
+    http.get("/api/reader/settings", () => HttpResponse.json({ settings: {} })),
+    http.put("/api/reader/settings", async ({ request }) => {
+      sentKeepalive.push(request.keepalive);
+      sent.push(await request.json());
+      return HttpResponse.json({ ok: true });
+    }),
+  );
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+function setOnline(value: boolean) {
+  vi.spyOn(navigator, "onLine", "get").mockReturnValue(value);
+}
+
+function mountSettings() {
+  return renderHook(() => useReaderSettings({ deviceName }));
+}
+
+type Mounted = ReturnType<typeof mountSettings>;
+
+function changeFontSize({ result }: Mounted, fontSize: number) {
+  act(() => { result.current.handleSettingsChange({ ...result.current.settings, fontSize }); });
+}
+
+/** То, что делает загрузчик при открытии книги: прочитать записанное на устройстве и свериться с сервером. */
+async function openBook({ result }: Mounted) {
+  const local = await getSettings(deviceName);
+  await act(async () => {
+    result.current.applyLocalSettings(local);
+    await result.current.syncSettingsWithServer(local);
+  });
+}
+
 describe("useReaderSettings — fresh device (no local settings)", () => {
   it("seeds state from server when no local settings exist", async () => {
-    const serverSettingsResponse = {
-      settings: { fontSize: 18, theme: "dark" },
-    };
-
     server.use(
-      http.get("/api/reader/settings", () =>
-        HttpResponse.json(serverSettingsResponse),
-      ),
+      http.get("/api/reader/settings", () => HttpResponse.json({ settings: { fontSize: 18, theme: "dark" } })),
     );
+    const mounted = mountSettings();
+    await openBook(mounted);
 
-    const localSettings: LocalSettings | null = null;
-    const { result } = renderHook(() => useReaderSettings({ deviceName }));
-
-    await act(async () => {
-      await result.current.syncSettingsWithServer(localSettings);
-    });
-
-    // After sync with no local settings, hook should adopt server settings
-    expect(result.current.settings).toMatchObject({ fontSize: 18, theme: "dark" });
-    expect(mockSaveLocalSettings).toHaveBeenCalledOnce();
-    await waitFor(() => {
-      expect(mockMarkSettingsSynced).toHaveBeenCalledOnce();
-    });
+    expect(mounted.result.current.settings).toMatchObject({ fontSize: 18, theme: "dark" });
+    expect(await getSettings(deviceName)).toMatchObject({ settings: { fontSize: 18, theme: "dark" }, synced: true });
+    expect(sent).toEqual([]);
   });
 });
 
 describe("useReaderSettings — unsynced local settings", () => {
-  it("pushes local settings to server when localSettings.synced=false", async () => {
-    let capturedBody: unknown = null;
-    server.use(
-      http.get("/api/reader/settings", () =>
-        HttpResponse.json({ settings: { fontSize: 16 } }),
-      ),
-      http.put("/api/reader/settings", async ({ request }) => {
-        capturedBody = await request.json();
-        return HttpResponse.json({ ok: true });
-      }),
-    );
+  it.each([
+    ["на сервере прежние", { fontSize: 16 }],
+    ["на сервере пусто", {}],
+  ])("открытие книги отправляет их: %s", async (_, onServer) => {
+    server.use(http.get("/api/reader/settings", () => HttpResponse.json({ settings: onServer })));
+    await saveSettings(deviceName, { fontSize: 20, theme: "dark" });
+    const mounted = mountSettings();
+    await openBook(mounted);
 
-    const localSettings: LocalSettings = {
-      deviceType: deviceName,
-      settings: { fontSize: 20, theme: "sepia" },
-      updatedAt: Date.now(),
-      synced: false,
-    };
-
-    const { result } = renderHook(() => useReaderSettings({ deviceName }));
-
-    await act(async () => {
-      await result.current.syncSettingsWithServer(localSettings);
-    });
-
-    // Should have pushed local settings to server
-    expect(capturedBody).toEqual({ settings: { fontSize: 20, theme: "sepia" } });
-    expect(mockMarkSettingsSynced).toHaveBeenCalledOnce();
+    expect(mounted.result.current.settings).toMatchObject({ fontSize: 20, theme: "dark" });
+    expect(sent).toEqual([{ settings: { fontSize: 20, theme: "dark" } }]);
+    expect((await getSettings(deviceName))?.synced).toBe(true);
   });
 });
 
@@ -96,14 +93,11 @@ describe("useReaderSettings — шрифт из сохранённой запи�
   it.each([
     ["Georgia, serif", georgia],
     [palatino, palatino],
-  ])("на устройстве «%s» — в настройках «%s»", (stored, shown) => {
-    const { result } = renderHook(() => useReaderSettings({ deviceName }));
-    act(() => {
-      result.current.applyLocalSettings({
-        deviceType: deviceName, settings: { fontFamily: stored, fontSize: 20 }, updatedAt: 1, synced: true,
-      });
-    });
-    expect(result.current.settings).toMatchObject({ fontFamily: shown, fontSize: 20 });
+  ])("на устройстве «%s» — в настройках «%s»", async (stored, shown) => {
+    await saveSettings(deviceName, { fontFamily: stored, fontSize: 20 });
+    const mounted = mountSettings();
+    await openBook(mounted);
+    expect(mounted.result.current.settings).toMatchObject({ fontFamily: shown, fontSize: 20 });
   });
 
   it.each([
@@ -113,35 +107,76 @@ describe("useReaderSettings — шрифт из сохранённой запи�
     server.use(
       http.get("/api/reader/settings", () => HttpResponse.json({ settings: { fontFamily: stored, fontSize: 20 } })),
     );
-    const { result } = renderHook(() => useReaderSettings({ deviceName }));
-    await act(async () => { await result.current.syncSettingsWithServer(null); });
-    expect(result.current.settings).toMatchObject({ fontFamily: shown, fontSize: 20 });
+    const mounted = mountSettings();
+    await openBook(mounted);
+    expect(mounted.result.current.settings).toMatchObject({ fontFamily: shown, fontSize: 20 });
   });
 });
 
-describe("useReaderSettings — debounced save on handleSettingsChange", () => {
-  it("calls saveSettings after 1500ms debounce", async () => {
-    vi.useFakeTimers();
+describe("useReaderSettings — изменение не пропадает", () => {
+  const changed = { ...DEFAULT_SETTINGS, fontSize: 22 };
 
+  it("книгу закрыли сразу после изменения — оно на устройстве и на сервере", async () => {
+    const mounted = mountSettings();
+    changeFontSize(mounted, 22);
+    mounted.unmount();
+
+    await waitFor(async () => {
+      expect(await getSettings(deviceName)).toMatchObject({ settings: changed, synced: true });
+    });
+    expect(sent).toEqual([{ settings: changed }]);
+    expect(sentKeepalive).toEqual([true]);
+  });
+
+  it("нет сети — остаётся на устройстве и уходит при следующем открытии", async () => {
+    setOnline(false);
+    const mounted = mountSettings();
+    changeFontSize(mounted, 22);
+    mounted.unmount();
+    await waitFor(async () => {
+      expect(await getSettings(deviceName)).toMatchObject({ settings: changed, synced: false });
+    });
+    expect(sent).toEqual([]);
+
+    setOnline(true);
+    await openBook(mountSettings());
+    expect(sent).toEqual([{ settings: changed }]);
+  });
+
+  it("второе изменение, пока первое в пути, — уходит после него и не считается отправленным раньше времени", async () => {
+    let answerFirst = () => {};
+    const firstAnswered = new Promise<void>((resolve) => { answerFirst = resolve; });
     server.use(
-      http.put("/api/reader/settings", () => HttpResponse.json({ ok: true })),
+      http.put("/api/reader/settings", async ({ request }) => {
+        sent.push(await request.json());
+        if (sent.length === 1) await firstAnswered;
+        return HttpResponse.json({ ok: true });
+      }),
     );
+    const mounted = mountSettings();
+    changeFontSize(mounted, 22);
+    await waitFor(() => expect(sent).toHaveLength(1));
+    changeFontSize(mounted, 24);
+    await waitFor(async () => expect((await getSettings(deviceName))?.settings.fontSize).toBe(24));
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(sent).toHaveLength(1);
 
-    const { result } = renderHook(() => useReaderSettings({ deviceName }));
-
-    act(() => {
-      const newSettings: ReaderSettings = { ...result.current.settings, fontSize: 22 };
-      result.current.handleSettingsChange(newSettings);
+    answerFirst();
+    await waitFor(async () => {
+      expect(await getSettings(deviceName)).toMatchObject({ settings: { fontSize: 24 }, synced: true });
     });
+    expect(sent).toEqual([{ settings: changed }, { settings: { ...changed, fontSize: 24 } }]);
+  });
 
-    // Should not have saved yet (debounce pending)
-    expect(mockSaveLocalSettings).not.toHaveBeenCalled();
+  it("сервер отказал — запись остаётся неотправленной, следующее изменение уходит", async () => {
+    server.use(http.put("/api/reader/settings", () => new HttpResponse(null, { status: 500 }), { once: true }));
+    const mounted = mountSettings();
+    changeFontSize(mounted, 22);
+    await waitFor(() => expect(console.warn).toHaveBeenCalled());
+    expect(await getSettings(deviceName)).toMatchObject({ settings: changed, synced: false });
 
-    // Advance timer past debounce threshold and flush promises
-    await act(async () => {
-      vi.advanceTimersByTime(1600);
-    });
-
-    expect(mockSaveLocalSettings).toHaveBeenCalledOnce();
+    changeFontSize(mounted, 24);
+    await waitFor(async () => expect((await getSettings(deviceName))?.synced).toBe(true));
+    expect(sent).toEqual([{ settings: { ...changed, fontSize: 24 } }]);
   });
 });
