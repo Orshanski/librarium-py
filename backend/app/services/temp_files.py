@@ -14,7 +14,7 @@ from ..covers.picture import COVER_MEDIA_TYPES, CoverPicture
 from ..exceptions import BadInputError
 from ..fs_utils import assert_within
 
-log = logging.getLogger("librarium.services.temp_cleanup")
+log = logging.getLogger("librarium.services.temp_files")
 
 # Grace period для lazy orphan-GC: файлы старше этого возраста считаются
 # осиротевшими и удаляются при следующем upload'е. Час — защита от гонок,

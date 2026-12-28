@@ -12,7 +12,7 @@ from ..database import add_after_commit_hook
 from ..exceptions import ConflictError
 from ..pdf_linearize import linearize_pdf_in_place
 from .book_folder import FolderChange
-from .temp_cleanup import TempBook, delete_temp_files, temp_book
+from .temp_files import TempBook, delete_temp_files, temp_book
 
 
 def temp_books(temp_ids: list[str]) -> list[TempBook]:

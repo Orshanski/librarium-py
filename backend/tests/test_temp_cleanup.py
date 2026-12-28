@@ -6,8 +6,8 @@ import pytest
 
 from app.covers.picture import CoverPicture
 from app.exceptions import BadInputError
-from app.services import temp_cleanup
-from app.services.temp_cleanup import (
+from app.services import temp_files
+from app.services.temp_files import (
     TempBook, TempCover, cleanup_old_uploads, delete_temp_files, find_temp_cover, save_temp_book, save_temp_cover,
     temp_book, temp_cover,
 )
@@ -16,7 +16,7 @@ from app.services.temp_cleanup import (
 @pytest.fixture(autouse=True)
 def uploads(tmp_path, monkeypatch):
     folder = tmp_path.resolve()
-    monkeypatch.setattr(temp_cleanup, "UPLOADS_DIR", folder)
+    monkeypatch.setattr(temp_files, "UPLOADS_DIR", folder)
     return folder
 
 
@@ -68,7 +68,7 @@ def test_old_files_are_removed_and_fresh_kept(uploads):
 
 
 def test_cleaning_without_the_folder(uploads, monkeypatch):
-    monkeypatch.setattr(temp_cleanup, "UPLOADS_DIR", uploads / "does-not-exist")
+    monkeypatch.setattr(temp_files, "UPLOADS_DIR", uploads / "does-not-exist")
     assert cleanup_old_uploads() == 0
 
 

@@ -3,7 +3,7 @@ from app.dal.books import get_book_file
 from app.services import book_file_writer
 from app.services.book_file_writer import place_books, taken_formats
 from app.services.book_folder import change_folder
-from app.services.temp_cleanup import TempBook
+from app.services.temp_files import TempBook
 
 
 class TestTakenFormats:

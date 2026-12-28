@@ -17,7 +17,7 @@ from .book_file_writer import (
 )
 from .book_folder import change_folder, delete_folder
 from .book_item_builder import row_to_book_card_item, row_to_book_detail_item
-from .temp_cleanup import temp_cover
+from .temp_files import temp_cover
 
 log = logging.getLogger("librarium.services.books")
 

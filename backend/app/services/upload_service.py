@@ -26,7 +26,7 @@ from .book_file_writer import (
 )
 from .book_folder import change_folder
 from .book_item_builder import cover_url
-from .temp_cleanup import cleanup_old_uploads, delete_temp_files, save_temp_book, save_temp_cover, temp_cover
+from .temp_files import cleanup_old_uploads, delete_temp_files, save_temp_book, save_temp_cover, temp_cover
 
 log = logging.getLogger("librarium.services.upload")
 

@@ -16,7 +16,7 @@ from ..exceptions import BadInputError, NotFoundError
 from ..logging_utils import safe as safe_log
 from . import thumb
 from .book_folder import FolderChange, stored_path
-from .temp_cleanup import TempCover, cleanup_old_uploads, delete_temp_cover, find_temp_cover, save_temp_cover
+from .temp_files import TempCover, cleanup_old_uploads, delete_temp_cover, find_temp_cover, save_temp_cover
 
 log = logging.getLogger("librarium.services.covers")
 

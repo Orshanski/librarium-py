@@ -17,7 +17,7 @@ from ..exceptions import BadInputError
 from ..file_size import too_large
 from ..logging_utils import safe as safe_log
 from ..services import book_service
-from ..services.temp_cleanup import delete_temp_files
+from ..services.temp_files import delete_temp_files
 from ..services.upload_service import upload_and_parse, create_book, add_formats
 from ._validators import TempIdStr
 
