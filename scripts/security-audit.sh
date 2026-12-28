@@ -1,39 +1,28 @@
 #!/bin/bash
-# Git pre-push hook: audit and auto-fix security vulnerabilities.
-# Blocks push if high-severity vulnerabilities remain after auto-fix.
+# Git pre-push hook: останавливает отправку, если в зависимостях есть уязвимости.
 #
-# Install (для новых клонов репо):
+# Установка (для новых клонов репо):
 #   ln -sf ../../scripts/security-audit.sh .git/hooks/pre-push
 
 REPO=$(git rev-parse --show-toplevel)
 FAILED=0
 
-# ── Python ──
+# В requirements.txt только нижние пороги: проверяются самые свежие версии, те же, что
+# встанут при выкладке. Обновлять здесь нечего.
 PIP_AUDIT="$REPO/backend/venv/bin/pip-audit"
-if [ -f "$PIP_AUDIT" ]; then
-    if ! "$PIP_AUDIT" -r "$REPO/backend/requirements.txt" 2>/dev/null; then
-        echo "⚠️  Python vulnerabilities found, attempting auto-fix..." >&2
-        "$PIP_AUDIT" -r "$REPO/backend/requirements.txt" --fix 2>/dev/null || true
-        if ! "$PIP_AUDIT" -r "$REPO/backend/requirements.txt" 2>/dev/null; then
-            FAILED=1
-        fi
-    fi
+if [ ! -x "$PIP_AUDIT" ]; then
+    echo "❌ Нет pip-audit, зависимости сервера не проверены. Поставить: requirements-dev.txt" >&2
+    FAILED=1
+elif ! "$PIP_AUDIT" -r "$REPO/backend/requirements.txt"; then
+    echo "❌ Зависимости сервера не прошли проверку." >&2
+    FAILED=1
 fi
 
-# ── npm ──
-if [ -f "$REPO/frontend/package.json" ]; then
-    if ! npm audit --prefix "$REPO/frontend" --audit-level=high 2>/dev/null; then
-        echo "⚠️  npm vulnerabilities found, attempting auto-fix..." >&2
-        npm audit fix --prefix "$REPO/frontend" 2>/dev/null || true
-        if ! npm audit --prefix "$REPO/frontend" --audit-level=high 2>/dev/null; then
-            FAILED=1
-        fi
-    fi
+if ! npm audit --prefix "$REPO/frontend" --audit-level=high; then
+    npm audit fix --prefix "$REPO/frontend"
+    # Отправляется уже готовый коммит: обновлённый package-lock.json в него не попадёт.
+    echo "❌ Зависимости сайта не прошли проверку. Что можно, обновлено: прогнать тесты, закоммитить package-lock.json и отправить снова." >&2
+    FAILED=1
 fi
 
-if [ "$FAILED" -ne 0 ]; then
-    echo "❌ Unfixable security vulnerabilities found. Fix them before pushing." >&2
-    exit 1
-fi
-
-exit 0
+exit "$FAILED"
