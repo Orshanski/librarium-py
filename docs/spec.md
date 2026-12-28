@@ -144,7 +144,7 @@ Read-side SQL returns nested objects directly — `authors`/`tags` as JSON array
 | Method | Endpoint | Auth | Description |
 |--------|----------|------|-------------|
 | GET | /api/books | reader | List — query: `sort`, `cursor`, `pageSize`, `authorIds`, `tagIds`, `seriesIds`, `language` (camelCase aliases via `Query(alias=...)`) |
-| GET | /api/books/{id} | reader | Detail (metadata, files, identifiers, `isbn`) |
+| GET | /api/books/{id} | reader | Detail (metadata, files, identifiers) |
 | PUT | /api/books/{id} | admin | Update metadata + manage formats (`addFormats`/`deleteFormats`/`coverTempId` in body) |
 | DELETE | /api/books/{id} | admin | Delete book + files |
 | GET | /api/books/{id}/similar | reader | Litres-backed similar books |

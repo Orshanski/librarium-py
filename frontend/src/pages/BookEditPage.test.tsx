@@ -132,6 +132,46 @@ describe("BookEditPage", () => {
     expect(putBody).toMatchObject({ isbn: "9780000000000" });
   });
 
+  it("карточка запомнена вкладкой до выкладки: правка меняет только то, что изменил человек", async () => {
+    setupAllHandlers();
+    // Все поля ответа сервера до ветки upload-page. Книга 77 в других тестах не открывается: иначе хранилище
+    // ответило бы из памяти, а не из sessionStorage.
+    sessionStorage.setItem("librarium_metadata_cache_book/77", JSON.stringify({
+      detail: { value: {
+        book: {
+          id: 77, title: "Книга", authors: [{ id: 1, name: "Автор Тестов" }], series: { id: 5, name: "Серия" },
+          seriesNumber: 2, coverPath: "/api/covers/77?t=2026-01-01 00:00:00", rating: 4, isRead: true,
+          tags: [{ id: 3, name: "Фэнтези" }], sortTitle: "Книга", description: "Описание", language: "ru",
+          publisher: "Издательство", pubDate: "2001", addedAt: "2026-01-01 00:00:00", updatedAt: "2026-01-01 00:00:00",
+          recapPath: null,
+        },
+        files: [{ id: 9, format: "FB2", fileSize: 1024 }],
+        identifiers: [{ type: "isbn", value: "978-0-000-00001-0" }],
+      } },
+    }));
+    let asked = false;
+    let putBody: unknown;
+    server.use(
+      http.get("/api/books/:id", () => { asked = true; return HttpResponse.error(); }),
+      http.get("/api/filter-options/series", () => HttpResponse.json({ series: [{ id: 5, name: "Серия" }] })),
+      http.get("/api/filter-options/tags", () => HttpResponse.json({ tags: [{ id: 3, name: "Фэнтези" }] })),
+      http.put("/api/books/:id", async ({ request }) => { putBody = await request.json(); return HttpResponse.json({ ok: true }); }),
+    );
+    renderWithProviders(
+      <Routes><Route path="/book/:id/edit" element={<BookEditPage />} /><Route path="/book/:id" element={null} /></Routes>,
+      { initialEntries: ["/book/77/edit"] },
+    );
+    await userEvent.type(await screen.findByDisplayValue("Книга"), " вторая");
+    await userEvent.click(screen.getByRole("button", { name: "Сохранить" }));
+
+    await waitFor(() => expect(putBody).toEqual({
+      title: "Книга вторая", authorIds: [1], seriesId: 5, seriesNumber: "2", tagIds: [3], description: "Описание",
+      language: "ru", publisher: "Издательство", pubDate: "2001", isbn: "978-0-000-00001-0",
+      addFormats: [], deleteFormats: [], coverTempId: null,
+    }));
+    expect(asked).toBe(false);
+  });
+
   it.each([[0, "0"], [1.5, "1.5"], [null, null]])("номер в серии %s уходит на сервер как написан", async (number, sent) => {
     setupAllHandlers();
     let putBody: Record<string, unknown> | undefined;
