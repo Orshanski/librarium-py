@@ -26,7 +26,8 @@ class BookCardItem(BaseModel):
     authors: list[AuthorRef]
     series: SeriesRef | None
     series_number: float | None
-    cover_path: str
+    cover_path: str | None
+    """Адрес обложки; None — у книги её нет."""
     rating: int | None
     is_read: bool
     tags: list[TagRef]

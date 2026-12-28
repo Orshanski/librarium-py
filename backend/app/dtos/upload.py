@@ -1,4 +1,6 @@
 """Upload request DTOs and Response DTOs."""
+from typing import Annotated
+
 from pydantic import BaseModel, Field
 
 from ._aliases import BODY_CONFIG, RESPONSE_CONFIG
@@ -20,7 +22,6 @@ class CreateBookMetadataIn(BaseModel):
     publisher: str = ""
     pub_date: str = ""
     isbn: str = ""
-    cover_url: str | None = None
 
 
 class CreateBookMetadataOut(BaseModel):
@@ -37,20 +38,22 @@ class CreateBookMetadataOut(BaseModel):
     publisher: str = ""
     pub_date: str = ""
     isbn: str = ""
-    cover_url: str | None = None
 
 
-class CreateBookBody(BaseModel):
+class UploadedFilesBody(BaseModel):
+    """Загруженные файлы одной книги и файл, чья обложка показана на карточке.
+
+    Этот файл может не входить в `temp_ids`: из двух файлов одного формата в книгу идёт один, а обложка
+    бывает только у другого. После записи удаляются все названные.
+    """
     model_config = BODY_CONFIG
 
-    temp_id: TempIdStr
+    temp_ids: Annotated[list[TempIdStr], Field(min_length=1)]
+    cover_temp_id: TempIdStr | None = None
+
+
+class CreateBookBody(UploadedFilesBody):
     metadata: CreateBookMetadataIn = Field(default_factory=CreateBookMetadataIn)  # pyright: ignore[reportArgumentType]
-
-
-class AddFormatBody(BaseModel):
-    model_config = BODY_CONFIG
-
-    temp_id: TempIdStr
 
 
 # ---------------------------------------------------------------------------
@@ -58,17 +61,23 @@ class AddFormatBody(BaseModel):
 # ---------------------------------------------------------------------------
 
 
-class UploadParseResponse(BaseModel):
-    """Response for POST /api/upload.
-
-    Wire: {tempId, format, metadata: {title, authors, series, seriesNumber,
-    description, language, tags, publisher, pubDate, isbn, coverUrl},
-    duplicate: {id, title, authors} | null}.
-    """
+class UploadedFileResponse(BaseModel):
+    """Response for POST /api/uploads."""
     model_config = RESPONSE_CONFIG
 
     temp_id: str
     format: str
+
+
+class UploadParseResponse(UploadedFileResponse):
+    """Response for POST /api/upload.
+
+    Wire: {tempId, format, metadata: {title, authors, series, seriesNumber,
+    description, language, tags, publisher, pubDate, isbn},
+    coverUrl, duplicate: {id, title, authors, coverUrl} | null}.
+    """
+    cover_url: str | None
+    """None — в файле нет обложки."""
     metadata: CreateBookMetadataOut
     duplicate: DuplicateHitItem | None = None
 
@@ -85,4 +94,6 @@ class AddFormatResponse(BaseModel):
     model_config = RESPONSE_CONFIG
 
     ok: bool = True
-    format: str
+    added: list[str]
+    skipped: list[str]
+    """Форматы, которые у книги уже были."""

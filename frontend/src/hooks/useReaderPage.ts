@@ -5,6 +5,7 @@ import { useReaderSettings } from "./useReaderSettings";
 import { useReaderPosition } from "./useReaderPosition";
 import { useBookLoader } from "./useBookLoader";
 import { usePwaBookLoader } from "./usePwaBookLoader";
+import { useOpenFailure } from "./useOpenFailure";
 import { useReaderSessionFlag } from "./useReaderSessionFlag";
 import { useReaderLifecycle } from "./useReaderLifecycle";
 import { useIsPwa } from "./useIsPwa";
@@ -54,6 +55,8 @@ export function useReaderPage() {
     bookId: id, format, deviceName, onLocalDataLoaded, onSyncNeeded,
   });
 
+  const { openError, handleOpenFailed } = useOpenFailure(bookBlob);
+
   useReaderSessionFlag();
 
   const [fraction, setFraction] = useState(0);
@@ -96,11 +99,11 @@ export function useReaderPage() {
     readerRef,
     // Data (from hooks)
     bookBlob, bookTitle, settings, initialPosition,
-    loading, loadProgress, error,
+    loading, loadProgress, error: error ?? openError,
     handleSavePosition, handleSettingsChange,
     // UI state
     fraction, tocItems, currentTocHref, bookReady, toolbarVisible,
     // Callbacks
-    handleRelocate, handleTocSelect, handleReady, toggleToolbar,
+    handleRelocate, handleTocSelect, handleReady, handleOpenFailed, toggleToolbar,
   };
 }

@@ -7,6 +7,7 @@ import aiosql
 from ..config.sort import SORT_CONFIG
 from ..database import dict_from_row, dicts_from_rows
 from ..dtos.shelves import ShelfBaseRow, ShelfDetailRow, ShelfRow
+from ..exceptions import NotFoundError
 from ._parsers import parse_book_row_aggregates
 from .sort import resolve_order_clause
 
@@ -38,10 +39,10 @@ def get_shelf_by_id(
     shelf_id: int,
     user_id: int,
     sort: str,
-) -> ShelfDetailRow | None:
+) -> ShelfDetailRow:
     shelf = dict_from_row(queries.get_shelf_header(db, id=shelf_id, uid=user_id))
-    if not shelf:
-        return None
+    if shelf is None:
+        raise _no_shelf()
 
     # reading_now берёт default из shared-конфига (lastReadDesc) — user-переданный sort игнорируется
     if shelf["system_code"] == "reading_now":
@@ -66,14 +67,20 @@ def get_shelf_by_id(
     return cast(ShelfDetailRow, {"shelf": cast(ShelfBaseRow, shelf), "books": books})
 
 
-def shelf_exists(db: sqlite3.Connection, shelf_id: int, user_id: int) -> bool:
-    row = queries.shelf_exists(db, id=shelf_id, uid=user_id)
-    return row is not None
+def require_shelf(db: sqlite3.Connection, shelf_id: int, user_id: int) -> None:
+    if queries.shelf_exists(db, id=shelf_id, uid=user_id) is None:
+        raise _no_shelf()
 
 
-def get_shelf_meta(db: sqlite3.Connection, shelf_id: int, user_id: int) -> ShelfMetaRow | None:
-    row = queries.get_shelf_meta(db, id=shelf_id, uid=user_id)
-    return cast(ShelfMetaRow | None, dict_from_row(row))
+def require_shelf_meta(db: sqlite3.Connection, shelf_id: int, user_id: int) -> ShelfMetaRow:
+    row = dict_from_row(queries.get_shelf_meta(db, id=shelf_id, uid=user_id))
+    if row is None:
+        raise _no_shelf()
+    return cast(ShelfMetaRow, row)
+
+
+def _no_shelf() -> NotFoundError:
+    return NotFoundError("Полка не найдена")
 
 
 def create_shelf(db: sqlite3.Connection, user_id: int, name: str) -> int:

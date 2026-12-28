@@ -1,45 +1,40 @@
 import asyncio
+import io
 import logging
 import os
 import sqlite3
-import uuid
 import zipfile
-from contextlib import ExitStack
-from pathlib import Path
+from collections.abc import Generator
+from contextlib import contextmanager
+from dataclasses import dataclass
 from typing import cast
 
-from ..config import UPLOADS_DIR, db_path_for
+from ..book_formats import BOOK_EXTENSIONS, file_extension, format_code, format_names
 from ..dtos.books import BookCreateData, DuplicateHit, DuplicateHitItem
-from ..dtos.upload import CreateBookMetadataIn, CreateBookMetadataOut, UploadParseResponse
+from ..dtos.upload import (
+    CreateBookMetadataIn, CreateBookMetadataOut, UploadedFileResponse, UploadParseResponse,
+)
 from ..exceptions import BadInputError
-from ..fs_utils import move_with_rollback
 from ..logging_utils import safe as safe_log
-from ..zip_utils import safe_zip_read
+from ..series_number import format_series_number
+from ..zip_utils import open_zip, safe_zip_read
 from ..parsers import parse_book, ParsedMetadata
 from ..enrichers import enrich_metadata, resolve_genres
 from ..dal.books import (
-    create_book as dal_create_book, update_cover_path, add_book_identifier,
-    find_duplicates_by_title,
+    create_book as dal_create_book, find_duplicates_by_title, require_book_row,
 )
+from . import cover_service
+from .book_fields import prepare_fields
 from .book_file_writer import (
-    book_dir_and_dst, prepare_book_format_path, register_and_linearize,
+    forget_temp_after_commit, formats_taken_error, place_books, taken_formats, temp_books,
 )
-from .entity_resolver import resolve_authors, resolve_tags, resolve_series
-from .temp_cleanup import (
-    cleanup_old_uploads, cleanup_temp_session, find_temp_covers, find_temp_file,
+from .book_folder import change_folder
+from .book_item_builder import cover_url
+from .temp_files import (
+    cleanup_old_uploads, delete_temp_files, new_temp_id, save_temp_book, save_temp_cover, temp_cover,
 )
 
 log = logging.getLogger("librarium.services.upload")
-
-BOOK_EXTENSIONS = {"fb2", "epub", "pdf"}
-
-
-def _temp_book_path(temp_id: str, ext: str) -> str:
-    return str(UPLOADS_DIR / f"{temp_id}.{ext}")
-
-
-def _temp_cover_path(temp_id: str, cover_ext: str) -> str:
-    return str(UPLOADS_DIR / f"{temp_id}-cover.{cover_ext}")
 
 
 def _is_macos_junk(name: str) -> bool:
@@ -47,232 +42,181 @@ def _is_macos_junk(name: str) -> bool:
     return name.startswith("__MACOSX/") or os.path.basename(name).startswith("._")
 
 
-def _extract_from_zip(content: bytes, temp_id: str) -> tuple[bytes, str, str]:
+def _extract_from_zip(content: bytes) -> tuple[bytes, str, str]:
     """Extract single book file from ZIP. Returns (content, ext, filename_hint).
 
-    Raises ValueError with user-facing error message on failure.
+    Raises BadInputError with user-facing error message on failure.
     """
-    zip_path = str(UPLOADS_DIR / f"{temp_id}.zip")
-    with open(zip_path, "wb") as f:
-        f.write(content)
     try:
-        with zipfile.ZipFile(zip_path) as zf:
+        with open_zip(io.BytesIO(content)) as zf:
             book_files = [
                 n for n in zf.namelist()
-                if not _is_macos_junk(n) and n.rsplit(".", 1)[-1].lower() in BOOK_EXTENSIONS
+                if not _is_macos_junk(n) and file_extension(n) in BOOK_EXTENSIONS
             ]
             if len(book_files) == 0:
-                raise BadInputError("ZIP не содержит книг (fb2/epub/pdf)")
+                raise BadInputError(f"ZIP не содержит книг, нужен {format_names(BOOK_EXTENSIONS)}")
             if len(book_files) > 1:
                 raise BadInputError(f"ZIP содержит несколько книг: {', '.join(book_files)}")
             book_name = book_files[0]
-            ext = book_name.rsplit(".", 1)[-1].lower()
+            ext = file_extension(book_name)
             filename_hint = os.path.basename(book_name)
             extracted = safe_zip_read(zf, book_name)
     except zipfile.BadZipFile:
         raise BadInputError("Повреждённый ZIP")
-    finally:
-        if os.path.exists(zip_path):
-            os.remove(zip_path)
     return extracted, ext, filename_hint
-
-
-async def _save_temp_book(content: bytes, temp_id: str, ext: str, temp_artifacts: list[str]) -> str:
-    """Write book bytes to a temp file and register it in artifacts. Returns book_path."""
-    book_path = _temp_book_path(temp_id, ext)
-    await asyncio.to_thread(Path(book_path).write_bytes, content)
-    temp_artifacts.append(book_path)
-    return book_path
-
-
-async def _save_cover_if_present(
-    meta: ParsedMetadata, temp_id: str, temp_artifacts: list[str]
-) -> str | None:
-    """Write cover bytes to a temp file if present. Returns cover URL or None."""
-    if not (meta.cover_data and meta.cover_ext):
-        return None
-    cover_path = _temp_cover_path(temp_id, meta.cover_ext)
-    await asyncio.to_thread(Path(cover_path).write_bytes, meta.cover_data)
-    temp_artifacts.append(cover_path)
-    return f"/api/uploads/cover/{temp_id}"
-
-
-def _cleanup_temp_artifacts(temp_artifacts: list[str]) -> None:
-    """Remove temp files created during this upload attempt."""
-    for path in temp_artifacts:
-        try:
-            if os.path.exists(path):
-                os.remove(path)
-        except OSError as e:
-            log.warning(
-                "Failed to remove temp artifact %s: %s",
-                safe_log(str(path)), safe_log(e),
-            )
 
 
 def _build_upload_response(
     meta: ParsedMetadata,
     temp_id: str,
     ext: str,
-    cover_url: str | None,
+    temp_cover_url: str | None,
     duplicate: DuplicateHit | None,
 ) -> UploadParseResponse:
     """Assemble UploadParseResponse from parsed metadata and upload context."""
-    if meta.series_number:
-        series_number_str = str(meta.series_number).rstrip("0").rstrip(".")
-    else:
-        series_number_str = ""
     return UploadParseResponse(
         temp_id=temp_id,
-        format=ext.upper(),
+        format=format_code(ext),
+        cover_url=temp_cover_url,
         metadata=CreateBookMetadataOut(
             title=meta.title,
             authors=", ".join(meta.authors),
             series=meta.series or "",
-            series_number=series_number_str,
+            series_number=format_series_number(meta.series_number),
             description=meta.description or "",
             language=meta.language or "",
             tags=", ".join(meta.genres),
             publisher=meta.publisher or "",
             pub_date=meta.pub_date or "",
             isbn=meta.isbn or "",
-            cover_url=cover_url,
         ),
-        duplicate=cast(DuplicateHitItem | None, duplicate),
+        duplicate=_duplicate_item(duplicate) if duplicate else None,
     )
 
 
-async def upload_and_parse(db: sqlite3.Connection, content: bytes, filename: str) -> UploadParseResponse:
-    """Upload temp book file, parse metadata, check duplicates.
+def _duplicate_item(row: DuplicateHit) -> DuplicateHitItem:
+    return DuplicateHitItem(
+        id=row["id"],
+        title=row["title"],
+        authors=row["authors"],
+        cover_url=cover_url(row),
+    )
 
-    Returns UploadParseResponse ready for JSON serialization.
-    Rollback: cleans up temp artifacts created by this call on failure.
-    """
-    ext = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
-    temp_id = str(uuid.uuid4())[:8]
-    filename_hint = filename
-    temp_artifacts: list[str] = []
 
+@contextmanager
+def _temp_files_removed_on_failure(temp_id: str) -> Generator[None]:
+    try:
+        yield
+    except Exception:
+        try:
+            delete_temp_files(temp_id)
+        except OSError as e:
+            log.warning("Failed to remove temp files %s: %s", str(temp_id), safe_log(e))
+        raise
+
+
+@dataclass(frozen=True)
+class _ReceivedBook:
+    temp_id: str
+    ext: str
+    filename: str
+    """Имя самой книги, а не архива с ней."""
+    path: str
+    meta: ParsedMetadata
+    """Только то, что записано в файле."""
+
+
+async def _receive_book(content: bytes, filename: str) -> _ReceivedBook:
+    """Присланная книга, вынутая из ZIP, проверенная на целость и записанная во временные файлы."""
     # Self-healing orphan GC: снести старые temp'ы до того как положим свои.
     cleanup_old_uploads()
-
-    try:
-        # ZIP extraction (sync helper uses open()+zipfile — run off event loop)
+    ext = file_extension(filename)
+    temp_id = new_temp_id()
+    with _temp_files_removed_on_failure(temp_id):
         if ext == "zip":
-            content, ext, filename_hint = await asyncio.to_thread(_extract_from_zip, content, temp_id)
+            content, ext, filename = await asyncio.to_thread(_extract_from_zip, content)
+        path = await asyncio.to_thread(save_temp_book, temp_id, ext, content)
+        meta = await asyncio.to_thread(parse_book, path, ext)
+    return _ReceivedBook(temp_id, ext, filename, path, meta)
 
-        book_path = await _save_temp_book(content, temp_id, ext, temp_artifacts)
 
-        # Parse + enrich (in thread pool to avoid blocking event loop)
-        meta = await asyncio.to_thread(parse_book, book_path, ext)
-        meta = await asyncio.to_thread(enrich_metadata, meta, ext, filename_hint, book_path)
+async def upload_book_file(content: bytes, filename: str) -> UploadedFileResponse:
+    """Файл для книги, сведения о которой уже есть."""
+    book = await _receive_book(content, filename)
+    return UploadedFileResponse(temp_id=book.temp_id, format=format_code(book.ext))
+
+
+async def upload_and_parse(db: sqlite3.Connection, content: bytes, filename: str) -> UploadParseResponse:
+    """Файл новой книги: сведения о ней, обложка и похожая книга из библиотеки."""
+    book = await _receive_book(content, filename)
+    with _temp_files_removed_on_failure(book.temp_id):
+        meta = await asyncio.to_thread(enrich_metadata, book.meta, book.ext, book.filename, book.path)
         meta.genres = resolve_genres(db, meta.genres)
 
-        cover_url = await _save_cover_if_present(meta, temp_id, temp_artifacts)
+        temp_cover_url = None
+        if meta.cover is not None:
+            await asyncio.to_thread(save_temp_cover, book.temp_id, meta.cover)
+            temp_cover_url = cover_service.temp_cover_url(book.temp_id)
         duplicate = _check_duplicate(db, meta.title, meta.authors)
-        response = _build_upload_response(meta, temp_id, ext, cover_url, duplicate)
-
-    except BadInputError:
-        # Domain validation error from _extract_from_zip — middleware → 400.
-        raise
-    except Exception:
-        _cleanup_temp_artifacts(temp_artifacts)
-        raise
-
-    return response
+        return _build_upload_response(meta, book.temp_id, book.ext, temp_cover_url, duplicate)
 
 
-def create_book(db: sqlite3.Connection, temp_id: str, metadata: CreateBookMetadataIn) -> int:
-    """Create book from uploaded temp file.
+def create_book(
+    db: sqlite3.Connection, temp_ids: list[str], cover_temp_id: str | None, metadata: CreateBookMetadataIn,
+) -> int:
+    """Create book from uploaded temp files: все файлы, обложка и сведения или ничего."""
+    fields = prepare_fields(db, {
+        "title": metadata.title,
+        "description": metadata.description,
+        "language": metadata.language,
+        "publisher": metadata.publisher,
+        "pub_date": metadata.pub_date,
+        "isbn": metadata.isbn,
+        "series_id": metadata.series,
+        "series_number": metadata.series_number,
+        "author_ids": metadata.authors,
+        "tag_ids": metadata.tags,
+    })
+    books = temp_books(temp_ids)
+    cover = temp_cover(cover_temp_id) if cover_temp_id else None
+    book_id = dal_create_book(db, cast(BookCreateData, fields))
 
-    Returns book_id.
-    Rollback: multi-file moves unwound via ExitStack — on exception inside the
-    with-block both the book file and the optional cover roll back automatically.
-    """
-    title = metadata.title.strip()
-    if not title:
-        raise BadInputError("Title required")
+    with change_folder(db, book_id) as folder:
+        place_books(db, folder, books)
+        if cover:
+            cover_service.put_cover(db, folder, cover)
 
-    temp_file = find_temp_file(temp_id)
-    if not temp_file:
-        raise BadInputError("Temp file not found")
-
-    ext = temp_file.rsplit(".", 1)[-1]
-
-    series_number = None
-    if metadata.series_number:
-        try:
-            series_number = float(metadata.series_number)
-        except ValueError:
-            pass
-
-    author_ids = resolve_authors(db, metadata.authors)
-    series_id = resolve_series(db, metadata.series)
-    tag_ids = resolve_tags(db, metadata.tags)
-
-    create_data: BookCreateData = {
-        "title": title,
-        "description": metadata.description or None,
-        "language": metadata.language or None,
-        "publisher": metadata.publisher or None,
-        "pub_date": metadata.pub_date or None,
-        "series_id": series_id,
-        "series_number": series_number,
-        "author_ids": author_ids,
-        "tag_ids": tag_ids,
-    }
-    book_id = dal_create_book(db, create_data)
-
-    book_dir, book_dst = book_dir_and_dst(book_id, ext)
-    src = str(UPLOADS_DIR / temp_file)
-
-    try:
-        with ExitStack() as stack:
-            stack.enter_context(move_with_rollback(src, book_dst))
-            register_and_linearize(db, book_id, book_dst, ext)
-
-            cover_files = find_temp_covers(temp_id)
-            if cover_files:
-                cover_src = str(UPLOADS_DIR / cover_files[0])
-                cover_ext = cover_src.rsplit(".", 1)[-1]
-                cover_dst = os.path.join(book_dir, f"cover.{cover_ext}")
-                stack.enter_context(move_with_rollback(cover_src, cover_dst))
-                update_cover_path(db, book_id, db_path_for(book_id, f"cover.{cover_ext}"))
-
-            if metadata.isbn:
-                add_book_identifier(db, book_id, "isbn", metadata.isbn)
-    except Exception:
-        # ExitStack rolled back the moves → book_dir is empty. Remove it, otherwise
-        # library/ accumulates orphan dirs from failed create_book attempts: DAL
-        # rollback releases the book_id for the next create, but the empty dir
-        # stays around forever.
-        if os.path.isdir(book_dir) and not os.listdir(book_dir):
-            os.rmdir(book_dir)
-        raise
-
+    forget_temp_after_commit(db, temp_ids, cover_temp_id)
     return book_id
 
 
-def add_format(db: sqlite3.Connection, book_id: int, temp_id: str) -> str:
-    """Add a format to an existing book from uploaded temp file.
+@dataclass(frozen=True)
+class AddedFormats:
+    added: list[str]
+    skipped: list[str]
+    """Форматы, которые у книги уже были."""
+    cover_added: bool
 
-    Returns format string (e.g. "PDF").
-    Rollback: move_with_rollback removes dst on exception inside the with-block.
-    """
-    temp_file = find_temp_file(temp_id)
-    if not temp_file:
-        raise BadInputError("Temp file not found")
 
-    ext = temp_file.rsplit(".", 1)[-1]
-    fmt = ext.upper()
-    dst = prepare_book_format_path(db, book_id, fmt, ext)
-    src = str(UPLOADS_DIR / temp_file)
+def add_formats(
+    db: sqlite3.Connection, book_id: int, temp_ids: list[str], cover_temp_id: str | None,
+) -> AddedFormats:
+    """Добавить книге файлы форматов, которых у неё нет; обложка `cover_temp_id` достаётся только книге без обложки."""
+    has_cover = bool(require_book_row(db, book_id)["cover_path"])
+    books = temp_books(temp_ids)
+    skipped = taken_formats(db, book_id, books)
+    new_books = [book for book in books if book.format not in skipped]
+    if not new_books:
+        raise formats_taken_error(skipped, can_be_deleted=False)
 
-    with move_with_rollback(src, dst):
-        register_and_linearize(db, book_id, dst, ext)
+    cover = temp_cover(cover_temp_id) if cover_temp_id and not has_cover else None
+    with change_folder(db, book_id) as folder:
+        place_books(db, folder, new_books)
+        if cover:
+            cover_service.put_cover(db, folder, cover)
 
-    cleanup_temp_session(temp_id)
-    return fmt
+    forget_temp_after_commit(db, temp_ids, cover_temp_id)
+    return AddedFormats([book.format for book in new_books], skipped, cover_added=cover is not None)
 
 
 def _check_duplicate(db: sqlite3.Connection, title: str, authors: list[str]) -> DuplicateHit | None:

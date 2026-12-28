@@ -15,7 +15,7 @@ class LoginRequest(BaseModel):
 
 
 class AuthUserResponse(BaseModel):
-    """Response shape for auth/login and auth/me.
+    """User part of auth/login and auth/me responses.
 
     Wire keys are camelCase (displayName, not display_name) — matching the
     pre-L4 inline dict returned by auth_service.login / get_me.
@@ -29,7 +29,18 @@ class AuthUserResponse(BaseModel):
     role: Literal["admin", "reader"]
 
 
-class AuthLoginResponse(BaseModel):
+class UploadLimits(BaseModel):
+    """Какие файлы книг принимает сервер."""
+    maxUploadSize: int
+    """Байты."""
+    uploadExtensions: list[str]
+
+
+class AuthMeResponse(AuthUserResponse, UploadLimits):
+    """Response for GET /api/auth/me."""
+
+
+class AuthLoginResponse(UploadLimits):
     """Response for POST /api/auth/login."""
     ok: bool = True
     user: AuthUserResponse

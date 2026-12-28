@@ -45,10 +45,9 @@ def get_tag_by_id(
     series_ids: list[int] | None = None,
     language: list[str] | None = None,
     sort: str = "addedDesc",
-) -> TagDetailRow | None:
+) -> TagDetailRow:
+    require_tag_name(db, tag_id)
     tag = dict_from_row(queries.get_tag_header(db, id=tag_id))
-    if not tag:
-        return None
 
     filters: CatalogFilters = {}
     if author_ids:
@@ -144,9 +143,11 @@ def tag_exists(db: sqlite3.Connection, tag_id: int) -> bool:
     return queries.tag_exists(db, id=tag_id) is not None
 
 
-def get_tag_name(db: sqlite3.Connection, tag_id: int) -> str | None:
+def require_tag_name(db: sqlite3.Connection, tag_id: int) -> str:
     row = queries.get_tag_name_by_id(db, id=tag_id)
-    return row["name"] if row else None
+    if row is None:
+        raise NotFoundError("Жанр не найден")
+    return row["name"]
 
 
 def rename_tag(db: sqlite3.Connection, tag_id: int, name: str) -> None:
@@ -190,10 +191,9 @@ def delete_tag(db: sqlite3.Connection, tag_id: int) -> None:
     в DAL, service делает чистую делегацию. Дополнительный шаг —
     зачистка tag_mappings перед удалением тега (без cascade-FK).
     """
-    if not queries.tag_exists(db, id=tag_id):
-        raise NotFoundError("Тег не найден")
+    require_tag_name(db, tag_id)
     count = queries.count_tag_books(db, id=tag_id)["c"]
     if count > 0:
-        raise BadInputError("Нельзя удалить тег с книгами")
+        raise BadInputError("Нельзя удалить жанр с книгами")
     queries.delete_tag_mappings_by_target(db, target=tag_id)
     queries.delete_tag_by_id(db, source=tag_id)

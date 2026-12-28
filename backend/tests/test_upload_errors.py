@@ -12,7 +12,7 @@ FIXTURES = Path(__file__).resolve().parent / "fixtures" / "books"
 def test_unsupported_format_is_400(admin_client):
     resp = admin_client.post("/api/upload",
                              files={"file": ("test.txt", b"hello", "application/octet-stream")})
-    assert_error(resp, 400, message_matches="unsupported format")
+    assert_error(resp, 400, message_matches="не поддерживается")
 
 
 def test_zip_without_books_is_400(admin_client):
@@ -22,7 +22,7 @@ def test_zip_without_books_is_400(admin_client):
     buf.seek(0)
     resp = admin_client.post("/api/upload",
                              files={"file": ("empty.zip", buf, "application/octet-stream")})
-    assert_error(resp, 400, message_matches="fb2/epub/pdf")
+    assert_error(resp, 400, message_matches="ZIP не содержит книг, нужен FB2, EPUB или PDF")
 
 
 def test_zip_only_macos_junk_is_400(admin_client):
@@ -34,17 +34,16 @@ def test_zip_only_macos_junk_is_400(admin_client):
     buf.seek(0)
     resp = admin_client.post("/api/upload",
                              files={"file": ("junk.zip", buf, "application/octet-stream")})
-    assert_error(resp, 400, message_matches="fb2/epub/pdf")
+    assert_error(resp, 400, message_matches="ZIP не содержит книг")
 
 
 def test_file_size_limit_is_400(admin_client):
-    with patch("app.routers.upload.MAX_BOOK_SIZE", 10):
-        with open(FIXTURES / "minimal.fb2", "rb") as f:
-            resp = admin_client.post(
-                "/api/upload",
-                files={"file": ("test.fb2", f, "application/octet-stream")},
-            )
-    assert_error(resp, 400)
+    with patch("app.config.MAX_BOOK_SIZE", 1536 * 1024):
+        resp = admin_client.post(
+            "/api/upload",
+            files={"file": ("test.fb2", b"x" * (2 * 1024 * 1024), "application/octet-stream")},
+        )
+    assert_error(resp, 400, message_matches="слишком большой: 2.0 МБ, можно не больше 1.5 МБ")
 
 
 def test_create_book_empty_title_is_400(admin_client):
@@ -54,9 +53,9 @@ def test_create_book_empty_title_is_400(admin_client):
     temp_id = upload.json()["tempId"]
     resp = admin_client.post(
         "/api/books/create",
-        json={"tempId": temp_id, "metadata": {"title": "", "authors": "A"}},
+        json={"tempIds": [temp_id], "metadata": {"title": "", "authors": "A"}},
     )
-    assert_error(resp, 400, message_matches="title required")
+    assert_error(resp, 400, message_matches="нет названия")
 
 
 def test_upload_zip_multiple_books_is_400(admin_client):
@@ -89,13 +88,13 @@ def test_upload_zip_oversized_inner_is_400(admin_client, monkeypatch):
 
     # safe_zip_read reads config.MAX_BOOK_SIZE at call time, so this patch lowers
     # the effective ceiling for the inner-book size check.
-    monkeypatch.setattr(config, "MAX_BOOK_SIZE", 100)
+    monkeypatch.setattr(config, "MAX_BOOK_SIZE", 200 * 1024)
 
     buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w") as zf:
-        zf.writestr("big.fb2", b"x" * 500)  # 500 bytes > 100
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("big.fb2", b"x" * (500 * 1024))
     resp = admin_client.post(
         "/api/upload",
         files={"file": ("big.zip", buf.getvalue(), "application/zip")},
     )
-    assert resp.status_code == 400
+    assert_error(resp, 400, message_matches="big.fb2 слишком большой: 500 КБ, можно не больше 200 КБ")

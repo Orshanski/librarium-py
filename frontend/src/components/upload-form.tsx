@@ -1,22 +1,24 @@
 import { useUploadGroups } from "./upload-form.hook";
+import { groupMetadata, needsDuplicateAction } from "./upload-form.helpers";
 import UploadDropZone from "./upload-form/UploadDropZone";
 import UploadGroupCard from "./upload-form/UploadGroupCard";
 import UploadActions from "./upload-form/UploadActions";
 
 export default function UploadForm() {
   const {
-    groups, saving, saved, mergeSource,
-    handleFiles, removeFile, removeGroup, saveAll,
-    setMergeSource, mergeInto, setDuplicateAction,
-    cancelAll, resetSaved,
+    groups, mergeSource,
+    handleFiles, removeFile, removeGroup, saveAll, retry,
+    setMergeSource, mergeInto, setDuplicateAction, clearAll,
   } = useUploadGroups();
 
-  const readyCount = groups.filter((g) => g.files.some((f) => f.status === "ready")).length;
+  const saveStarted = groups.some((g) => g.outcome !== null);
+  const saving = groups.some((g) => g.outcome?.status === "saving");
+  const readyCount = groups.filter((g) => groupMetadata(g) !== null).length;
   const uploading = groups.some((g) => g.files.some((f) => f.status === "uploading"));
 
   return (
     <div style={{ maxWidth: 700 }}>
-      <UploadDropZone groupsCount={groups.length} onFiles={handleFiles} />
+      {!saveStarted && <UploadDropZone groupsCount={groups.length} onFiles={handleFiles} />}
 
       {/* Book groups */}
       {groups.length > 0 && (
@@ -28,6 +30,9 @@ export default function UploadForm() {
               isMergeSource={mergeSource === g.key}
               isMergeTarget={!!mergeSource && mergeSource !== g.key}
               showMergeButton={groups.length > 1}
+              saveStarted={saveStarted}
+              saving={saving}
+              onRetry={() => retry(g.key)}
               onStartMerge={() => setMergeSource(g.key)}
               onCancelMerge={() => setMergeSource(null)}
               onPickAsTarget={() => mergeInto(g.key)}
@@ -38,14 +43,15 @@ export default function UploadForm() {
           ))}
 
           <UploadActions
-            saved={saved}
+            saved={saveStarted && !saving}
+            allSaved={groups.every((g) => g.outcome?.status === "saved")}
             saving={saving}
             uploading={uploading}
             readyCount={readyCount}
-            saveDisabledExtra={groups.some((g) => g.duplicate && !g.duplicateAction)}
+            saveDisabledExtra={groups.some(needsDuplicateAction)}
             onSave={saveAll}
-            onCancel={cancelAll}
-            onResetSaved={resetSaved}
+            onCancel={clearAll}
+            onResetSaved={clearAll}
           />
         </div>
       )}

@@ -7,12 +7,11 @@ import logging
 from ..auth import CurrentUser, get_current_user, require_admin
 from ..config import MAX_COVER_SIZE
 from ..database import db_session
-from ..dtos import OkResponse
 from ..dtos.covers import CoverUploadResponse
-from ..exceptions import BadInputError
-from ..fs_utils import safe_extension
 from ..services import cover_service
+from ..services.temp_files import temp_cover
 from ._file_responses import cover_response
+from ._uploads import read_upload
 from ._validators import TempIdStr
 
 log = logging.getLogger("librarium.covers")
@@ -27,7 +26,7 @@ def get_cover(
     db: Annotated[sqlite3.Connection, Depends(db_session)],
     full: int = 0,
 ):
-    return cover_response(book_id, full=bool(full))
+    return cover_response(db, book_id, full=bool(full))
 
 
 @router.post("/api/books/{book_id}/cover")
@@ -37,26 +36,11 @@ async def upload_cover(
     db: Annotated[sqlite3.Connection, Depends(db_session)],
     file: Annotated[UploadFile, File()],
 ) -> CoverUploadResponse:
-    ext = safe_extension(file.filename or "cover.jpg", cover_service.COVER_MEDIA_TYPES, default="jpg")
-
-    file.file.seek(0, 2)
-    size = file.file.tell()
-    file.file.seek(0)
-    if size > MAX_COVER_SIZE:
-        raise BadInputError("Файл обложки слишком большой")
-
-    content = await file.read()
-    temp_url = cover_service.upload_temp(db, book_id, content, ext)
-    return CoverUploadResponse(tempCoverUrl=temp_url)
+    content = await read_upload(file, "Файл обложки", MAX_COVER_SIZE)
+    temp_id = cover_service.upload_temp(db, book_id, content, file.content_type or "")
+    return CoverUploadResponse(coverTempId=temp_id, tempCoverUrl=cover_service.temp_cover_url(temp_id))
 
 
 @router.get("/api/uploads/cover/{temp_id}")
 def get_temp_cover(temp_id: TempIdStr, user: Annotated[CurrentUser, Depends(get_current_user)]):
-    path = cover_service.get_temp_cover_path(temp_id)
-    return FileResponse(path, headers={"Cache-Control": "no-cache"})
-
-
-@router.delete("/api/books/{book_id}/cover")
-def discard_cover(book_id: int, user: Annotated[CurrentUser, Depends(require_admin)], db: Annotated[sqlite3.Connection, Depends(db_session)]) -> OkResponse:
-    cover_service.discard_temp(db, book_id)
-    return OkResponse()
+    return FileResponse(temp_cover(temp_id).path, headers={"Cache-Control": "no-cache"})

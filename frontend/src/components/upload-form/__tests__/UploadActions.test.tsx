@@ -6,7 +6,7 @@ import { renderWithProviders } from "@/test/render";
 import UploadActions from "../UploadActions";
 
 const baseProps = {
-  saved: false, saving: false, uploading: false,
+  saved: false, allSaved: false, saving: false, uploading: false,
   readyCount: 0, saveDisabledExtra: false,
   onSave: () => {}, onCancel: () => {}, onResetSaved: () => {},
 };
@@ -19,7 +19,7 @@ describe("UploadActions", () => {
   });
 
   it("saved → success footer with both nav buttons", () => {
-    renderWithProviders(<UploadActions {...baseProps} saved={true} />);
+    renderWithProviders(<UploadActions {...baseProps} saved={true} allSaved={true} />);
     expect(screen.getByText("Сохранено!")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "В каталог" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Загрузить ещё" })).toBeInTheDocument();
@@ -44,6 +44,20 @@ describe("UploadActions", () => {
   it("saveDisabledExtra=true → save button disabled (duplicate without action)", () => {
     renderWithProviders(<UploadActions {...baseProps} readyCount={2} saveDisabledExtra={true} />);
     expect(screen.getByRole("button", { name: /Сохранить всё/ })).toBeDisabled();
+  });
+
+  it("недоступная кнопка выглядит одинаково при любой причине, доступная — иначе", () => {
+    const look = (props: Partial<typeof baseProps>) => {
+      const { unmount } = renderWithProviders(<UploadActions {...baseProps} readyCount={2} {...props} />);
+      const { backgroundColor, color, cursor } = screen.getByRole("button", { name: /Сохранить всё/ }).style;
+      unmount();
+      return { backgroundColor, color, cursor };
+    };
+    const disabled = look({ readyCount: 0 });
+    expect(look({ uploading: true })).toEqual(disabled);
+    expect(look({ saveDisabledExtra: true })).toEqual(disabled);
+    expect(look({}).backgroundColor).not.toBe(disabled.backgroundColor);
+    expect(look({}).cursor).toBe("pointer");
   });
 
   it("save click → onSave", async () => {

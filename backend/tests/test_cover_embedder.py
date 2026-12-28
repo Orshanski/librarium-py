@@ -10,7 +10,9 @@ import pytest
 from lxml import etree
 from PIL import Image
 
-from app.cover_embedder import embed_cover_epub, embed_cover_fb2, to_jpeg
+from app.covers.picture import to_jpeg
+from tests._helpers.covers import choose_cover
+from tests._helpers.embedding import embed_cover_epub, embed_cover_fb2
 from tests._helpers.images import make_jpeg
 
 FIXTURES = Path(__file__).parent / "fixtures" / "books"
@@ -267,61 +269,21 @@ class TestConvertToJpeg:
         assert result is jpeg_bytes
 
 
-# --- embed_cover orchestrator tests ---
-
-
-class TestEmbedCover:
-    """Task 6: embed_cover orchestrator."""
-
-    def test_embed_cover_fb2(self, admin_client, db):
-        from app.config import LIBRARY_DIR
-
-        # Book 1 has FB2 file (minimal.fb2 → book.fb2). Put a cover on disk.
-        book_dir = LIBRARY_DIR / "1"
-        cover_bytes = make_jpeg(color="purple")
-        (book_dir / "cover.jpg").write_bytes(cover_bytes)
-
-        from app.cover_embedder import embed_cover
-        embed_cover(db, 1)
-
-        # Extract cover from the FB2 file and verify
-        fb2_path = book_dir / "book.fb2"
-        extracted = _extract_cover_from_fb2(fb2_path)
-        assert extracted == cover_bytes
-
-    def test_rejects_path_escaping_library(self, db, monkeypatch):
-        """CodeQL py/path-injection barrier: путь вне LIBRARY_DIR → BadInputError до FS-доступа."""
-        from app import cover_embedder as ce
-        from app.exceptions import BadInputError
-
-        # Barrier сравнивает построенный путь с _LIBRARY_ROOT_PREFIX. Подменяем
-        # префикс на несуществующий — реальный путь книги его не начинает, значит
-        # barrier обязан сработать до is_dir()/exists().
-        monkeypatch.setattr(ce, "_LIBRARY_ROOT_PREFIX", "/nonexistent/library/root/")
-
-        with pytest.raises(BadInputError, match="Path escapes allowed root"):
-            ce.embed_cover(db, 1)
-
-
 # --- Integration tests ---
 
 
 class TestCoverCommitIntegration:
-    """Integration: PUT /api/books/{id} с commitCover=True встраивает обложку в файлы книги."""
+    """Integration: PUT /api/books/{id} с coverTempId встраивает обложку в файлы книги."""
 
     def test_commit_cover_embeds_into_fb2(self, admin_client):
         from app.config import LIBRARY_DIR
 
         # Upload a new cover
         cover_bytes = make_jpeg(color="orange")
-        resp = admin_client.post(
-            "/api/books/1/cover",
-            files={"file": ("cover.jpg", BytesIO(cover_bytes), "image/jpeg")},
-        )
-        assert resp.status_code == 200
+        temp_id = choose_cover(admin_client, 1, cover_bytes)
 
         # Commit the cover
-        resp = admin_client.put("/api/books/1", json={"commitCover": True})
+        resp = admin_client.put("/api/books/1", json={"coverTempId": temp_id})
         assert resp.status_code == 200
 
         # Extract cover from FB2 file on disk and verify
@@ -338,16 +300,12 @@ class TestCoverCommitIntegration:
             )
         assert upload.status_code == 200
         resp = admin_client.post(
-            f"/api/books/{book_id}/add-format", json={"tempId": upload.json()["tempId"]}
+            f"/api/books/{book_id}/add-format", json={"tempIds": [upload.json()["tempId"]]}
         )
         assert resp.status_code == 200
 
-        resp = admin_client.post(
-            f"/api/books/{book_id}/cover",
-            files={"file": ("cover.jpg", BytesIO(make_jpeg(color="teal")), "image/jpeg")},
-        )
-        assert resp.status_code == 200
-        resp = admin_client.put(f"/api/books/{book_id}", json={"commitCover": True})
+        temp_id = choose_cover(admin_client, book_id, make_jpeg(color="teal"))
+        resp = admin_client.put(f"/api/books/{book_id}", json={"coverTempId": temp_id})
         assert resp.status_code == 200
 
         files = admin_client.get(f"/api/books/{book_id}").json()["files"]

@@ -38,7 +38,10 @@ export default function Combobox({
   const [highlighted, setHighlighted] = useState(-1);
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const closeTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   const listboxId = useId();
+
+  useEffect(() => () => clearTimeout(closeTimerRef.current), []);
 
   const q = value.toLowerCase();
   const filtered = options.filter((o) => o.value.toLowerCase().includes(q));
@@ -107,7 +110,10 @@ export default function Combobox({
           setOpen(true);
         }}
         onFocus={() => setOpen(true)}
-        onBlur={() => setTimeout(() => setOpen(false), 150)}
+        onBlur={() => {
+          clearTimeout(closeTimerRef.current);
+          closeTimerRef.current = setTimeout(() => setOpen(false), 150);
+        }}
         onKeyDown={handleKeyDown}
         placeholder={placeholder}
       />

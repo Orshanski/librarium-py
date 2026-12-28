@@ -79,7 +79,7 @@ describe("MetadataSearch", () => {
     await user.click(screen.getByRole("button", { name: /Поиск/i }));
 
     await waitFor(() => {
-      expect(screen.getByText("Ошибка поиска метаданных")).toBeInTheDocument();
+      expect(screen.getByText("Поиск не удался. Ошибка на сервере")).toBeInTheDocument();
     });
 
     // No result items visible
@@ -185,7 +185,7 @@ describe("MetadataSearch", () => {
 
     expect(screen.queryByText("Медленный результат")).not.toBeInTheDocument();
     // No AbortError in UI
-    expect(screen.queryByText("Ошибка поиска метаданных")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Поиск не удался/)).not.toBeInTheDocument();
   });
 
   it("provider toggle: clicking a provider chip triggers refetch with updated providers= query", async () => {

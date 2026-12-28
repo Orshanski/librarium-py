@@ -12,7 +12,7 @@ def _uploads_dir():
 
 
 def test_upload_parse_failure_cleans_temp_artifacts(monkeypatch):
-    """При падении parse_book _cleanup_temp_artifacts должен удалить temp book file."""
+    """При падении parse_book временный файл книги удаляется."""
     from app.main import app
     from app.services import auth_service as _auth_service
     from app.services import upload_service

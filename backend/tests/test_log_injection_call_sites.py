@@ -1,10 +1,11 @@
 import asyncio
 import logging
 from types import SimpleNamespace
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 from app import main
 from app.enrichers import cover_fetcher, pdf_llm
+from tests._helpers.http import answer, answering
 
 
 def _assert_single_physical_line(message: str) -> None:
@@ -48,14 +49,12 @@ def test_unhandled_exception_log_escapes_request_error_and_traceback(caplog):
 
 
 def test_cover_url_log_escapes_upstream_crlf(caplog):
-    response = MagicMock()
-    response.headers = {"content-type": "application/x-malicious"}
     malicious_url = "https://example.test/cover.jpg\nFORGED warning\rbad tail"
+    page = answer(content=b"<html>", content_type="text/html")
 
-    with caplog.at_level(logging.WARNING, logger="app.enrichers.cover_fetcher"):
-        result = cover_fetcher._resolve_ext(response, malicious_url)
+    with caplog.at_level(logging.WARNING, logger="app.enrichers.cover_fetcher"), answering({malicious_url: page}):
+        assert cover_fetcher.fetch_cover(malicious_url) is None
 
-    assert result is None
     message = next(
         record.getMessage()
         for record in caplog.records

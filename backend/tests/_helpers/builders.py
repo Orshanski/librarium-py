@@ -67,8 +67,11 @@ def make_book_via_upload(admin_client, file_path: str | Path,
     if metadata:
         md.update(metadata)
 
-    resp = admin_client.post("/api/books/create",
-                             json={"tempId": temp_id, "metadata": md})
+    resp = admin_client.post("/api/books/create", json={
+        "tempIds": [temp_id],
+        "coverTempId": temp_id if up.json()["coverUrl"] else None,
+        "metadata": md,
+    })
     assert resp.status_code == 200, (
         f"create book failed: {resp.status_code} {resp.text}"
     )

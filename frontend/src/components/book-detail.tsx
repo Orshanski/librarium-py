@@ -8,6 +8,7 @@ import ConfirmDialog from "./confirm-dialog";
 import DesktopBookDetail from "./desktop/desktop-book-detail";
 import MobileBookDetail from "./mobile/mobile-book-detail";
 import type { ListOrigin } from "./breadcrumb-origin";
+import { failureText } from "@/api/error-reason";
 import { getCover } from "@/api/endpoints/covers";
 import {
   getBook,
@@ -56,7 +57,7 @@ export default function BookDetail({
         );
       },
       async () => {
-        return getCover(book.id, true);
+        return getCover(book.coverPath);
       },
     );
   }, [book, toggleOffline]);
@@ -66,8 +67,9 @@ export default function BookDetail({
     setRating(nextRating);
     try {
       await apiSetRating(book.id, nextRating);
-    } catch {
+    } catch (err) {
       setRating(previous ?? null);
+      alert(failureText("Не удалось сохранить оценку", err));
     }
   }
 
@@ -78,8 +80,9 @@ export default function BookDetail({
     try {
       await apiSetRead(book.id, next);
       if (next) evictOffline().catch((err) => console.warn("Failed to remove offline book:", err));
-    } catch {
+    } catch (err) {
       setIsRead(previous);
+      alert(failureText("Не удалось сохранить отметку", err));
     }
   }
 
@@ -121,7 +124,7 @@ export default function BookDetail({
             } catch (err: unknown) {
               if (err instanceof Error && err.name === "AbortError") return;
               console.warn("Failed to delete book:", err);
-              alert("Не удалось удалить книгу");
+              alert(failureText("Не удалось удалить книгу", err));
             } finally {
               setShowDeleteConfirm(false);
             }

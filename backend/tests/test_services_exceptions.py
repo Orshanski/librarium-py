@@ -23,7 +23,7 @@ from app.services import (
 
 class TestAuthorsService:
     def test_get_author_missing_raises_not_found(self, db):
-        with pytest.raises(NotFoundError, match="Not found"):
+        with pytest.raises(NotFoundError, match="Автор не найден"):
             authors_service.get_author(db, 999999, 2)
 
     def test_merge_self_raises_bad_input(self, db):
@@ -45,7 +45,7 @@ class TestAuthorsService:
 
 class TestSeriesService:
     def test_get_series_missing_raises_not_found(self, db):
-        with pytest.raises(NotFoundError, match="Not found"):
+        with pytest.raises(NotFoundError, match="Серия не найдена"):
             series_service.get_series(db, 999999, 2)
 
     def test_merge_self_raises_bad_input(self, db):
@@ -67,24 +67,34 @@ class TestSeriesService:
 
 class TestShelvesService:
     def test_get_missing_shelf_raises_not_found(self, db):
-        with pytest.raises(NotFoundError, match="Not found"):
+        with pytest.raises(NotFoundError, match="Полка не найдена"):
             shelves_service.get_shelf(db, 999999, user_id=1, sort="addedDesc")
 
     def test_update_missing_shelf_raises_not_found(self, db):
-        with pytest.raises(NotFoundError, match="Not found"):
+        with pytest.raises(NotFoundError, match="Полка не найдена"):
             shelves_service.update_shelf(db, 999999, user_id=1, name="x")
 
     def test_delete_missing_shelf_raises_not_found(self, db):
-        with pytest.raises(NotFoundError, match="Not found"):
+        with pytest.raises(NotFoundError, match="Полка не найдена"):
             shelves_service.delete_shelf(db, 999999, user_id=1)
 
     def test_add_book_to_missing_shelf_raises_not_found(self, db):
-        with pytest.raises(NotFoundError, match="Not found"):
+        with pytest.raises(NotFoundError, match="Полка не найдена"):
             shelves_service.add_book(db, 999999, user_id=1, book_id=1)
 
     def test_remove_book_from_missing_shelf_raises_not_found(self, db):
-        with pytest.raises(NotFoundError, match="Not found"):
+        with pytest.raises(NotFoundError, match="Полка не найдена"):
             shelves_service.remove_book(db, 999999, user_id=1, book_id=1)
+
+    @pytest.mark.parametrize(("change", "args"), [
+        (shelves_service.update_shelf_changed, {"name": "x"}),
+        (shelves_service.delete_shelf_changed, {}),
+        (shelves_service.add_book_changed, {"book_id": 1}),
+        (shelves_service.remove_book_changed, {"book_id": 1}),
+    ])
+    def test_every_change_of_a_missing_shelf_raises_not_found(self, db, change, args):
+        with pytest.raises(NotFoundError, match="Полка не найдена"):
+            change(db, 999999, user_id=1, **args)
 
 
 # ---------- T4: tags_service ----------
@@ -92,7 +102,7 @@ class TestShelvesService:
 
 class TestTagsService:
     def test_get_missing_tag_raises_not_found(self, db):
-        with pytest.raises(NotFoundError, match="Not found"):
+        with pytest.raises(NotFoundError, match="Жанр не найден"):
             tags_service.get_tag(db, 999999, user_id=1, author_ids=[], series_ids=[], language=None, sort="addedDesc")
 
 
@@ -101,7 +111,7 @@ class TestTagsService:
 
 class TestBookServiceRaises:
     def test_delete_book_missing_raises_not_found(self, db):
-        with pytest.raises(NotFoundError, match="Book not found"):
+        with pytest.raises(NotFoundError, match="Книга не найдена"):
             book_service.delete_book(db, 999999)
 
 
@@ -110,7 +120,7 @@ class TestBookServiceRaises:
 
 class TestBookServiceGetBook:
     def test_missing_book_raises_not_found(self, db):
-        with pytest.raises(NotFoundError, match="Book not found"):
+        with pytest.raises(NotFoundError, match="Книга не найдена"):
             book_service.get_book(db, 999999, user_id=1)
 
     def test_existing_book_returns_detail_response(self, db):
@@ -125,7 +135,7 @@ class TestBookServiceGetBook:
 
 class TestBookServiceUpdateBook:
     def test_missing_book_raises_not_found(self, db):
-        with pytest.raises(NotFoundError, match="Book not found"):
+        with pytest.raises(NotFoundError, match="Книга не найдена"):
             book_service.update_book(db, 999999, UpdateBookBody(title="whatever"))
 
     def test_update_existing_book_without_resolves(self, db):
@@ -176,7 +186,7 @@ class TestBookServiceUpdateBook:
             ).fetchall()]
             assert "EPUB" in formats
         finally:
-            # Cleanup: если тест упал до `cleanup_temp_session`, убрать temp руками.
+            # Cleanup: если тест упал до удаления временных файлов, убрать temp руками.
             if temp_path.exists():
                 temp_path.unlink()
 
@@ -187,60 +197,9 @@ class TestBookServiceUpdateBook:
         ).fetchall()]
         assert "FB2" not in formats
 
-    def test_update_rejects_restore_path_outside_library(self, db, tmp_path):
-        outside_bak = tmp_path / "book.fb2.bak"
-        outside_bak.write_bytes(b"not a library backup")
-
-        with pytest.raises(BadInputError, match="Path escapes allowed root"):
-            book_service._apply_add_formats(  # pyright: ignore[reportPrivateUsage]
-                db,
-                1,
-                [("missing-temp", "/does/not/exist.epub", "EPUB", "epub")],
-                [(str(tmp_path / "book.fb2"), str(outside_bak))],
-            )
-
-    def test_update_rejects_add_format_source_outside_uploads(self, monkeypatch):
-        monkeypatch.setattr(book_service, "find_temp_file", lambda _tid: "../evil.epub")
-
-        with pytest.raises(BadInputError, match="Path escapes allowed root"):
-            book_service._resolve_add_formats(["badtemp"])  # pyright: ignore[reportPrivateUsage]
-
-    def test_update_rejects_add_format_destination_outside_library(
-        self,
-        db,
-        monkeypatch,
-        tmp_path,
-    ):
-        from app.config import UPLOADS_DIR
-
-        src = UPLOADS_DIR / "safe.epub"
-        src.write_bytes(b"epub")
-        outside_dst = tmp_path / "book.epub"
-        monkeypatch.setattr(
-            book_service,
-            "prepare_book_format_path",
-            lambda _db, _book_id, _fmt, _ext: str(outside_dst),
-        )
-
-        try:
-            with pytest.raises(BadInputError, match="Path escapes allowed root"):
-                book_service._apply_add_formats(  # pyright: ignore[reportPrivateUsage]
-                    db,
-                    1,
-                    [("safe", str(src), "EPUB", "epub")],
-                    [],
-                )
-        finally:
-            if src.exists():
-                src.unlink()
-
-    def test_library_path_rejects_path_outside_library(self, tmp_path):
-        with pytest.raises(BadInputError, match="Path escapes allowed root"):
-            book_service._library_path(tmp_path / "book.fb2")  # pyright: ignore[reportPrivateUsage]
-
     def test_update_commit_cover_without_pending_raises(self, db):
-        with pytest.raises(BadInputError, match="No pending cover"):
-            book_service.update_book(db, 1, UpdateBookBody(commitCover=True))  # pyright: ignore[reportCallIssue]
+        with pytest.raises(BadInputError, match="Новая обложка больше не хранится"):
+            book_service.update_book(db, 1, UpdateBookBody(coverTempId="abc123"))  # pyright: ignore[reportCallIssue]
 
 
 # ---------- T3: cover_service migration ----------
@@ -251,7 +210,7 @@ class TestCoverServiceRaises:
         from app.services import cover_service
         # Plain text — не валидное изображение.
         with pytest.raises(BadInputError, match="не является изображением|повреждён"):
-            cover_service.upload_temp(db, book_id=1, content=b"not-an-image", ext="jpg")
+            cover_service.upload_temp(db, book_id=1, content=b"not-an-image", media_type="image/jpeg")
 
 
 # ---------- T3: upload_service migration ----------
@@ -260,15 +219,15 @@ class TestCoverServiceRaises:
 class TestUploadServiceRaises:
     def test_create_book_missing_title_raises_bad_input(self, db):
         from app.services import upload_service
-        with pytest.raises(BadInputError, match="Title required"):
-            upload_service.create_book(db, temp_id="nonexistent", metadata=CreateBookMetadataIn(title=""))
+        with pytest.raises(BadInputError, match="нет названия"):
+            upload_service.create_book(db, ["nonexistent"], None, CreateBookMetadataIn(title=""))
 
     def test_create_book_missing_temp_raises_bad_input(self, db):
         from app.services import upload_service
-        with pytest.raises(BadInputError, match="Temp file not found"):
-            upload_service.create_book(db, temp_id="doesnotexist", metadata=CreateBookMetadataIn(title="X"))
+        with pytest.raises(BadInputError, match="больше не хранится"):
+            upload_service.create_book(db, ["doesnotexist"], None, CreateBookMetadataIn(title="X"))
 
     def test_add_format_missing_temp_raises_bad_input(self, db):
         from app.services import upload_service
-        with pytest.raises(BadInputError, match="Temp file not found"):
-            upload_service.add_format(db, book_id=1, temp_id="doesnotexist")
+        with pytest.raises(BadInputError, match="больше не хранится"):
+            upload_service.add_formats(db, 1, ["doesnotexist"], None)

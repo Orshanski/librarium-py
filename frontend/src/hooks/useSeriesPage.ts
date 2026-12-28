@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useCallback } from "react";
 import { useParams, useNavigate, useLocation } from "react-router-dom";
 import { domainEvents } from "@/domain/events";
-import { metadataCache, useCachedResource } from "@/cache";
+import { loadById, metadataCache, useCachedResource } from "@/cache";
 import { seriesScrollContext } from "@/scroll/contexts";
 import { useScrollRestore } from "./useScrollRestore";
 import { usePathnameWithSearch } from "./usePathnameWithSearch";
@@ -10,7 +10,6 @@ import { readOriginFromState } from "@/components/breadcrumb-origin";
 import type { ListOrigin } from "@/components/breadcrumb-origin";
 import { getSeries } from "@/api/endpoints/series";
 import type { Series } from "@/api/endpoints/series";
-import { NotFoundError } from "@/api/errors";
 import type { Book } from "@/types";
 
 const EMPTY_BOOKS: Book[] = [];
@@ -26,7 +25,7 @@ export interface UseSeriesPageResult {
   books: Book[];
   loading: boolean;
   notFound: boolean;
-  loadFailed: boolean;
+  loadError: Error | undefined;
   crumb: SeriesCrumb;
   pathnameWithSearch: string;
   parentOriginForBookLink: ListOrigin | undefined;
@@ -40,7 +39,6 @@ export function useSeriesPage(): UseSeriesPageResult {
 
   const seriesId = Number(id);
   const pathnameWithSearch = usePathnameWithSearch();
-  const isInvalidId = !id || Number.isNaN(seriesId);
 
   const scrollContext = useEntityScrollContext(seriesScrollContext, pathnameWithSearch, seriesId);
 
@@ -60,22 +58,14 @@ export function useSeriesPage(): UseSeriesPageResult {
     metadataCache,
     `series/${seriesId}`,
     "detail",
-    (signal) => (
-      isInvalidId
-        ? Promise.reject(new NotFoundError(404, "Not found"))
-        : getSeries(seriesId, signal)
-    ),
+    (signal) => loadById(seriesId, () => getSeries(seriesId, signal)),
     { context: scrollContext },
   );
 
   const series: Series | null = seriesResource.data?.series ?? null;
   const books: Book[] = seriesResource.data?.books ?? EMPTY_BOOKS;
 
-  const loading = seriesResource.loading;
-  const notFound = seriesResource.error instanceof NotFoundError || isInvalidId;
-  // Сбой запроса — это НЕ «нет такого»: сервер моргнул или пропала сеть.
-  // Сообщать «не найдено» в этом случае значит вводить читателя в заблуждение.
-  const loadFailed = seriesResource.error !== undefined && !notFound;
+  const { loading, notFound, loadError } = seriesResource;
 
   useScrollRestore(!loading, scrollContext);
 
@@ -85,7 +75,6 @@ export function useSeriesPage(): UseSeriesPageResult {
   // React-рендер от useCachedResource асинхронный → navigate уходит до возврата страницы
   // в состояние «Серия не найдена». Если этот порядок изменится, инвариант сломается.
   useEffect(() => {
-    if (isInvalidId) return undefined;
     const unsubscribeMerged = domainEvents.subscribe("seriesMerged", (payload) => {
       if (payload.sourceId === seriesId) {
         navigate(`/series/${payload.targetId}`);
@@ -112,7 +101,7 @@ export function useSeriesPage(): UseSeriesPageResult {
     books,
     loading,
     notFound,
-    loadFailed,
+    loadError,
     crumb,
     pathnameWithSearch,
     parentOriginForBookLink,

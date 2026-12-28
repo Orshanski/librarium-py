@@ -8,8 +8,8 @@ export interface BookCardRating {
 }
 
 export interface BookCardProps {
-  // обложка
-  src: string;
+  // обложка; null — её нет
+  src: string | null;
   alt: string;
 
   // размер frame'а — width в px; height вычисляет браузер из захардкоженного aspect-ratio

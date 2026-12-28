@@ -1,5 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
 import { COVER_FRAME_ASPECT_RATIO } from "./book-card-tokens";
+import NoCover from "./no-cover";
 
 export interface CoverFrameTokens {
   width: number;
@@ -10,7 +11,8 @@ export interface CoverFrameTokens {
 }
 
 interface CoverFrameProps {
-  src: string;
+  /** Нет — у книги нет обложки: на её месте `alt`, название книги. */
+  src: string | null | undefined;
   alt: string;
   tokens: CoverFrameTokens;
   children?: ReactNode;
@@ -38,7 +40,7 @@ export default function CoverFrame({ src, alt, tokens, children }: Readonly<Cove
 
   return (
     <div style={frameStyle}>
-      <img src={src} alt={alt} loading="lazy" style={IMG_STYLE} />
+      {src ? <img src={src} alt={alt} loading="lazy" style={IMG_STYLE} /> : <NoCover title={alt} />}
       {children}
     </div>
   );

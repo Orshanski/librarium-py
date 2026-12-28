@@ -1,31 +1,9 @@
-import os
-import zipfile
-import logging
 from lxml import etree  # pyright: ignore[reportAttributeAccessIssue]  # lxml stubs miss etree
-from .. import xml_safe
-from ..logging_utils import safe as safe_log
-from ..zip_utils import safe_zip_read
-from . import ParsedMetadata, normalize_language
+from ..covers.epub import EpubCover
+from ..covers.epub_package import open_epub
+from . import ParsedMetadata, normalize_language, series_number_in_file
 
-log = logging.getLogger(__name__)
-
-NS = {
-    "n": "urn:oasis:names:tc:opendocument:xmlns:container",
-    "pkg": "http://www.idpf.org/2007/opf",
-    "dc": "http://purl.org/dc/elements/1.1/",
-}
-
-COVER_EXTENSIONS = {".jpg", ".jpeg", ".png", ".gif", ".webp"}
-
-
-def _load_opf(zf: zipfile.ZipFile) -> tuple[etree._Element, str]:
-    """Возвращает (opf_tree, cover_dir). Читает META-INF/container.xml → opf_path → opf_tree.
-    Исключения: KeyError / IndexError / etree.XMLSyntaxError — любая malformed EPUB уйдёт в caller."""
-    container = xml_safe.fromstring(safe_zip_read(zf, "META-INF/container.xml"))
-    opf_path = container.xpath("n:rootfiles/n:rootfile/@full-path", namespaces=NS)[0]
-    opf = xml_safe.fromstring(safe_zip_read(zf, opf_path))
-    cover_dir = os.path.dirname(opf_path)
-    return opf, cover_dir
+NS = {"dc": "http://purl.org/dc/elements/1.1/"}
 
 
 def _extract_title(p: etree._Element) -> str:
@@ -76,26 +54,13 @@ def _extract_pub_date(p: etree._Element) -> str | None:
     return date[0][:10]
 
 
-def _extract_series(opf: etree._Element) -> tuple[str | None, float | None]:
-    """Calibre meta: 'calibre:series' + 'calibre:series_index'. Series_index через float() с try/except ValueError."""
-    series: str | None = None
-    series_number: float | None = None
-    series_nodes = opf.xpath(
-        "/pkg:package/pkg:metadata/pkg:meta[@name='calibre:series']/@content",
-        namespaces=NS,
-    )
-    if series_nodes:
-        series = series_nodes[0]
-    idx_nodes = opf.xpath(
-        "/pkg:package/pkg:metadata/pkg:meta[@name='calibre:series_index']/@content",
-        namespaces=NS,
-    )
-    if idx_nodes:
-        try:
-            series_number = float(idx_nodes[0])
-        except ValueError:
-            pass
-    return series, series_number
+def _extract_series(p: etree._Element) -> tuple[str | None, float | None]:
+    """Серия и номер, которые записывает Calibre."""
+    def named(name: str) -> str | None:
+        contents = (meta.get("content") for meta in p.iterfind(f"{{*}}meta[@name='{name}']"))
+        return next((content for content in contents if content is not None), None)
+
+    return named("calibre:series"), series_number_in_file(named("calibre:series_index"))
 
 
 def _extract_isbn(p: etree._Element) -> str | None:
@@ -111,67 +76,18 @@ def _extract_isbn(p: etree._Element) -> str | None:
     return matches[-1] if matches else None
 
 
-def _extract_cover(opf, zf: zipfile.ZipFile, cover_dir: str) -> tuple[bytes | None, str | None]:
-    # Method 1: item with id="cover-image"
-    for href in opf.xpath("/pkg:package/pkg:manifest/pkg:item[@id='cover-image']/@href", namespaces=NS):
-        data, ext = _read_cover(zf, cover_dir, href)
-        if data:
-            return data, ext
-
-    # Method 2: meta name="cover" → manifest item
-    meta_cover = opf.xpath("/pkg:package/pkg:metadata/pkg:meta[@name='cover']/@content", namespaces=NS)
-    if meta_cover:
-        # Safe: iterate manifest items instead of injecting into XPath
-        hrefs = [item.get("href") for item in opf.xpath("/pkg:package/pkg:manifest/pkg:item", namespaces=NS) if item.get("id") == meta_cover[0]]
-        for href in hrefs:
-            data, ext = _read_cover(zf, cover_dir, href)
-            if data:
-                return data, ext
-
-    # Method 3: properties="cover-image"
-    for href in opf.xpath("/pkg:package/pkg:manifest/pkg:item[@properties='cover-image']/@href", namespaces=NS):
-        data, ext = _read_cover(zf, cover_dir, href)
-        if data:
-            return data, ext
-
-    return None, None
-
-
-def _read_cover(zf: zipfile.ZipFile, cover_dir: str, href: str) -> tuple[bytes | None, str | None]:
-    ext = os.path.splitext(href)[1].lower()
-    if ext not in COVER_EXTENSIONS:
-        return None, None
-    path = os.path.join(cover_dir, href).replace("\\", "/")
-    try:
-        data = safe_zip_read(zf, path)
-        ext_clean = ext.lstrip(".").replace("jpeg", "jpg")
-        return data, ext_clean
-    except KeyError:
-        try:
-            data = safe_zip_read(zf, href)
-            ext_clean = ext.lstrip(".").replace("jpeg", "jpg")
-            return data, ext_clean
-        except KeyError:
-            return None, None
-
-
 def parse_epub(file_path: str) -> ParsedMetadata:
     meta = ParsedMetadata()
-    try:
-        with zipfile.ZipFile(file_path) as zf:
-            opf, cover_dir = _load_opf(zf)
-            p = opf.xpath("/pkg:package/pkg:metadata", namespaces=NS)[0]
-
-            meta.title = _extract_title(p)
-            meta.authors = _extract_authors(p)
-            meta.language = _extract_language(p)
-            meta.description = _extract_description(p)
-            meta.genres = _extract_genres(p)
-            meta.publisher = _extract_publisher(p)
-            meta.pub_date = _extract_pub_date(p)
-            meta.series, meta.series_number = _extract_series(opf)
-            meta.isbn = _extract_isbn(p)
-            meta.cover_data, meta.cover_ext = _extract_cover(opf, zf, cover_dir)
-    except Exception as e:
-        log.warning("Cannot parse EPUB: %s", safe_log(e))
+    with open_epub(file_path) as package:
+        p = package.metadata
+        meta.title = _extract_title(p)
+        meta.authors = _extract_authors(p)
+        meta.language = _extract_language(p)
+        meta.description = _extract_description(p)
+        meta.genres = _extract_genres(p)
+        meta.publisher = _extract_publisher(p)
+        meta.pub_date = _extract_pub_date(p)
+        meta.series, meta.series_number = _extract_series(p)
+        meta.isbn = _extract_isbn(p)
+        meta.cover = EpubCover(package).find()
     return meta

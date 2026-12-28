@@ -11,7 +11,7 @@ from collections import defaultdict
 
 from ..auth import create_token, verify_password
 from ..dal import users as dal
-from ..dtos.auth import AuthUserResponse
+from ..dtos.auth import AuthUserResponse, UserInternalRow, UserRow
 from ..exceptions import AuthError, RateLimitError
 from ..logging_utils import safe as safe_log
 
@@ -84,24 +84,21 @@ def login(db: sqlite3.Connection, username: str, password: str, ip: str) -> tupl
     # (pre-migration DB). create_token tolerates 0; revocation check stays inert
     # via _TOKEN_EPOCH_LEGACY_MODE on the request side.
     token = create_token(user["id"], user["role"], user.get("token_epoch", 0))
-    user_response = AuthUserResponse(
-        id=user["id"],
-        username=user["username"],
-        displayName=user["display_name"],
-        email=user.get("email"),
-        role=user["role"],
-    )
-    return token, user_response
+    return token, _user_response(user)
 
 
 def get_me(db: sqlite3.Connection, user_id: int) -> AuthUserResponse:
     db_user = dal.get_user_by_id(db, user_id)
     if not db_user:
         raise AuthError("User not found")
+    return _user_response(db_user)
+
+
+def _user_response(row: UserRow | UserInternalRow) -> AuthUserResponse:
     return AuthUserResponse(
-        id=db_user["id"],
-        username=db_user["username"],
-        displayName=db_user["display_name"],
-        email=db_user["email"],
-        role=db_user["role"],
+        id=row["id"],
+        username=row["username"],
+        displayName=row["display_name"],
+        email=row["email"],
+        role=row["role"],
     )

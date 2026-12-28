@@ -1,4 +1,5 @@
 import { client } from "../client";
+import { OfflineError, responseError } from "../errors";
 import type { AuthorRef } from "@/types";
 
 export interface UploadMetadata {
@@ -12,20 +13,33 @@ export interface UploadMetadata {
   publisher: string;
   pubDate: string;
   isbn: string;
-  coverUrl?: string | null;
 }
 
 export interface UploadDuplicate {
   id: number;
   title: string;
   authors: AuthorRef[];
+  /** null — у книги нет обложки. */
+  coverUrl: string | null;
 }
 
-export interface UploadResponse {
+export interface UploadedFile {
   tempId: string;
   format: string;
+}
+
+export interface UploadResponse extends UploadedFile {
+  /** null — в файле нет обложки. */
+  coverUrl: string | null;
   metadata: UploadMetadata;
   duplicate: UploadDuplicate | null;
+}
+
+/** Загруженные файлы одной книги; после записи сервер удаляет все названные. */
+export interface SavedFiles {
+  tempIds: string[];
+  /** Файл, чья обложка показана на карточке; может не входить в `tempIds`. */
+  coverTempId: string | null;
 }
 
 export interface UploadOptions {
@@ -33,21 +47,22 @@ export interface UploadOptions {
   signal?: AbortSignal;
 }
 
-export interface DeleteTempResponse {
-  ok: true;
-}
-
 export interface CreateBookResponse {
   bookId: number;
 }
 
-export function uploadTempFile(
-  file: File,
-  opts: UploadOptions = {},
-): Promise<UploadResponse> {
+export type SendFile<T> = (file: File, opts?: UploadOptions) => Promise<T>;
+
+/** Файл новой книги: в ответе и сведения о ней. */
+export const uploadNewBook: SendFile<UploadResponse> = (file, opts) => sendFile("/api/upload", file, opts);
+
+/** Файл для книги, которая уже есть: сведений сервер не ищет. */
+export const uploadBookFile: SendFile<UploadedFile> = (file, opts) => sendFile("/api/uploads", file, opts);
+
+function sendFile<T>(url: string, file: File, opts: UploadOptions = {}): Promise<T> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
-    xhr.open("POST", "/api/upload");
+    xhr.open("POST", url);
     xhr.withCredentials = true;
     xhr.setRequestHeader("X-Requested-With", "XMLHttpRequest");
 
@@ -61,23 +76,22 @@ export function uploadTempFile(
     xhr.onload = () => {
       if (xhr.status === 200) {
         try {
-          resolve(JSON.parse(xhr.responseText) as UploadResponse);
+          resolve(JSON.parse(xhr.responseText) as T);
         } catch {
           reject(new Error("Invalid response"));
         }
       } else {
-        let detail = `HTTP ${xhr.status}`;
+        let body: unknown = null;
         try {
-          const body = JSON.parse(xhr.responseText) as { detail?: string };
-          if (body.detail) detail = body.detail;
+          body = JSON.parse(xhr.responseText);
         } catch {
-          // keep default detail
+          // Прокси отвечает страницей HTML.
         }
-        reject(new Error(detail));
+        reject(responseError(xhr.status, body));
       }
     };
 
-    xhr.onerror = () => reject(new Error("Ошибка сети"));
+    xhr.onerror = () => reject(new OfflineError());
     xhr.onabort = () => {
       const err = new Error("Aborted");
       err.name = "AbortError";
@@ -100,15 +114,20 @@ export function uploadTempFile(
   });
 }
 
-export function deleteTempUpload(tempId: string): Promise<DeleteTempResponse> {
-  return client<DeleteTempResponse>("DELETE", `/api/uploads/${tempId}`);
+/** Неудача не мешает человеку: неудалённое сервер уберёт сам, `cleanup_old_uploads` в temp_files.py. */
+export async function deleteTempUpload(tempId: string): Promise<void> {
+  try {
+    await client("DELETE", `/api/uploads/${tempId}`);
+  } catch (err) {
+    console.warn("Upload cleanup failed:", err);
+  }
 }
 
 export function createBookFromUpload(
-  tempId: string,
+  files: SavedFiles,
   metadata: UploadMetadata,
 ): Promise<CreateBookResponse> {
   return client<CreateBookResponse>("POST", "/api/books/create", {
-    body: { tempId, metadata },
+    body: { ...files, metadata },
   });
 }

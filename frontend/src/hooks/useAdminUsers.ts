@@ -3,6 +3,7 @@ import {
   listUsers, createUser as apiCreateUser, updateUser,
   deleteUser as apiDeleteUser, type AdminUser,
 } from "@/api/endpoints/admin";
+import { failureText } from "@/api/error-reason";
 
 export interface NewUserData {  // экспортируется — потребляется NewUserForm (Task 8)
   username: string; password: string; role: "admin" | "reader";
@@ -44,7 +45,7 @@ export function useAdminUsers(): UseAdminUsersResult {
       await updateUser(id, { displayName: name });
       setUsers((prev) => prev.map((u) => u.id === id ? { ...u, displayName: name } : u));
     } catch (e: unknown) {
-      alert(e instanceof Error ? e.message : "Ошибка сохранения имени");
+      alert(failureText("Не удалось сохранить имя", e));
     }
   }, []);
 
@@ -53,7 +54,7 @@ export function useAdminUsers(): UseAdminUsersResult {
       await updateUser(id, { role });
       setUsers((prev) => prev.map((u) => u.id === id ? { ...u, role } : u));
     } catch (e: unknown) {
-      alert(e instanceof Error ? e.message : "Ошибка смены роли");
+      alert(failureText("Не удалось сменить роль", e));
     }
   }, []);
 
@@ -61,7 +62,7 @@ export function useAdminUsers(): UseAdminUsersResult {
     try {
       await updateUser(id, { password: pass });
     } catch (e: unknown) {
-      alert(e instanceof Error ? e.message : "Ошибка смены пароля");
+      alert(failureText("Не удалось сменить пароль", e));
     }
   }, []);
 
@@ -77,7 +78,7 @@ export function useAdminUsers(): UseAdminUsersResult {
         email: data.email || null, role: data.role,
       }]);
     } catch (e: unknown) {
-      alert(e instanceof Error ? e.message : "Ошибка создания пользователя");
+      alert(failureText("Не удалось создать пользователя", e));
       throw e;  // форма не закрывается при ошибке
     }
   }, []);
@@ -90,7 +91,7 @@ export function useAdminUsers(): UseAdminUsersResult {
       await apiDeleteUser(deleteUserId);
       setUsers((prev) => prev.filter((u) => u.id !== deleteUserId));
     } catch (e: unknown) {
-      alert(e instanceof Error ? e.message : "Ошибка удаления пользователя");
+      alert(failureText("Не удалось удалить пользователя", e));
     }
     setDeleteUserId(null);
   }, [deleteUserId]);

@@ -1,7 +1,10 @@
 import { createContext, useContext, useState, useEffect, ReactNode } from "react";
 import { Navigate } from "react-router-dom";
 import * as authApi from "./api/endpoints/auth";
+import type { UploadLimits } from "./api/endpoints/auth";
 import type { User } from "./api/types";
+import { ApiError } from "./api/errors";
+import { errorReason } from "./api/error-reason";
 import { clearAllProgress } from "./utils/offline-storage";
 import { metadataCache } from "./cache";
 
@@ -15,7 +18,10 @@ interface StoredAuth {
 
 interface AuthContextValue {
   user: User | null;
+  /** null — сервер их ещё не назвал. */
+  uploadLimits: UploadLimits | null;
   loading: boolean;
+  /** null — вошли, иначе текст ошибки для человека. */
   login: (username: string, password: string) => Promise<string | null>;
   logout: () => Promise<void>;
 }
@@ -26,17 +32,24 @@ export function useAuth() {
   return useContext(AuthContext);
 }
 
+/** Пределы — одно значение: сервер прежней версии называл не все, тогда решает он сам. */
+function knownLimits({ maxUploadSize, uploadExtensions }: Partial<UploadLimits>): UploadLimits | null {
+  return maxUploadSize && uploadExtensions ? { maxUploadSize, uploadExtensions } : null;
+}
+
 export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
   const [user, setUser] = useState<User | null>(null);
+  const [uploadLimits, setUploadLimits] = useState<UploadLimits | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     authApi
       .getMe()
-      .then((data) => {
-        setUser(data);
+      .then(({ maxUploadSize, uploadExtensions, ...me }) => {
+        setUser(me);
+        setUploadLimits(knownLimits({ maxUploadSize, uploadExtensions }));
         try {
-          const entry: StoredAuth = { schemaVersion: LOCALSTORAGE_AUTH_SCHEMA_VERSION, user: data };
+          const entry: StoredAuth = { schemaVersion: LOCALSTORAGE_AUTH_SCHEMA_VERSION, user: me };
           localStorage.setItem(LOCALSTORAGE_AUTH_KEY, JSON.stringify(entry));
         } catch {}
       })
@@ -62,9 +75,12 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
     try {
       const data = await authApi.login({ username, password });
       setUser(data.user);
+      setUploadLimits(knownLimits(data));
       return null;
     } catch (e: unknown) {
-      return e instanceof Error ? e.message : "Ошибка входа";
+      // Что попытки ограничены (429), странице входа знать не положено.
+      if (e instanceof ApiError && [401, 429].includes(e.status)) return "Неверное имя пользователя или пароль";
+      return errorReason(e).text;
     }
   }
 
@@ -85,7 +101,7 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
   }
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, logout }}>
+    <AuthContext.Provider value={{ user, uploadLimits, loading, login, logout }}>
       {children}
     </AuthContext.Provider>
   );

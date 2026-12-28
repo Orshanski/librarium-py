@@ -18,13 +18,14 @@ class UpdateBookBody(BaseModel):
     publisher: str | None = None
     pub_date: str | None = None
     series_id: int | str | None = None
-    series_number: float | None = None
+    series_number: float | str | None = None
     author_ids: list[int | str] | None = None
     tag_ids: list[int | str] | None = None
     isbn: str | None = None
     add_formats: Annotated[list[TempIdStr], Field(max_length=10)] | None = None
     delete_formats: Annotated[list[FormatCode], Field(max_length=10)] | None = None
-    commit_cover: bool = False
+    cover_temp_id: TempIdStr | None = None
+    """Новая обложка, загруженная в этой правке."""
 
 
 class BookCreateData(TypedDict):
@@ -41,6 +42,7 @@ class BookCreateData(TypedDict):
     cover_path: NotRequired[str | None]
     author_ids: list[int]
     tag_ids: list[int]
+    isbn: NotRequired[str | None]
 
 
 class BookUpdateData(TypedDict, total=False):
@@ -145,6 +147,8 @@ class DuplicateHit(TypedDict):
     """Строка из `find_duplicates_by_title` — субмножество колонок книги для upload-dedup UI."""
     id: int
     title: str
+    cover_path: str | None
+    updated_at: str
     authors: list[AuthorRef]
 
 
@@ -178,6 +182,8 @@ class DuplicateHitItem(BaseModel):
     id: int
     title: str
     authors: list[AuthorRef]
+    cover_url: str | None
+    """None — у книги нет обложки."""
 
 
 class BookDetailResponse(BaseModel):

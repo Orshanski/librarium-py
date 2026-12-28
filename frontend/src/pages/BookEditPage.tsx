@@ -2,16 +2,18 @@ import { useMemo } from "react";
 import { useParams, useNavigate, useLocation } from "react-router-dom";
 
 import PageHeader from "../components/page-header";
+import LoadFailureNotice from "../components/load-failure-notice";
 import BookEditForm from "../components/book-edit-form";
 import { BookEditOptions, BookSavePayload } from "../components/book-edit-form.types";
 import type { BookContextOrigin, ListOrigin } from "../components/breadcrumb-origin";
 import { readOriginFromState } from "../components/breadcrumb-origin";
 import { colors } from "../theme";
-import type { BookDetail, BookFormat } from "../types";
+import type { BookDetail } from "../types";
 import { getBook, updateBook, type BookFileInfo, type BookIdentifier } from "@/api/endpoints/books";
+import { fullCoverUrl } from "@/api/endpoints/covers";
 import { listFilterOptions, listPublishers } from "@/api/endpoints/filters";
-import { metadataCache, useCachedResource } from "@/cache";
-import { NotFoundError } from "@/api/errors";
+import { loadById, metadataCache, useCachedResource } from "@/cache";
+import { isbnOf, shownFormats } from "@/utils/book-files";
 
 const FALLBACK_BOOK_ORIGIN: ListOrigin = { type: "catalog", url: "/", label: "Каталог" };
 
@@ -28,11 +30,7 @@ export default function BookEditPage() {
     metadataCache,
     `book/${bookId}`,
     "detail",
-    (signal) => (
-      !id || Number.isNaN(bookId)
-        ? Promise.reject(new NotFoundError(404, "Not found"))
-        : getBook(bookId, signal)
-    ),
+    (signal) => loadById(bookId, () => getBook(bookId, signal)),
   );
   const authorsResource = useCachedResource(
     metadataCache,
@@ -107,6 +105,15 @@ export default function BookEditPage() {
     );
   }
 
+  if (bookResource.loadError) {
+    return (
+      <>
+        <PageHeader title="Не удалось загрузить" breadcrumb={crumb} />
+        <LoadFailureNotice error={bookResource.loadError} />
+      </>
+    );
+  }
+
   if (!book) {
     return (
       <>
@@ -117,21 +124,7 @@ export default function BookEditPage() {
   }
   const currentBook = book;
 
-  const isbn = identifiers.find((i) => i.type === "isbn")?.value || null;
-  // Detail/edit pages render the full-resolution cover (?full=1). Backend
-  // wire coverPath is the list/card variant; override for display only.
-  const bookData: BookDetail = {
-    ...currentBook,
-    coverPath: `/api/covers/${currentBook.id}?full=1&t=${currentBook.updatedAt}`,
-  };
-  const editFormats: BookFormat[] = files.map((f) => {
-    const sz = f.fileSize ?? 0;
-    return {
-      format: f.format,
-      size: sz > 1048576 ? `${(sz / 1048576).toFixed(1)} MB` : `${Math.round(sz / 1024)} KB`,
-    };
-  });
-
+  const bookData: BookDetail = { ...currentBook, coverPath: fullCoverUrl(currentBook.coverPath) };
   async function handleSave(data: BookSavePayload) {
     const authorIds = data.authors.map((name: string) => {
       const found = options?.authors?.find((a) => a.name === name);
@@ -153,12 +146,12 @@ export default function BookEditPage() {
       pubDate: data.pubDate,
       isbn: data.isbn,
       seriesId,
-      seriesNumber: data.seriesNumber ? Number.parseFloat(data.seriesNumber) : null,
+      seriesNumber: data.seriesNumber,
       authorIds,
       tagIds,
       addFormats: data.addFormats,
       deleteFormats: data.deleteFormats,
-      commitCover: data.commitCover,
+      coverTempId: data.coverTempId,
     };
 
     await updateBook(Number(id), body);
@@ -171,7 +164,14 @@ export default function BookEditPage() {
   return (
     <>
       <PageHeader title={`Редактирование: ${currentBook.title}`} breadcrumb={crumb} />
-      <BookEditForm book={bookData} formats={editFormats} isbn={isbn} options={options} onSave={handleSave} editOrigin={editOrigin} />
+      <BookEditForm
+        book={bookData}
+        formats={shownFormats(files)}
+        isbn={isbnOf(identifiers)}
+        options={options}
+        onSave={handleSave}
+        editOrigin={editOrigin}
+      />
     </>
   );
 }

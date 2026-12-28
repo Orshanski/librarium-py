@@ -21,6 +21,15 @@ def sample_book(db):
     return _BookStub(901)
 
 
+@pytest.mark.parametrize(("isbn", "stored"), [("978-5", [("isbn", "978-5")]), (None, [])])
+def test_isbn_is_written_the_same_when_created_and_updated(db, sample_book, isbn, stored):
+    created = dal.create_book(db, {"title": "Новая", "author_ids": [], "tag_ids": [], "isbn": isbn})
+    dal.update_book(db, sample_book.id, {"isbn": "прежний"})
+    dal.update_book(db, sample_book.id, {"isbn": isbn})
+    for book_id in (created, sample_book.id):
+        assert [(i["type"], i["value"]) for i in dal.get_book_identifiers(db, book_id)] == stored
+
+
 def test_update_book_accepts_snake_case_data(db, sample_book):
     dal.update_book(db, book_id=sample_book.id, data={
         "title": "New Title",

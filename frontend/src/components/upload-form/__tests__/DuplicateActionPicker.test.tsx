@@ -8,6 +8,7 @@ import type { UploadDuplicate } from "@/api/endpoints/upload";
 const dup: UploadDuplicate = {
   id: 42, title: "Existing Book",
   authors: [{ id: 1, name: "Author One" }, { id: 2, name: "Author Two" }],
+  coverUrl: null,
 };
 
 describe("DuplicateActionPicker", () => {

@@ -3,6 +3,7 @@ import {
   getAdminSettings, saveAdminSettings, smtpTest as apiSmtpTest,
   type AdminSettings,
 } from "@/api/endpoints/admin";
+import { errorReason, failureText } from "@/api/error-reason";
 
 const SMTP_KEYS: (keyof AdminSettings)[] = ["smtpHost", "smtpPort", "smtpUser", "smtpPass"];
 
@@ -65,7 +66,7 @@ export function useAdminSmtp(): UseAdminSmtpResult {
       setSavedToast(true);
       setTimeout(() => setSavedToast(false), 3000);
     } catch (e: unknown) {
-      alert(e instanceof Error ? e.message : "Ошибка сохранения настроек");
+      alert(failureText("Не удалось сохранить настройки", e));
     } finally {
       setSaving(false);
     }
@@ -80,7 +81,7 @@ export function useAdminSmtp(): UseAdminSmtpResult {
       setSmtpStatus("ok");
     } catch (e: unknown) {
       setSmtpStatus("none");
-      setSmtpError(e instanceof Error ? e.message : "Ошибка подключения");
+      setSmtpError(errorReason(e).text);
     }
   }, [settings]);
 

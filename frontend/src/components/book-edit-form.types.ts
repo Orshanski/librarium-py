@@ -34,7 +34,7 @@ export interface BookSavePayload {
   isbn: string | null;
   addFormats: string[];
   deleteFormats: string[];
-  commitCover: boolean;
+  coverTempId: string | null;
 }
 
 export interface MetadataPayload {
@@ -81,7 +81,7 @@ export interface BookEditViewProps {
   uploading: boolean;
   uploadingCover: boolean;
   dragOver: boolean;
-  coverUrl: string;
+  coverUrl: string | null;
   seriesOptions: { value: string }[];
   languageOptions: { value: string }[];
   publisherOptions: { value: string }[];

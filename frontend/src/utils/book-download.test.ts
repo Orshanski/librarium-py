@@ -36,7 +36,7 @@ describe("book-download util: progress pass-through", () => {
     await downloadBook("1", "fb2", (p, b) => calls.push([p, b]));
 
     // The -1 sentinel must reach the consumer untouched so ReaderLoadingScreen
-    // renders `(2_500_000 / 1048576).toFixed(1)` ≈ "2.4 МБ" instead of "0.0 МБ".
+    // renders "2.4 МБ" instead of "0 КБ".
     expect(calls).toContainEqual([-1, 2_500_000]);
     spy.mockRestore();
   });

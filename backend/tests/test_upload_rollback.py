@@ -10,7 +10,7 @@ from tests._helpers import connect_test_db, count_rows
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "books"
 
 
-def test_create_book_rollback_on_move_failure(admin_client):
+def test_create_book_rollback_on_copy_failure(admin_client):
     with open(FIXTURES / "minimal.fb2", "rb") as f:
         upload = admin_client.post(
             "/api/upload",
@@ -24,10 +24,10 @@ def test_create_book_rollback_on_move_failure(admin_client):
                           cookies=admin_client.cookies)
     no_raise.headers.update({"X-Requested-With": "XMLHttpRequest"})
 
-    with patch("app.fs_utils.shutil.move",
+    with patch("shutil.copyfile",
                side_effect=OSError("disk full")):
         resp = no_raise.post("/api/books/create", json={
-            "tempId": temp_id,
+            "tempIds": [temp_id],
             "metadata": {"title": "Should Fail", "authors": "Nobody"},
         })
     assert resp.status_code == 500

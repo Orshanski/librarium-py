@@ -1,9 +1,9 @@
-"""Service-layer для authors: raise'ы для not-found и self-merge; делегация в DAL."""
+"""Service-layer для authors: raise'ы для self-merge; делегация в DAL, not-found — оттуда."""
 import sqlite3
 
 from ..dal import authors as dal
 from ..dtos.entities import AuthorDetailResponse, AuthorsListResponse
-from ..exceptions import BadInputError, NotFoundError
+from ..exceptions import BadInputError, ConflictError
 from .book_item_builder import row_to_book_card_item
 
 
@@ -25,26 +25,16 @@ def get_author(db: sqlite3.Connection, author_id: int, user_id: int) -> AuthorDe
     contract (BookCardItem); detail-only fields stay in BookDetailResponse.
     """
     result = dal.get_author_by_id(db, author_id, user_id)
-    if not result:
-        raise NotFoundError("Not found")
     books = [row_to_book_card_item(r) for r in result["books"]]
     return AuthorDetailResponse(author=result["author"], books=books)
 
 
 def rename_author(db: sqlite3.Connection, author_id: int, name: str) -> bool:
-    """Переименовать автора. Raises NotFoundError если автор не существует.
-
-    Existence check уходит на thin queries.author_exists (как в delete_author).
-    После этого вызываем queries.get_author_by_id ради row["name"]; book_count
-    в строке игнорируется. Запрос содержит LEFT JOIN через book_authors/books
-    для агрегата book_count, но это та же стоимость что у author detail endpoint."""
-    if not dal.queries.author_exists(db, id=author_id):
-        raise NotFoundError("Автор не найден")
-    # Сырой запрос, а не dal.get_author_by_id: нужно только имя. Агрегат tags в строке
-    # придёт неразобранной JSON-строкой — через parse_book_row_aggregates этот путь не идёт.
-    row = dal.queries.get_author_by_id(db, id=author_id)
-    if row["name"] == name:
+    """Переименовать автора. Raises NotFoundError если автор не существует."""
+    if get_author_name(db, author_id) == name:
         return False
+    if dal.queries.get_author_id_by_name(db, name=name):
+        raise ConflictError("Автор с таким именем уже есть")
     dal.rename_author(db, author_id, name)
     return True
 
@@ -67,11 +57,5 @@ def get_author_name(db: sqlite3.Connection, author_id: int) -> str:
     """Return author name by id. Raises NotFoundError if author does not exist.
 
     Используется register_entity_crud для re-read имени после успешного
-    rename (payload события *Renamed). Симметрично get_tag_name/get_series_name.
-    Вызываем get_author_by_id ради row["name"]; book_count игнорируется."""
-    # Сырой запрос, а не dal.get_author_by_id: нужно только имя. Агрегат tags в строке
-    # придёт неразобранной JSON-строкой — через parse_book_row_aggregates этот путь не идёт.
-    row = dal.queries.get_author_by_id(db, id=author_id)
-    if row is None:
-        raise NotFoundError("Автор не найден")
-    return row["name"]
+    rename (payload события *Renamed). Симметрично get_tag_name/get_series_name."""
+    return dal.require_author_row(db, author_id)["name"]

@@ -3,6 +3,7 @@ import type { BookLoaderOptions, BookLoaderResult } from "./useBookLoaderBase";
 import type { BookDetailResponse } from "@/api/endpoints/books";
 import { saveOfflineBook, touchOfflineBook, getOfflineBook, evictLRU } from "../utils/offline-storage";
 import { getCover } from "@/api/endpoints/covers";
+import { OfflineBookError } from "@/api/errors";
 
 export function usePwaBookLoader(options: BookLoaderOptions): BookLoaderResult {
   return useBookLoaderBase(
@@ -23,12 +24,12 @@ export function usePwaBookLoader(options: BookLoaderOptions): BookLoaderResult {
         if (navigator.onLine) {
           return { blob: await download(), title: "", fromOffline: false };
         }
-        throw new Error("Формат не найден в оффлайн-хранилище");
+        throw new OfflineBookError("Формат не найден в оффлайн-хранилище");
       }
       if (navigator.onLine) {
         return { blob: await download(), title: "", fromOffline: false };
       }
-      throw new Error("Книга не сохранена для оффлайн-чтения");
+      throw new OfflineBookError("Книга не сохранена для оффлайн-чтения");
     },
     // После загрузки: автосохранение читаемого формата в офлайн
     ({ bookId, format, blob, bookData, fromOffline }) => {
@@ -47,9 +48,9 @@ export function autoSaveOfflineBook(bookId: number, format: string, blob: Blob, 
   const readFile = (bookData.files || []).find((f) => f.format.toLowerCase() === format.toLowerCase());
   const readFormat = { format: readFile?.format ?? format, fileBlob: blob, fileSize: readFile?.fileSize ?? blob.size };
   return (async () => {
-    let cover: Blob;
+    let cover: Blob | null;
     try {
-      cover = await getCover(bookId, true);
+      cover = await getCover(bk.coverPath);
     } catch {
       console.warn("Failed to fetch cover for offline save");
       return;

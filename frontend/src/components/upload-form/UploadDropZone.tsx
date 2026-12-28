@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useUploadFormats } from "@/hooks/useTempUpload";
 import { colors } from "../../theme";
 
 interface Props {
@@ -8,6 +9,7 @@ interface Props {
 
 export default function UploadDropZone({ groupsCount, onFiles }: Readonly<Props>) {
   const [dragOver, setDragOver] = useState(false);
+  const { hint, accept } = useUploadFormats();
   return (
     <label
       data-testid="upload-dropzone"
@@ -33,11 +35,11 @@ export default function UploadDropZone({ groupsCount, onFiles }: Readonly<Props>
       <div style={{ fontSize: groupsCount > 0 ? 14 : 16, color: colors.text, marginBottom: groupsCount > 0 ? 0 : 6 }}>
         Перетащите файлы сюда
       </div>
-      {groupsCount === 0 && <div style={{ fontSize: 13, color: colors.textDim }}>FB2, EPUB, PDF или ZIP-архив</div>}
+      {groupsCount === 0 && hint && <div style={{ fontSize: 13, color: colors.textDim }}>{hint}</div>}
       <input
         type="file"
         multiple
-        accept=".fb2,.epub,.pdf,.zip"
+        accept={accept}
         style={{ display: "none" }}
         onChange={(e) => {
           if (e.target.files?.length) onFiles(e.target.files);

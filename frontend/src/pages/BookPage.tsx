@@ -2,15 +2,18 @@ import { useMemo } from "react";
 import { useParams, useLocation } from "react-router-dom";
 
 import PageHeader from "../components/page-header";
+import LoadFailureNotice from "../components/load-failure-notice";
 import BookDetail from "../components/book-detail";
 import type { ListOrigin } from "../components/breadcrumb-origin";
 import { readOriginFromState } from "../components/breadcrumb-origin";
 import { colors } from "../theme";
-import type { Book, BookFormat } from "../types";
+import type { Book } from "../types";
 import { getBook, listBooks, type BookFileInfo, type BookIdentifier } from "@/api/endpoints/books";
-import { NotFoundError } from "@/api/errors";
+import { fullCoverUrl } from "@/api/endpoints/covers";
+import { isbnOf, shownFormats } from "@/utils/book-files";
+import { bySeriesNumber } from "@/utils/series-order";
 import { useOfflineBookIds } from "../hooks/useOfflineBookIds";
-import { metadataCache, useCachedResource } from "@/cache";
+import { loadById, metadataCache, useCachedResource } from "@/cache";
 
 const FALLBACK_ORIGIN: ListOrigin = { type: "catalog", url: "/", label: "Каталог" };
 
@@ -29,19 +32,12 @@ function StatusScreen({ title, message, crumb }: Readonly<StatusScreenProps>) {
   );
 }
 
-/**
- * Fetch books in the same series, sorted by seriesNumber ascending.
- * Pulled out of the BookPage useEffect chain so the sort callback isn't
- * nested 5 levels deep (S2004).
- */
 async function fetchSeriesBooks(seriesId: number, signal: AbortSignal): Promise<Book[]> {
   const data = await listBooks(
     { seriesIds: [String(seriesId)], pageSize: 50, sort: "addedDesc" },
     signal,
   );
-  return (data.books || []).sort(
-    (a: Book, b: Book) => (a.seriesNumber ?? 0) - (b.seriesNumber ?? 0),
-  );
+  return (data.books || []).sort(bySeriesNumber);
 }
 
 export default function BookPage() {
@@ -62,11 +58,7 @@ export default function BookPage() {
     metadataCache,
     `book/${bookId}`,
     "detail",
-    (signal) => (
-      !id || Number.isNaN(bookId)
-        ? Promise.reject(new NotFoundError(404, "Not found"))
-        : getBook(bookId, signal)
-    ),
+    (signal) => loadById(bookId, () => getBook(bookId, signal)),
   );
   const book = bookResource.data?.book ?? null;
   const files: BookFileInfo[] = bookResource.data?.files || [];
@@ -80,31 +72,26 @@ export default function BookPage() {
   );
   const seriesBooks = useMemo(() => seriesResource.data?.books || [], [seriesResource.data]);
   const offlineSeriesBookIds = useOfflineBookIds();
-  const loading = bookResource.loading;
-  const notFound = bookResource.error instanceof NotFoundError || !id || Number.isNaN(bookId);
+  const { loading, loadError } = bookResource;
 
   if (loading) {
     return <StatusScreen title="..." message="Загрузка..." crumb={crumb} />;
   }
 
-  if (notFound || !book) {
+  if (loadError) {
+    return (
+      <>
+        <PageHeader title="Не удалось загрузить" breadcrumb={crumb} />
+        <LoadFailureNotice error={loadError} />
+      </>
+    );
+  }
+
+  if (!book) {
     return <StatusScreen title="Книга не найдена" message="Книга не найдена" crumb={crumb} />;
   }
 
-  const isbn = identifiers.find((i) => i.type === "isbn")?.value || null;
-  // Backend coverPath is /api/covers/{id}?t=<updated_at>; detail page needs the
-  // full-resolution variant (?full=1). Override the wire coverPath for display.
-  const detailBook = {
-    ...book,
-    coverPath: `/api/covers/${book.id}?full=1&t=${book.updatedAt}`,
-  };
-  const formats: BookFormat[] = files.map((f) => {
-    const sz = f.fileSize ?? 0;
-    return {
-      format: f.format,
-      size: sz > 1048576 ? `${(sz / 1048576).toFixed(1)} MB` : `${Math.round(sz / 1024)} KB`,
-    };
-  });
+  const detailBook = { ...book, coverPath: fullCoverUrl(book.coverPath) };
 
   return (
     <>
@@ -114,8 +101,8 @@ export default function BookPage() {
         book={detailBook}
         seriesBooks={seriesBooks}
         offlineSeriesBookIds={offlineSeriesBookIds}
-        formats={formats}
-        isbn={isbn}
+        formats={shownFormats(files)}
+        isbn={isbnOf(identifiers)}
         bookOrigin={origin}
       />
     </>

@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { colors, fonts } from "../theme";
 import ConfirmDialog from "./confirm-dialog";
+import { failureText } from "../api/error-reason";
 import { listSeries, renameSeries, mergeSeries, deleteSeries } from "../api/endpoints/series";
 import { listAuthors, renameAuthor, mergeAuthor, deleteAuthor } from "../api/endpoints/authors";
 import { listTagOptions, renameTag, mergeTag, deleteTag } from "../api/endpoints/tags";
@@ -156,7 +157,7 @@ export default function EntityAdminPanel({
       }
       onRenamed(trimmed);
     } catch (err) {
-      console.warn("Failed to rename:", err);
+      alert(failureText("Не удалось переименовать", err));
     } finally {
       setSaving(false);
     }
@@ -179,7 +180,7 @@ export default function EntityAdminPanel({
           }
           onMerged();
         } catch (err) {
-          console.warn("Failed to merge:", err);
+          alert(failureText("Не удалось объединить", err));
         } finally {
           setMerging(false);
         }
@@ -205,7 +206,7 @@ export default function EntityAdminPanel({
           }
           onDeleted();
         } catch (err) {
-          console.warn("Failed to delete:", err);
+          alert(failureText("Не удалось удалить", err));
         } finally {
           setDeleting(false);
         }

@@ -117,18 +117,19 @@ describe("client — error mapping", () => {
     }
   });
 
-  it("error without usable detail falls back to HTTP N", async () => {
+  it("error without usable detail has none, the status stays in the message", async () => {
     server.use(http.get("/api/err", () => HttpResponse.json({}, { status: 500 })));
     try {
       await client("GET", "/api/err");
       expect.unreachable();
     } catch (err) {
       expect(err).toBeInstanceOf(ApiError);
-      expect((err as ApiError).detail).toBe("HTTP 500");
+      expect((err as ApiError).detail).toBeNull();
+      expect((err as ApiError).message).toBe("HTTP 500");
     }
   });
 
-  it("malformed JSON error body still maps to HTTP N (json parse fallback)", async () => {
+  it("malformed JSON error body is an error without detail", async () => {
     server.use(
       http.get("/api/err", () =>
         new HttpResponse("<<not json>>", {
@@ -142,7 +143,7 @@ describe("client — error mapping", () => {
       expect.unreachable();
     } catch (err) {
       expect(err).toBeInstanceOf(ServerError);
-      expect((err as ApiError).detail).toBe("HTTP 503");
+      expect((err as ApiError).detail).toBeNull();
     }
   });
 });

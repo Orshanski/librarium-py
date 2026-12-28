@@ -29,7 +29,8 @@ export interface Book {
   authors: AuthorRef[];
   series: SeriesRef | null;
   seriesNumber: number | null;
-  coverPath: string;
+  /** null — у книги нет обложки. */
+  coverPath: string | null;
   rating: number | null;
   isRead: boolean;
   tags: TagRef[];

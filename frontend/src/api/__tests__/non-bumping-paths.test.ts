@@ -12,7 +12,6 @@ describe("shouldSkipScrollBump", () => {
     ["PUT", "/api/reader/settings"],
     ["DELETE", "/api/uploads/abc-123"],
     ["POST", "/api/books/42/cover"],
-    ["DELETE", "/api/books/42/cover"],
   ] as const)("%s %s — skip (whitelist)", (method, path) => {
     expect(shouldSkipScrollBump(method, path)).toBe(true);
   });

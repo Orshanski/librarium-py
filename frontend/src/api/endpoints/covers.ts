@@ -1,15 +1,26 @@
-import { client, type ClientQuery } from "../client";
-import type { OkResponse } from "../types";
+import { client } from "../client";
 
 export interface CoverUploadResponse {
   ok: true;
+  coverTempId: string;
   tempCoverUrl: string;
 }
 
-export function getCover(id: number, full?: boolean, signal?: AbortSignal): Promise<Blob> {
-  const query: ClientQuery = {};
-  if (full) query.full = 1;
-  return client<Blob>("GET", `/api/covers/${id}`, { query, blob: true, signal });
+/**
+ * Обложка в полном размере; `coverPath` — адрес от сервера, метка времени в нём меняется вместе с книгой.
+ * null — у книги нет обложки.
+ */
+export function fullCoverUrl(coverPath: string | null): string | null {
+  if (!coverPath) return null;
+  const [path, query] = coverPath.split("?");
+  const params = new URLSearchParams(query);
+  params.set("full", "1");
+  return `${path}?${params}`;
+}
+
+export async function getCover(coverPath: string | null): Promise<Blob | null> {
+  const url = fullCoverUrl(coverPath);
+  return url === null ? null : client<Blob>("GET", url, { blob: true });
 }
 
 export function uploadCover(
@@ -20,8 +31,4 @@ export function uploadCover(
   const form = new FormData();
   form.append("file", file, filename);
   return client<CoverUploadResponse>("POST", `/api/books/${bookId}/cover`, { body: form });
-}
-
-export function discardCover(bookId: number): Promise<OkResponse> {
-  return client<OkResponse>("DELETE", `/api/books/${bookId}/cover`);
 }

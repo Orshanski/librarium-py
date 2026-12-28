@@ -90,7 +90,7 @@ class TestRecapUpload:
         limit = len(json.dumps(DOC, ensure_ascii=False)) + 5
         with patch("app.services.recap_service.MAX_RECAP_SIZE", limit):
             resp = reader_client.put("/api/books/2/recap", json=DOC)
-        assert_error(resp, 400)
+        assert_error(resp, 400, message_matches="Документ рекапа слишком большой: 1 КБ, можно не больше 1 КБ")
 
     def test_write_failure_leaves_no_temp_file(self, reader_client):
         """Сбой на os.replace (запись прошла, переименование — нет): временный

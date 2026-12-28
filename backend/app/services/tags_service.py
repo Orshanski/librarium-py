@@ -1,10 +1,10 @@
-"""Service-layer для tags: raise NotFoundError на отсутствующие теги."""
+"""Service-layer для tags; отсутствующий жанр — NotFoundError из DAL."""
 import sqlite3
 
 from ..dal import tags as dal
 from ..dtos.catalog import UserSort
 from ..dtos.entities import TagCloudResponse, TagDetailResponse, TagSummary
-from ..exceptions import BadInputError, NotFoundError
+from ..exceptions import BadInputError, ConflictError
 from .book_item_builder import row_to_book_card_item
 
 
@@ -28,8 +28,6 @@ def get_tag(
         db, tag_id, user_id,
         author_ids=author_ids, series_ids=series_ids, language=language, sort=sort,
     )
-    if not result:
-        raise NotFoundError("Not found")
     tag_row = result["tag"]
     books = [row_to_book_card_item(r) for r in result["books"]]
     return TagDetailResponse(
@@ -46,14 +44,9 @@ def get_tag(
 def get_tag_name(db: sqlite3.Connection, tag_id: int) -> str:
     """Return tag name by id. Raises NotFoundError if tag does not exist.
 
-    Spec-уровневый контракт `→ str` (не `str | None`): обёртка над
-    dal.get_tag_name (которая возвращает str | None), raise'ит NotFoundError
-    при None. Используется register_entity_crud для re-read имени после
+    Используется register_entity_crud для re-read имени после
     успешного rename (payload события *Renamed)."""
-    name = dal.get_tag_name(db, tag_id)
-    if name is None:
-        raise NotFoundError("Тег не найден")
-    return name
+    return dal.require_tag_name(db, tag_id)
 
 
 def rename_tag(db: sqlite3.Connection, tag_id: int, name: str) -> bool:
@@ -64,12 +57,12 @@ def rename_tag(db: sqlite3.Connection, tag_id: int, name: str) -> bool:
     осознанная асимметрия с rename_series.
 
     Returns True если имя реально изменилось, False если no-op."""
-    if not dal.tag_exists(db, tag_id):
-        raise NotFoundError("Тег не найден")
+    current = dal.require_tag_name(db, tag_id)
     normalized = dal.normalize_tag_name(name)
-    current = dal.get_tag_name(db, tag_id)
     if current == normalized:
         return False
+    if dal.queries.get_tag_id_by_name(db, name=normalized):
+        raise ConflictError("Жанр с таким названием уже есть")
     dal.rename_tag(db, tag_id, normalized)
     return True
 
@@ -82,7 +75,7 @@ def merge_tag(db: sqlite3.Connection, target_id: int, source_id: int) -> bool:
 
     Существование target специально не проверяется — если его не существует,
     DAL-операция (insert_book_tags_from_source с несуществующим target)
-    поднимет FK IntegrityError → 500. UX-fix общий — librarium-py-q6cu."""
+    поднимет FK IntegrityError → 500."""
     if target_id == source_id:
         raise BadInputError("Нельзя объединить с самим собой")
     if not dal.tag_exists(db, source_id):

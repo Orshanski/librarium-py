@@ -1,4 +1,5 @@
 import { colors } from "../theme";
+import { formatSize } from "../utils/format-size";
 
 export interface LoadProgress {
   /** Percent of download (0..100). Zero means idle; negative means total is unknown — use `bytes`. */
@@ -17,7 +18,7 @@ export default function ReaderLoadingScreen({ loadProgress }: Readonly<ReaderLoa
     percent > 0
       ? ` ${percent}%`
       : percent < 0
-        ? ` ${(bytes / 1048576).toFixed(1)} МБ`
+        ? ` ${formatSize(bytes)}`
         : "";
   return (
     <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", height: "100vh", backgroundColor: colors.bg, color: colors.textDim, gap: 16 }}>

@@ -24,7 +24,7 @@ export default function TagPage() {
     books,
     loading,
     notFound,
-    loadFailed,
+    loadError,
     pathnameWithSearch,
     sort,
     selected,
@@ -51,10 +51,7 @@ export default function TagPage() {
     [tag, pathnameWithSearch],
   );
 
-  // Загрузка кончилась, а жанра нет — это либо 404, либо сбой запроса (500, обрыв
-  // сети): useCachedResource в обоих случаях даёт loading === false и пустые данные.
-  // Без этой ветки страница застревала бы с заголовком «...» и пустым телом.
-  if (notFound || (!loading && !loadFailed && !tag)) {
+  if (notFound) {
     return (
       <>
         <PageHeader title="Жанр не найден" breadcrumb={{ label: "Жанры", href: "/tags" }} />
@@ -83,7 +80,7 @@ export default function TagPage() {
   return (
     <>
       <PageHeader
-        title={tag?.name ?? (loadFailed ? "Не удалось загрузить" : "...")}
+        title={tag?.name ?? (loadError ? "Не удалось загрузить" : "...")}
         titleSlot={adminButton}
         breadcrumb={{ label: "Жанры", href: "/tags" }}
         filterKeys={["authorIds", "seriesIds", "language"]}
@@ -117,7 +114,7 @@ export default function TagPage() {
 
       {/* Сообщение в теле, а не вместо страницы: шапка с фильтрами и крошкой остаётся: снять неудачную комбинацию фильтров
           можно прямо здесь, не трогая адрес — в PWA его правка недоступна. */}
-      {loadFailed && <LoadFailureNotice />}
+      {loadError && <LoadFailureNotice error={loadError} />}
 
       {tag && (
         <BookGrid>

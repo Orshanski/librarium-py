@@ -1,13 +1,9 @@
-import type { UploadMetadata } from "@/api/endpoints/upload";
-import type { BookGroup, UploadEntry } from "./upload-form.types";
+import type { UploadDuplicate, UploadMetadata } from "@/api/endpoints/upload";
+import type { BookGroup, ReadyEntry, UploadDuplicateAction, UploadEntry } from "./upload-form.types";
 
-export function formatSize(bytes: number): string {
-  if (bytes > 1048576) return (bytes / 1048576).toFixed(1) + " MB";
-  return Math.round(bytes / 1024) + " KB";
-}
-
-export function groupKey(title: string, authors: string): string {
-  return (title.trim() + "|||" + authors.trim()).toLowerCase();
+/** Одинаков у файлов одной книги. */
+function bookKey({ metadata }: ReadyEntry): string {
+  return (metadata.title.trim() + "|||" + metadata.authors.trim()).toLowerCase();
 }
 
 export function mergeMeta(a: UploadMetadata, b: UploadMetadata): UploadMetadata {
@@ -23,8 +19,79 @@ export function mergeMeta(a: UploadMetadata, b: UploadMetadata): UploadMetadata 
     publisher: pick(a.publisher, b.publisher),
     pubDate: pick(a.pubDate, b.pubDate),
     isbn: pick(a.isbn, b.isbn),
-    coverUrl: (a.coverUrl ?? null) || (b.coverUrl ?? null),
   };
+}
+
+function readyFiles(group: BookGroup): ReadyEntry[] {
+  return group.files.filter((f) => f.status === "ready");
+}
+
+/** null — ни один файл не загружен. */
+export function groupMetadata(group: BookGroup): UploadMetadata | null {
+  const [first, ...rest] = readyFiles(group).map((f) => f.metadata);
+  return first ? rest.reduce(mergeMeta, first) : null;
+}
+
+export function similarBook(group: BookGroup): UploadDuplicate | null {
+  return readyFiles(group).find((f) => f.duplicate)?.duplicate ?? null;
+}
+
+export function duplicateAction(group: BookGroup): UploadDuplicateAction | null {
+  const similar = similarBook(group);
+  return similar ? group.duplicateActions[similar.id] ?? null : null;
+}
+
+export function needsDuplicateAction(group: BookGroup): boolean {
+  return similarBook(group) !== null && duplicateAction(group) === null;
+}
+
+export function mergeGroups(target: BookGroup, source: BookGroup): BookGroup {
+  return {
+    ...target,
+    files: [...target.files, ...source.files],
+    duplicateActions: { ...source.duplicateActions, ...target.duplicateActions },
+  };
+}
+
+/**
+ * Файл загрузился. Он остаётся в карточке, куда его положил человек, а карточка из него одного
+ * присоединяется к карточке той же книги.
+ */
+export function placeArrived(groups: BookGroup[], entry: ReadyEntry): BookGroup[] {
+  const home = groups.find((g) => g.files.some((f) => f.id === entry.id));
+  if (!home) return groups;
+  if (home.files.length > 1) return updateFileInGroups(groups, entry.id, () => entry);
+
+  const arrived = { ...home, files: [entry] };
+  const others = groups.filter((g) => g !== home);
+  const sameBook = others.find((g) => readyFiles(g).some((f) => bookKey(f) === bookKey(entry)));
+  return sameBook
+    ? others.map((g) => (g === sameBook ? mergeGroups(sameBook, arrived) : g))
+    : [...others, arrived];
+}
+
+/** Из файлов одного формата в книгу идёт первый. */
+export function splitByFormat(group: BookGroup): { kept: ReadyEntry[]; repeated: ReadyEntry[] } {
+  const kept: ReadyEntry[] = [];
+  const repeated: ReadyEntry[] = [];
+  for (const file of readyFiles(group)) {
+    (kept.some((k) => k.format === file.format) ? repeated : kept).push(file);
+  }
+  return { kept, repeated };
+}
+
+export function hasRepeatedFormat(group: BookGroup): boolean {
+  return splitByFormat(group).repeated.length > 0;
+}
+
+/** Файл, обложка которого становится обложкой книги. */
+export function coverFile(group: BookGroup): ReadyEntry | null {
+  return readyFiles(group).find((f) => f.coverUrl) ?? null;
+}
+
+export function shownCoverUrl(group: BookGroup): string | null {
+  const kept = duplicateAction(group) === "add-format" ? similarBook(group)?.coverUrl : null;
+  return kept || (coverFile(group)?.coverUrl ?? null);
 }
 
 export function updateFileInGroups(
@@ -36,14 +103,4 @@ export function updateFileInGroups(
     ...g,
     files: g.files.map((f) => (f.id === fileId ? transform(f) : f)),
   }));
-}
-
-export function groupHasReadyFormat(group: BookGroup, format: string): boolean {
-  return group.files.some((f) => f.format === format && f.status === "ready");
-}
-
-export function groupsShareReadyFormat(a: BookGroup, b: BookGroup): boolean {
-  return a.files.some((af) =>
-    af.status === "ready" && b.files.some((bf) => bf.status === "ready" && bf.format === af.format)
-  );
 }

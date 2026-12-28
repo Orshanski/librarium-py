@@ -3,8 +3,8 @@ import { useSearchParams, useNavigate } from "react-router-dom";
 import { getShelf, deleteShelf, removeBookFromShelf, type ShelfSummary, type ShelfProgressEntry } from "@/api/endpoints/shelves";
 import { SORT_CONFIG, shelfSortConfigKey, sortOptionsFor, type SortOption } from "../config/sort";
 import { shelfScrollContext } from "@/scroll/contexts";
-import { metadataCache, useCachedResource } from "@/cache";
-import { NotFoundError } from "@/api/errors";
+import { loadById, metadataCache, useCachedResource } from "@/cache";
+import { failureText } from "@/api/error-reason";
 import { useScrollRestore } from "./useScrollRestore";
 import { usePathnameWithSearch } from "./usePathnameWithSearch";
 import { useRefreshOnReadingNowOnline } from "./useRefreshOnReadingNowOnline";
@@ -15,7 +15,7 @@ export interface UseShelfPageResult {
   books: Book[];
   loading: boolean;
   notFound: boolean;
-  loadFailed: boolean;
+  loadError: Error | undefined;
   isReadingNow: boolean;
   progressByBookId: Record<number, ShelfProgressEntry>;
   sort: string;
@@ -41,19 +41,13 @@ export function useShelfPage(shelfId: number): UseShelfPageResult {
     metadataCache,
     `shelf/${shelfId}`,
     locationKey,
-    (signal) => getShelf(shelfId, { sort }, signal),
+    (signal) => loadById(shelfId, () => getShelf(shelfId, { sort }, signal)),
   );
 
   const shelf = shelfResource.data?.shelf ?? null;
   const books = shelfResource.data?.books ?? [];
   const progressByBookId = shelfResource.data?.progressByBookId ?? {};
-  const loading = shelfResource.loading;
-  // «Полки нет» и «запрос упал» — разные вещи, и путать их нельзя: удалённая на другом
-  // устройстве полка должна сказать «не найдена», а не «не удалось загрузить», иначе
-  // читатель будет ждать восстановления, которого не будет. Битый идентификатор в
-  // адресе (/shelves/abc) — тоже «нет такой», а не сбой.
-  const notFound = shelfResource.error instanceof NotFoundError || Number.isNaN(shelfId);
-  const loadFailed = shelfResource.error !== undefined && !notFound;
+  const { loading, notFound, loadError } = shelfResource;
 
   // scrollContext мемоизирован — зависимость в useEffect ниже опирается на стабильность ссылки.
   const scrollContext = useMemo(
@@ -91,7 +85,7 @@ export function useShelfPage(shelfId: number): UseShelfPageResult {
       await deleteShelf(shelfId);
       navigate("/");
     } catch (err) {
-      console.warn("Failed to delete shelf:", err);
+      alert(failureText("Не удалось удалить полку", err));
     }
   }, [shelfId, navigate]);
 
@@ -99,7 +93,7 @@ export function useShelfPage(shelfId: number): UseShelfPageResult {
     try {
       await removeBookFromShelf(shelfId, bookId);
     } catch (err) {
-      console.warn("Failed to remove book from shelf:", err);
+      alert(failureText("Не удалось убрать книгу с полки", err));
     }
   }, [shelfId]);
 
@@ -112,7 +106,7 @@ export function useShelfPage(shelfId: number): UseShelfPageResult {
     books,
     loading,
     notFound,
-    loadFailed,
+    loadError,
     isReadingNow,
     progressByBookId,
     sort,

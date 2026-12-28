@@ -53,6 +53,16 @@ describe("CoverFrame", () => {
     expect(img.style.display).toBe("block");
   });
 
+  // Список без обложки приходит и вовсе без поля: сервер опускает пустые.
+  it.each([null, undefined, ""])("обложки нет (%s): в рамке название, картинки нет", (src) => {
+    const { container } = render(
+      <CoverFrame src={src} alt="Дюна" tokens={BASE_TOKENS}><span data-testid="overlay" /></CoverFrame>,
+    );
+    expect(container.querySelector("img")).toBeNull();
+    expect(container.firstElementChild).toHaveTextContent(/^Дюна$/);
+    expect(container.querySelector('[data-testid="overlay"]')).not.toBeNull();
+  });
+
   it("renders children inside the frame", () => {
     const { container } = render(
       <CoverFrame src="/x.png" alt="x" tokens={BASE_TOKENS}>

@@ -1,6 +1,7 @@
 import { client, type ClientQuery } from "../client";
 import type { OkResponse } from "../types";
 import type { Book, BookDetailSnapshot } from "@/types";
+import type { SavedFiles } from "./upload";
 
 export type { BookFileInfo, BookIdentifier } from "@/types";
 
@@ -31,17 +32,19 @@ export interface BookUpdatePayload {
   pubDate: string | null;
   isbn: string | null;
   seriesId: number | string | null;
-  seriesNumber: number | null;
+  seriesNumber: string | null;
   authorIds: (number | string)[];
   tagIds: (number | string)[];
   addFormats: string[];
   deleteFormats: string[];
-  commitCover: boolean;
+  coverTempId: string | null;
 }
 
 export interface AddFormatResponse {
   ok: true;
-  format: string;
+  added: string[];
+  /** Форматы, которые у книги уже были. */
+  skipped: string[];
 }
 
 export function listBooks(
@@ -103,11 +106,11 @@ export function downloadBook(
   });
 }
 
-export function addFormat(
+export function addFormats(
   id: number,
-  tempId: string,
+  files: SavedFiles,
 ): Promise<AddFormatResponse> {
   return client<AddFormatResponse>("POST", `/api/books/${id}/add-format`, {
-    body: { tempId },
+    body: files,
   });
 }

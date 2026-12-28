@@ -1,13 +1,11 @@
 """Book file download — resolve path with traversal guard."""
 import sqlite3
 from dataclasses import dataclass
-from pathlib import Path
 
-from ..config import DB_PATH_PREFIX, LIBRARY_DIR
+from ..book_formats import format_code, format_extension
 from ..dal import books as dal
 from ..exceptions import NotFoundError
-
-_FILE_NOT_FOUND = "File not found"
+from .book_folder import stored_path
 
 _MEDIA_TYPES = {
     "FB2": "application/x-fictionbook+xml",
@@ -18,7 +16,7 @@ _MEDIA_TYPES = {
 
 def media_type_for(fmt: str) -> str:
     """Медиатип файла книги по коду формата."""
-    return _MEDIA_TYPES.get(fmt.upper(), "application/octet-stream")
+    return _MEDIA_TYPES.get(format_code(fmt), "application/octet-stream")
 
 
 @dataclass
@@ -44,35 +42,19 @@ def resolve_download(db: sqlite3.Connection, book_id: int, fmt: str) -> Download
         NotFoundError: if the book, format, or file is missing, or if the
         resolved path escapes LIBRARY_DIR (traversal guard).
     """
-    book = dal.get_book_by_id(db, book_id)
-    if not book:
-        raise NotFoundError("Book not found")
+    book = dal.require_book_row(db, book_id)
 
     files = dal.get_book_files(db, book_id)
-    target = next((f for f in files if f["format"].upper() == fmt.upper()), None)
+    target = next((f for f in files if format_code(f["format"]) == format_code(fmt)), None)
     if not target:
-        raise NotFoundError("Format not available")
+        raise NotFoundError("У книги нет файла этого формата")
 
-    # file_path в DB — путь вида "data/library/{book_id}/{filename}"
-    # (см. config.db_path_for). Берём часть внутри library и склеиваем с
-    # LIBRARY_DIR — так путь работает одинаково в prod и в тестах, где
-    # DATA_DIR смонтирован под другим именем.
-    try:
-        rel_in_library = Path(target["file_path"]).relative_to(DB_PATH_PREFIX)
-    except ValueError:
-        raise NotFoundError(_FILE_NOT_FOUND)
-    candidate = LIBRARY_DIR / rel_in_library
-
-    try:
-        resolved = candidate.resolve()
-        resolved.relative_to(LIBRARY_DIR.resolve())
-    except (ValueError, OSError):
-        raise NotFoundError(_FILE_NOT_FOUND)
-    if not resolved.is_file():
-        raise NotFoundError(_FILE_NOT_FOUND)
+    path = stored_path(target["file_path"])
+    if path is None:
+        raise NotFoundError("Файл книги не найден")
 
     return DownloadTarget(
-        path=str(resolved),
-        filename=f"{book['title']}.{fmt.lower()}",
+        path=path,
+        filename=f"{book['title']}.{format_extension(fmt)}",
         media_type=media_type_for(fmt),
     )

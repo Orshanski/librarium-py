@@ -19,6 +19,7 @@ from ..dtos.books import (
 )
 from ..dtos.catalog import CatalogFilters
 from ..dtos.search import SearchResults
+from ..exceptions import NotFoundError
 from ..search import (
     AUTHORS_SERIES_LIMIT,
     SEARCH_SCORE_CUTOFF,
@@ -124,7 +125,14 @@ def create_book(db: sqlite3.Connection, data: BookCreateData) -> int:
         queries.insert_book_author(db, book_id=book_id, author_id=aid)
     for tid in data.get("tag_ids", []):
         queries.insert_book_tag(db, book_id=book_id, tag_id=tid)
+    _set_isbn(db, book_id, data.get("isbn"))
     return book_id
+
+
+def _set_isbn(db: sqlite3.Connection, book_id: int, isbn: str | None) -> None:
+    queries.delete_book_identifier_isbn(db, book_id=book_id)
+    if isbn:
+        queries.insert_book_identifier(db, book_id=book_id, type="isbn", value=isbn)
 
 
 SCALAR_UPDATE_FIELDS = (
@@ -163,9 +171,7 @@ def update_book(db: sqlite3.Connection, book_id: int, data: BookUpdateData) -> N
             queries.insert_book_tag(db, book_id=book_id, tag_id=tid)
 
     if "isbn" in data:
-        queries.delete_book_identifier_isbn(db, book_id=book_id)
-        if data["isbn"]:
-            queries.insert_book_identifier(db, book_id=book_id, type="isbn", value=data["isbn"])
+        _set_isbn(db, book_id, data["isbn"])
 
 
 def delete_book(db: sqlite3.Connection, book_id: int) -> None:
@@ -247,16 +253,24 @@ def search_books(db: sqlite3.Connection, query: str, limit: int = 50, *, user_id
     return cast(SearchResults, {"books": books, "authors": authors, "series": series})
 
 
-def book_exists(db: sqlite3.Connection, book_id: int) -> bool:
-    return queries.book_exists(db, id=book_id) is not None
+def require_book(db: sqlite3.Connection, book_id: int) -> None:
+    if queries.book_exists(db, id=book_id) is None:
+        raise _no_book()
+
+
+def require_book_row(db: sqlite3.Connection, book_id: int, user_id: int | None = None) -> BookListRow:
+    row = get_book_by_id(db, book_id, user_id)
+    if row is None:
+        raise _no_book()
+    return row
+
+
+def _no_book() -> NotFoundError:
+    return NotFoundError("Книга не найдена")
 
 
 def touch_book(db: sqlite3.Connection, book_id: int) -> None:
     queries.touch_book(db, id=book_id)
-
-
-def book_file_exists(db: sqlite3.Connection, book_id: int, fmt: str) -> bool:
-    return queries.book_file_exists(db, book_id=book_id, format=fmt) is not None
 
 
 def add_book_file(db: sqlite3.Connection, book_id: int, fmt: str, file_path: str, file_size: int) -> None:
@@ -272,16 +286,19 @@ def delete_book_file(db: sqlite3.Connection, file_id: int) -> None:
     queries.delete_book_file(db, id=file_id)
 
 
-def update_book_file_size(db: sqlite3.Connection, file_id: int, file_size: int) -> None:
+def update_book_file(db: sqlite3.Connection, file_id: int, file_path: str, file_size: int) -> None:
+    queries.update_book_file_path(db, id=file_id, file_path=file_path)
     queries.update_book_file_size(db, id=file_id, file_size=file_size)
+
+
+def get_cover_path(db: sqlite3.Connection, book_id: int) -> str | None:
+    """None — у книги нет обложки или нет самой книги."""
+    row = queries.get_cover_path(db, id=book_id)
+    return row["cover_path"] if row else None
 
 
 def update_cover_path(db: sqlite3.Connection, book_id: int, cover_path: str) -> None:
     queries.update_cover_path(db, id=book_id, cover_path=cover_path)
-
-
-def add_book_identifier(db: sqlite3.Connection, book_id: int, id_type: str, value: str) -> None:
-    queries.insert_book_identifier(db, book_id=book_id, type=id_type, value=value)
 
 
 def find_duplicates_by_title(db: sqlite3.Connection, title: str) -> list[DuplicateHit]:

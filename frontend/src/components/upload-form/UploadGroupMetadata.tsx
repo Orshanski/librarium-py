@@ -3,13 +3,14 @@ import type { UploadMetadata } from "@/api/endpoints/upload";
 
 interface Props {
   metadata: UploadMetadata;
+  coverUrl: string | null;
 }
 
-export default function UploadGroupMetadata({ metadata }: Readonly<Props>) {
+export default function UploadGroupMetadata({ metadata, coverUrl }: Readonly<Props>) {
   return (
     <div style={{ display: "flex", gap: 16 }}>
-      {metadata.coverUrl && (
-        <img src={metadata.coverUrl} alt="" style={{ width: 60, height: 90, objectFit: "cover", borderRadius: 4, flexShrink: 0 }} />
+      {coverUrl && (
+        <img src={coverUrl} alt="" style={{ width: 60, height: 90, objectFit: "cover", borderRadius: 4, flexShrink: 0 }} />
       )}
       <div style={{ display: "grid", gridTemplateColumns: "80px 1fr", gap: "4px 12px", fontSize: 13, alignContent: "start" }}>
         <span style={{ color: colors.textDim }}>Название</span>

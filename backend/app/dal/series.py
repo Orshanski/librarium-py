@@ -41,10 +41,16 @@ def get_series(db: sqlite3.Connection, *, user_id: int, author_ids: list[int] | 
     return {"series": cast(list[SeriesRow], rows)}
 
 
-def get_series_by_id(db: sqlite3.Connection, series_id: int, user_id: int) -> SeriesDetailRow | None:
+def require_series_row(db: sqlite3.Connection, series_id: int) -> dict:
+    """Строка серии; агрегат authors в ней — ещё не разобранный JSON."""
     s = dict_from_row(queries.get_series_by_id(db, id=series_id))
-    if not s:
-        return None
+    if s is None:
+        raise NotFoundError("Серия не найдена")
+    return s
+
+
+def get_series_by_id(db: sqlite3.Connection, series_id: int, user_id: int) -> SeriesDetailRow:
+    s = require_series_row(db, series_id)
     parse_book_row_aggregates(s)
 
     rows = dicts_from_rows(queries.get_series_books(db, id=series_id, user_id=user_id))
@@ -77,9 +83,7 @@ def delete_series(db: sqlite3.Connection, series_id: int) -> None:
         NotFoundError: если серия не существует.
         BadInputError: если у серии есть книги (каскадное удаление запрещено).
     """
-    exists = queries.series_exists(db, id=series_id)
-    if not exists:
-        raise NotFoundError("Серия не найдена")
+    require_series_row(db, series_id)
     count = queries.count_series_books(db, id=series_id)["c"]
     if count > 0:
         raise BadInputError("Нельзя удалить серию с книгами")

@@ -1,118 +1,72 @@
-"""Unit-тесты для cleanup_temp_session."""
-from app.services.temp_cleanup import cleanup_temp_session
+"""Загруженные файлы, ещё не попавшие в книгу."""
+import os
+import time
+
+import pytest
+
+from app.covers.picture import CoverPicture
+from app.exceptions import BadInputError
+from app.services import temp_files
+from app.services.temp_files import (
+    TempBook, TempCover, cleanup_old_uploads, delete_temp_files, save_temp_book, save_temp_cover, temp_book,
+    temp_cover,
+)
 
 
-def test_cleanup_removes_book_and_cover(tmp_path, monkeypatch):
-    from app.services import temp_cleanup
-    monkeypatch.setattr(temp_cleanup, "UPLOADS_DIR", tmp_path)
-
-    (tmp_path / "abc123.fb2").write_bytes(b"book")
-    (tmp_path / "abc123-cover.jpg").write_bytes(b"cover")
-    (tmp_path / "other456.fb2").write_bytes(b"other")
-
-    cleanup_temp_session("abc123")
-
-    assert not (tmp_path / "abc123.fb2").exists()
-    assert not (tmp_path / "abc123-cover.jpg").exists()
-    assert (tmp_path / "other456.fb2").exists()  # другая сессия нетронута
+@pytest.fixture(autouse=True)
+def uploads(tmp_path, monkeypatch):
+    folder = tmp_path.resolve()
+    monkeypatch.setattr(temp_files, "UPLOADS_DIR", folder)
+    return folder
 
 
-def test_cleanup_idempotent(tmp_path, monkeypatch):
-    from app.services import temp_cleanup
-    monkeypatch.setattr(temp_cleanup, "UPLOADS_DIR", tmp_path)
-    cleanup_temp_session("nonexistent")  # не падает
+def _make_old(path) -> None:
+    old = time.time() - 7200
+    os.utime(path, (old, old))
 
 
-def test_cleanup_suppresses_filenotfound(tmp_path, monkeypatch):
-    """Если файл исчез между find и remove — no crash."""
-    from app.services import temp_cleanup
-    monkeypatch.setattr(temp_cleanup, "UPLOADS_DIR", tmp_path)
-    (tmp_path / "abc123.fb2").write_bytes(b"book")
-    cleanup_temp_session("abc123")
-    cleanup_temp_session("abc123")  # повторный вызов на исчезнувшем файле
+def test_saved_files_are_found_by_their_number(uploads):
+    save_temp_book("abc123", "epub", b"book")
+    save_temp_cover("abc123", CoverPicture(b"cover", "png"))
+    assert temp_book("abc123") == TempBook(str(uploads / "abc123.epub"), "epub")
+    assert temp_cover("abc123") == TempCover(str(uploads / "abc123-cover.png"), "png")
 
 
-def test_find_temp_file_and_covers(tmp_path, monkeypatch):
-    """find_temp_file + find_temp_covers перенесены в temp_cleanup."""
-    from app.services import temp_cleanup
-    monkeypatch.setattr(temp_cleanup, "UPLOADS_DIR", tmp_path)
-
-    (tmp_path / "xyz789.epub").write_bytes(b"book")
-    (tmp_path / "xyz789-cover.png").write_bytes(b"cover1")
-    (tmp_path / "xyz789-cover.jpg").write_bytes(b"cover2")
-    (tmp_path / "other.pdf").write_bytes(b"other")
-
-    assert temp_cleanup.find_temp_file("xyz789") == "xyz789.epub"
-    assert temp_cleanup.find_temp_file("missing") is None
-
-    covers = sorted(temp_cleanup.find_temp_covers("xyz789"))
-    assert covers == ["xyz789-cover.jpg", "xyz789-cover.png"]
-    assert temp_cleanup.find_temp_covers("missing") == []
+def test_missing_files():
+    with pytest.raises(BadInputError, match="Файл больше не хранится на сервере"):
+        temp_book("missing")
+    with pytest.raises(BadInputError, match="Новая обложка больше не хранится на сервере"):
+        temp_cover("missing")
 
 
-# ── cleanup_old_uploads ──
-
-def test_cleanup_old_uploads_removes_old_preserves_fresh(tmp_path, monkeypatch):
-    """Lazy orphan GC: файлы старше _GRACE_SECONDS удалены, свежие сохранены."""
-    import os
-    import time
-    from app.services import temp_cleanup
-    monkeypatch.setattr(temp_cleanup, "UPLOADS_DIR", tmp_path)
-
-    old_file = tmp_path / "old-cover.jpg"
-    fresh_file = tmp_path / "fresh-cover.jpg"
-    old_file.write_bytes(b"old orphan")
-    fresh_file.write_bytes(b"in-flight session")
-
-    # Старый файл: mtime на 2 часа назад (больше чем _GRACE_SECONDS=3600).
-    old_ts = time.time() - 7200
-    os.utime(old_file, (old_ts, old_ts))
-
-    removed = temp_cleanup.cleanup_old_uploads()
-
-    assert removed == 1
-    assert not old_file.exists()
-    assert fresh_file.exists()
+def test_delete_removes_book_and_cover_of_this_number_only(uploads):
+    for name in ("abc123.fb2", "abc123-cover.jpg", "other456.fb2"):
+        (uploads / name).write_bytes(b"x")
+    delete_temp_files("abc123")
+    delete_temp_files("abc123")
+    assert [p.name for p in uploads.iterdir()] == ["other456.fb2"]
 
 
-def test_cleanup_old_uploads_no_files_returns_zero(tmp_path, monkeypatch):
-    from app.services import temp_cleanup
-    monkeypatch.setattr(temp_cleanup, "UPLOADS_DIR", tmp_path)
-    assert temp_cleanup.cleanup_old_uploads() == 0
+def test_number_leading_out_of_uploads_is_refused():
+    with pytest.raises(BadInputError, match="Path escapes allowed root"):
+        temp_book("../evil")
 
 
-def test_cleanup_old_uploads_all_fresh(tmp_path, monkeypatch):
-    """Если все файлы свежие — ничего не удаляется, count=0."""
-    from app.services import temp_cleanup
-    monkeypatch.setattr(temp_cleanup, "UPLOADS_DIR", tmp_path)
-
-    (tmp_path / "a.fb2").write_bytes(b"a")
-    (tmp_path / "b-cover.jpg").write_bytes(b"b")
-
-    assert temp_cleanup.cleanup_old_uploads() == 0
-    assert (tmp_path / "a.fb2").exists()
-    assert (tmp_path / "b-cover.jpg").exists()
+def test_old_files_are_removed_and_fresh_kept(uploads):
+    for name in ("old-cover.jpg", "fresh-cover.jpg"):
+        (uploads / name).write_bytes(b"x")
+    _make_old(uploads / "old-cover.jpg")
+    assert cleanup_old_uploads() == 1
+    assert [p.name for p in uploads.iterdir()] == ["fresh-cover.jpg"]
 
 
-def test_cleanup_old_uploads_missing_dir_no_crash(tmp_path, monkeypatch):
-    """Если UPLOADS_DIR не существует — возвращает 0, не падает."""
-    from app.services import temp_cleanup
-    monkeypatch.setattr(temp_cleanup, "UPLOADS_DIR", tmp_path / "does-not-exist")
-    assert temp_cleanup.cleanup_old_uploads() == 0
+def test_cleaning_without_the_folder(uploads, monkeypatch):
+    monkeypatch.setattr(temp_files, "UPLOADS_DIR", uploads / "does-not-exist")
+    assert cleanup_old_uploads() == 0
 
 
-def test_cleanup_old_uploads_ignores_directories(tmp_path, monkeypatch):
-    """Subdirectories старше grace не трогаются — UPLOADS_DIR плоский, их быть
-    не должно, но если появились — не наше дело их сносить."""
-    import os
-    import time
-    from app.services import temp_cleanup
-    monkeypatch.setattr(temp_cleanup, "UPLOADS_DIR", tmp_path)
-
-    old_subdir = tmp_path / "old_subdir"
-    old_subdir.mkdir()
-    old_ts = time.time() - 7200
-    os.utime(old_subdir, (old_ts, old_ts))
-
-    assert temp_cleanup.cleanup_old_uploads() == 0
-    assert old_subdir.exists()
+def test_cleaning_ignores_folders(uploads):
+    (uploads / "old_subdir").mkdir()
+    _make_old(uploads / "old_subdir")
+    assert cleanup_old_uploads() == 0
+    assert (uploads / "old_subdir").exists()

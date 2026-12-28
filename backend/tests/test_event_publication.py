@@ -4,6 +4,7 @@ from pathlib import Path
 import pytest
 
 from tests._helpers import assert_error, assert_ok, connect_test_db, login_client
+from tests._helpers.covers import choose_cover
 
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "books"
@@ -456,53 +457,33 @@ def test_update_book_commit_cover_publishes_cover_path_changed_field(
     admin_client,
     captured_domain_events,
 ):
-    with open(FIXTURES / "../test_cover.png", "rb") as f:
-        assert_ok(
-            admin_client.post(
-                "/api/books/2/cover",
-                files={"file": ("new.png", f, "image/png")},
-            )
-        )
+    temp_id = choose_cover(admin_client, 2, (FIXTURES / "../test_cover.png").read_bytes(), "image/png")
 
-    assert_ok(admin_client.put("/api/books/2", json={"commitCover": True}))
+    assert_ok(admin_client.put("/api/books/2", json={"coverTempId": temp_id}))
 
     assert captured_domain_events[0]["event"]["type"] == "bookUpdated"
     assert captured_domain_events[0]["event"]["payload"]["changedFields"] == ["coverPath"]
 
 
-def test_update_book_commit_cover_race_does_not_publish_cover_path(
-    admin_client,
-    captured_domain_events,
-    monkeypatch,
-):
-    monkeypatch.setattr("app.services.book_service.cover_service._find_temp_cover", lambda _book_id: "2-cover.png")
-    monkeypatch.setattr("app.services.book_service.cover_service._commit", lambda _db, _book_id: False)
-
-    assert_ok(admin_client.put("/api/books/2", json={"commitCover": True}))
-
-    assert captured_domain_events == []
-
-
 def test_add_format_publishes_files_change(admin_client, captured_domain_events):
     temp_id = _upload_temp(admin_client, "minimal.epub")
 
-    assert_ok(admin_client.post("/api/books/1/add-format", json={"tempId": temp_id}))
+    assert_ok(admin_client.post("/api/books/1/add-format", json={"tempIds": [temp_id]}))
 
-    assert captured_domain_events == [
-        {
-            "scope": {"kind": "library"},
-            "event": {
-                "type": "bookUpdated",
-                "payload": {"book": {"id": 1}, "changedFields": ["files"]},
-            },
-        }
-    ]
+    [published] = captured_domain_events
+    assert published["scope"] == {"kind": "library"}
+    assert published["event"]["type"] == "bookUpdated"
+    payload = published["event"]["payload"]
+    assert payload["changedFields"] == ["files"]
+    assert payload["book"]["id"] == 1
+    assert "rating" not in payload["book"]
+    assert sorted(f["format"] for f in payload["detail"]["files"]) == ["EPUB", "FB2"]
 
 
 def test_invalid_add_format_publishes_nothing(admin_client, captured_domain_events):
     temp_id = _upload_temp(admin_client, "minimal.epub")
 
-    assert_error(admin_client.post("/api/books/999/add-format", json={"tempId": temp_id}), 404)
+    assert_error(admin_client.post("/api/books/999/add-format", json={"tempIds": [temp_id]}), 404)
 
     assert captured_domain_events == []
 
@@ -528,7 +509,7 @@ def test_upload_create_publishes_book_created(admin_client, captured_domain_even
         admin_client.post(
             "/api/books/create",
             json={
-                "tempId": temp_id,
+                "tempIds": [temp_id],
                 "metadata": {"title": "Created Event Book", "authors": "Event Author"},
             },
         )
@@ -770,8 +751,7 @@ def test_add_book_to_shelf_publishes_user_scoped_event(reader_client, captured_d
     )
     assert "series" in book  # SeriesRef | None — field present, value may be None
     assert "seriesNumber" in book  # float | None — field present, value may be None
-    assert isinstance(book["coverPath"], str)
-    assert book["coverPath"].startswith("/api/covers/1")
+    assert book["coverPath"] is None  # у книги 1 нет обложки
     assert "rating" in book  # int | None — field present (user-scoped)
     assert isinstance(book["isRead"], bool)  # user-scoped field present
 

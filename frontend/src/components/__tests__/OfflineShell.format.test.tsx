@@ -50,6 +50,27 @@ beforeEach(() => {
   URL.revokeObjectURL = vi.fn();
 });
 
+it("хранилище не открылось — сказано это, а не «Нет сохранённых книг»", async () => {
+  mockedGetOfflineBooks.mockRejectedValue(new Error("storage is closed"));
+  render(
+    <MemoryRouter>
+      <ResponsiveProvider>
+        <OfflineShell />
+      </ResponsiveProvider>
+    </MemoryRouter>,
+  );
+  expect(await screen.findByRole("alert")).toHaveTextContent("Не удалось загрузить. Неизвестная ошибка");
+  expect(screen.queryByText(/Нет сохранённых книг/)).toBeNull();
+});
+
+it("книга, сохранённая без обложки, видна с названием вместо картинки", async () => {
+  mockedGetOfflineBooks.mockResolvedValue([{ ...offlineBook(["FB2"]), coverBlob: null }]);
+  mockedGetProgress.mockResolvedValue(null);
+  expect(await renderShellAndReadHref()).toEqual(["/book/1/read/fb2"]);
+  expect(screen.queryByRole("img", { name: "Книга" })).toBeNull();
+  expect(screen.getAllByText("Книга")).toHaveLength(2);
+});
+
 describe("OfflineShell — формат для чтения (ojdx)", () => {
   it("открывает формат последнего чтения, если он скачан", async () => {
     mockedGetOfflineBooks.mockResolvedValue([offlineBook(["EPUB", "FB2"])]);

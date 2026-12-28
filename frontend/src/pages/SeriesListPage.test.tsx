@@ -65,8 +65,7 @@ describe("SeriesListPage", () => {
       { timeout: 3000 }
     );
 
-    // Page should render without crashing — "Ничего не найдено" is acceptable
-    expect(screen.queryByText("Ничего не найдено")).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("Не удалось загрузить. Ошибка на сервере");
   });
 
   it("uses cached series data on remount without refetch", async () => {

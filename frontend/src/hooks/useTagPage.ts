@@ -1,14 +1,13 @@
 import { useEffect, useMemo, useCallback } from "react";
 import { useParams, useNavigate, useSearchParams } from "react-router-dom";
 import { domainEvents } from "@/domain/events";
-import { metadataCache, useCachedResource } from "@/cache";
+import { loadById, metadataCache, useCachedResource } from "@/cache";
 import { tagScrollContext } from "@/scroll/contexts";
 import { useScrollRestore } from "./useScrollRestore";
 import { usePathnameWithSearch } from "./usePathnameWithSearch";
 import { useOfflineBookIds } from "./useOfflineBookIds";
 import { getTag } from "@/api/endpoints/tags";
 import type { TagSummary } from "@/api/endpoints/tags";
-import { NotFoundError } from "@/api/errors";
 import { SORT_CONFIG } from "@/config/sort";
 import { useFilterParams } from "./useFilterParams";
 import type { FilterKey, SelectedFilters } from "@/api/filter-types";
@@ -23,7 +22,7 @@ export interface UseTagPageResult {
   books: Book[];
   loading: boolean;
   notFound: boolean;
-  loadFailed: boolean;
+  loadError: Error | undefined;
   pathnameWithSearch: string;
   sort: string;
   selected: SelectedFilters;
@@ -40,7 +39,6 @@ export function useTagPage(): UseTagPageResult {
   const [searchParams] = useSearchParams();
 
   const tagId = Number(id);
-  const isInvalidId = !id || Number.isNaN(tagId);
   const pathnameWithSearch = usePathnameWithSearch();
 
   const sort = searchParams.get("sort") ?? SORT_CONFIG.tag.default;
@@ -68,21 +66,13 @@ export function useTagPage(): UseTagPageResult {
     metadataCache,
     `tag/${tagId}`,
     pathnameWithSearch,
-    (signal) => {
-      if (isInvalidId) return Promise.reject(new NotFoundError(404, "Not found"));
-      const apiParams = { ...selectedToApiParams(selected), sort };
-      return getTag(tagId, apiParams, signal);
-    },
+    (signal) => loadById(tagId, () => getTag(tagId, { ...selectedToApiParams(selected), sort }, signal)),
     { context: scrollContext },
   );
 
   const tag: TagSummary | null = tagResource.data?.tag ?? null;
   const books: Book[] = tagResource.data?.books ?? EMPTY_BOOKS;
-  const loading = tagResource.loading;
-  const notFound = tagResource.error instanceof NotFoundError || isInvalidId;
-  // Сбой запроса — это НЕ «нет такого»: сервер моргнул или пропала сеть.
-  // Сообщать «не найдено» в этом случае значит вводить читателя в заблуждение.
-  const loadFailed = tagResource.error !== undefined && !notFound;
+  const { loading, notFound, loadError } = tagResource;
 
   useScrollRestore(!loading, scrollContext);
 
@@ -92,7 +82,6 @@ export function useTagPage(): UseTagPageResult {
   // React-рендер от useCachedResource асинхронный → navigate уходит до возврата страницы
   // в состояние «Жанр не найден». Если этот порядок изменится, инвариант сломается.
   useEffect(() => {
-    if (isInvalidId) return undefined;
     const unsubscribeMerged = domainEvents.subscribe("tagMerged", (payload) => {
       if (payload.sourceId === tagId) {
         navigate(`/tags/${payload.targetId}`);
@@ -107,7 +96,7 @@ export function useTagPage(): UseTagPageResult {
       unsubscribeMerged();
       unsubscribeDeleted();
     };
-  }, [tagId, navigate, isInvalidId]);
+  }, [tagId, navigate]);
 
   const navigateAfterDelete = useCallback(() => {
     navigate("/tags");
@@ -125,7 +114,7 @@ export function useTagPage(): UseTagPageResult {
     books,
     loading,
     notFound,
-    loadFailed,
+    loadError,
     pathnameWithSearch,
     sort,
     selected,

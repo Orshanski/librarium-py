@@ -29,7 +29,8 @@ interface StoredBook {
   bookId: number;
   title: string;
   authors: AuthorRef[] | string[];
-  coverBuffer: ArrayBuffer;
+  /** null — у книги нет обложки. */
+  coverBuffer: ArrayBuffer | null;
   coverType: string;
   formats: StoredBookFormat[];
   savedAt: number;
@@ -49,7 +50,8 @@ export interface OfflineBook {
   seriesNumber: number | null;
   rating: number | null;
   isRead: boolean;
-  coverBlob: Blob;
+  /** null — у книги нет обложки. */
+  coverBlob: Blob | null;
   formats: OfflineBookFormat[];
   savedAt: number;
   lastAccessedAt: number;
@@ -196,16 +198,14 @@ function announceOfflineChange(bookId: number, hasOffline: boolean): void {
 export async function saveOfflineBook(
   book: Book,
   files: { format: string; fileBlob: Blob; fileSize: number }[],
-  cover: Blob,
+  cover: Blob | null,
   manuallyAdded = false,
 ): Promise<void> {
   const db = await initDB();
   const now = Date.now();
   // Convert Blobs to ArrayBuffers for Safari compatibility
-  const [coverBuffer, ...fileBuffers] = await Promise.all([
-    cover.arrayBuffer(),
-    ...files.map((f) => f.fileBlob.arrayBuffer()),
-  ]);
+  const coverBuffer = cover && await cover.arrayBuffer();
+  const fileBuffers = await Promise.all(files.map((f) => f.fileBlob.arrayBuffer()));
   await db.put("offline_books", {
     bookId: book.id,
     title: book.title,
@@ -215,7 +215,7 @@ export async function saveOfflineBook(
     rating: book.rating,
     isRead: book.isRead,
     coverBuffer,
-    coverType: cover.type || "image/jpeg",
+    coverType: cover?.type || "image/jpeg",
     formats: files.map((f, i) => ({
       format: f.format,
       fileBuffer: fileBuffers[i],
@@ -238,7 +238,7 @@ function storedToOfflineBook(stored: StoredBook): OfflineBook {
     seriesNumber: stored.seriesNumber ?? null,
     rating: stored.rating ?? null,
     isRead: stored.isRead ?? false,
-    coverBlob: new Blob([stored.coverBuffer], { type: stored.coverType }),
+    coverBlob: stored.coverBuffer && new Blob([stored.coverBuffer], { type: stored.coverType }),
     formats: stored.formats.map((f: StoredBookFormat) => ({
       format: f.format,
       fileBlob: new Blob([f.fileBuffer], { type: f.fileType }),
@@ -538,7 +538,7 @@ export async function evictLRU(targetBytes: number = 0): Promise<number[]> {
   const evicted: number[] = [];
   for (const book of candidates) {
     if (targetBytes > 0 && freed >= targetBytes) break;
-    const bookSize = book.formats.reduce((sum: number, f: StoredBookFormat) => sum + f.fileSize, 0) + book.coverBuffer.byteLength;
+    const bookSize = storedSize(book);
     await db.delete("offline_books", book.bookId);
     announceOfflineChange(book.bookId, false);
     freed += bookSize;
@@ -553,12 +553,9 @@ export async function evictLRU(targetBytes: number = 0): Promise<number[]> {
 export async function getStorageUsage(): Promise<{ bookCount: number; totalBytes: number }> {
   const db = await initDB();
   const all = await db.getAll("offline_books");
-  let totalBytes = 0;
-  for (const book of all) {
-    for (const f of book.formats) {
-      totalBytes += f.fileSize;
-    }
-    totalBytes += book.coverBuffer.byteLength;
-  }
-  return { bookCount: all.length, totalBytes };
+  return { bookCount: all.length, totalBytes: all.reduce((sum, book) => sum + storedSize(book), 0) };
+}
+
+function storedSize(book: StoredBook): number {
+  return book.formats.reduce((sum, f) => sum + f.fileSize, book.coverBuffer?.byteLength ?? 0);
 }

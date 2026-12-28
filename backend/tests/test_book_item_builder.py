@@ -14,6 +14,7 @@ class TestRowToBookCardItem:
             "authors": [AuthorRef(id=10, name="A")],
             "series": None,
             "series_number": None,
+            "cover_path": "library/1/cover.jpg",
             "updated_at": "2020-01-01 00:00:00",
             "rating": None,
             "is_read": 0,
@@ -35,6 +36,7 @@ class TestRowToBookCardItem:
             "authors": [AuthorRef(id=10, name="A")],
             "series": SeriesRef(id=5, name="S"),
             "series_number": 2.5,
+            "cover_path": None,
             "updated_at": "2020-01-01",
             "rating": 4,
             "is_read": 1,
@@ -44,11 +46,12 @@ class TestRowToBookCardItem:
         assert item.series_number == 2.5
         assert item.rating == 4
         assert item.is_read is True
+        assert item.cover_path is None
 
     def test_is_read_coerces_int_to_bool(self):
         row = {
             "id": 3, "title": "T", "authors": [], "series": None,
-            "series_number": None, "updated_at": "2020", "rating": None,
+            "series_number": None, "cover_path": None, "updated_at": "2020", "rating": None,
             "is_read": 1,
         }
         item = row_to_book_card_item(row)
@@ -57,7 +60,7 @@ class TestRowToBookCardItem:
     def test_is_read_none_becomes_false(self):
         row = {
             "id": 3, "title": "T", "authors": [], "series": None,
-            "series_number": None, "updated_at": "2020", "rating": None,
+            "series_number": None, "cover_path": None, "updated_at": "2020", "rating": None,
             "is_read": None,
         }
         item = row_to_book_card_item(row)

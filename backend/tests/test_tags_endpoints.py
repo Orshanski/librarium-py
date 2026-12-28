@@ -40,7 +40,8 @@ class TestRenameTag:
         assert not any(e["event"]["type"] == "tagRenamed" for e in captured_domain_events)
 
     def test_rename_not_found(self, admin_client):
-        assert_error(admin_client.put("/api/tags/99999", json={"name": "Whatever"}), 404)
+        assert_error(admin_client.put("/api/tags/99999", json={"name": "Whatever"}), 404,
+                     message_matches="Жанр не найден")
 
     def test_rename_forbidden_for_reader(self, reader_client):
         assert_error(reader_client.put("/api/tags/1", json={"name": "Whatever"}), 403)
@@ -107,10 +108,10 @@ class TestDeleteTag:
 
     def test_delete_rejects_tag_with_books(self, admin_client):
         # tag 1 has books в seed
-        assert_error(admin_client.delete("/api/tags/1"), 400)
+        assert_error(admin_client.delete("/api/tags/1"), 400, message_matches="Нельзя удалить жанр с книгами")
 
     def test_delete_not_found(self, admin_client):
-        assert_error(admin_client.delete("/api/tags/99999"), 404)
+        assert_error(admin_client.delete("/api/tags/99999"), 404, message_matches="Жанр не найден")
 
     def test_delete_forbidden_for_reader(self, reader_client):
         assert_error(reader_client.delete("/api/tags/1"), 403)

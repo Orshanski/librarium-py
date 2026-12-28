@@ -19,6 +19,11 @@ from typing import Any
 from ..dtos.book_card import BookCardItem, BookDetailItem
 
 
+def cover_url(row: Mapping[str, Any]) -> str | None:
+    """Адрес обложки книги; None — в `books.cover_path` пусто, обложки нет."""
+    return f"/api/covers/{row['id']}?t={row['updated_at']}" if row["cover_path"] else None
+
+
 def row_to_book_card_item(row: Mapping[str, Any]) -> BookCardItem:
     """Maps a DAL row (snake_case) into BookCardItem.
 
@@ -28,16 +33,14 @@ def row_to_book_card_item(row: Mapping[str, Any]) -> BookCardItem:
     - series: SeriesRef | None
     - is_read: int | None (0/1 from SQL, coerced to bool)
     """
-    book_id = row["id"]
-    updated_at = row["updated_at"]
     is_read_raw = row.get("is_read")
     return BookCardItem(
-        id=book_id,
+        id=row["id"],
         title=row["title"],
         authors=row.get("authors") or [],
         series=row.get("series"),
         series_number=row.get("series_number"),
-        cover_path=f"/api/covers/{book_id}?t={updated_at}",
+        cover_path=cover_url(row),
         rating=row.get("rating"),
         is_read=bool(is_read_raw) if is_read_raw is not None else False,
         tags=row.get("tags") or [],
@@ -50,8 +53,7 @@ def row_to_book_detail_item(row: Mapping[str, Any], *, has_recap: bool) -> BookD
     Mirrors row_to_book_card_item plus 8 detail fields. cover_path is the
     API URL (`/api/covers/{id}?t=<updated_at>`), consistent with the unified
     BookCardItem contract — not the raw DB column value. `has_recap` is a
-    precomputed flag (caller-supplied, by image of `cover_path`'s always-set
-    contract) — the builder does not touch the filesystem itself.
+    precomputed flag — the builder does not touch the filesystem itself.
 
     Row contract (guaranteed by parse_book_row_aggregates):
     - authors: list[AuthorRef]
@@ -68,7 +70,7 @@ def row_to_book_detail_item(row: Mapping[str, Any], *, has_recap: bool) -> BookD
         authors=row.get("authors") or [],
         series=row.get("series"),
         series_number=row.get("series_number"),
-        cover_path=f"/api/covers/{book_id}?t={updated_at}",
+        cover_path=cover_url(row),
         rating=row.get("rating"),
         is_read=bool(is_read_raw) if is_read_raw is not None else False,
         sort_title=row.get("sort_title"),

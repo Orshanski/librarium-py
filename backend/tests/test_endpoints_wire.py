@@ -18,6 +18,7 @@ Baseline seed (conftest + seed.py):
   - Book 4: author=3, tag=2, series=2
   - Book 5: author=2, tags=1+2
 """
+import pytest
 
 
 def assert_no_legacy_csv_fields(book: dict) -> None:
@@ -99,6 +100,23 @@ def test_get_book_with_cover_wire(admin_client):
     book = resp.json()["book"]
     assert book["coverPath"] is not None
     assert "cover_path" not in book
+
+
+@pytest.mark.parametrize(("address", "books"), [
+    ("/api/books", lambda body: body["books"]),
+    ("/api/books/{id}", lambda body: [body["book"]]),
+    ("/api/authors/1", lambda body: body["books"]),
+    ("/api/series/1", lambda body: body["books"]),
+    ("/api/tags/1", lambda body: body["books"]),
+    ("/api/tags/2", lambda body: body["books"]),
+    ("/api/search?q=Book", lambda body: body["books"]),
+])
+def test_only_a_book_with_a_cover_has_its_address(reader_client, address, books):
+    """В базе тестов обложка только у книги 2."""
+    for book_id in (1, 2):
+        shown = books(reader_client.get(address.format(id=book_id)).json())
+        assert shown
+        assert {b["id"] for b in shown if b.get("coverPath")} == {b["id"] for b in shown} & {2}
 
 
 def test_book_detail_includes_card_fields_plus_details(reader_client):
@@ -407,15 +425,15 @@ def test_get_shelf_wire(reader_client, db):
     from app.dal import shelves as shelves_dal
     shelf_id = shelves_dal.create_shelf(db, user_id=2, name="wire-test-shelf")
     shelves_dal.add_book_to_shelf(db, shelf_id, 1)
+    shelves_dal.add_book_to_shelf(db, shelf_id, 2)
     db.commit()
 
     resp = reader_client.get(f"/api/shelves/{shelf_id}")
     assert resp.status_code == 200
     payload = resp.json()
-    assert "books" in payload
-    assert len(payload["books"]) > 0
-    book = payload["books"][0]
-    assert "coverPath" in book
+    # Пустые поля полка опускает: у книги 1 обложки нет.
+    assert {b["id"] for b in payload["books"] if "coverPath" in b} == {2}
+    book = next(b for b in payload["books"] if b["id"] == 1)
     assert "cover_path" not in book
     assert isinstance(book["authors"], list)
     assert len(book["authors"]) > 0

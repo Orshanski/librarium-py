@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { Link, useLocation } from "react-router-dom";
 
 import PageHeader from "../components/page-header";
+import LoadFailureNotice from "../components/load-failure-notice";
 import { useFilterParams } from "../hooks/useFilterParams";
 import { selectedToApiParams } from "../api/filter-params";
 import { pluralizeBooks } from "../utils/pluralize";
@@ -98,7 +99,9 @@ export default function SeriesListPage() {
         ))}
       </div>
 
-      {!loading && sorted.length === 0 && (
+      {seriesResource.error && <LoadFailureNotice error={seriesResource.error} />}
+
+      {!loading && !seriesResource.error && sorted.length === 0 && (
         <div style={{ textAlign: "center", padding: 48, color: colors.textDim }}>Ничего не найдено</div>
       )}
     </>

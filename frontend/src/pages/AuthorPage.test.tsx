@@ -50,7 +50,7 @@ describe("AuthorPage", () => {
               tags: [],
               rating: null,
               language: "en",
-              coverPath: null,
+              coverPath: "/cover",
               description: null,
               publisher: null,
               pubDate: null,
@@ -65,7 +65,7 @@ describe("AuthorPage", () => {
               tags: [],
               rating: null,
               language: "en",
-              coverPath: null,
+              coverPath: "/cover",
               description: null,
               publisher: null,
               pubDate: null,
@@ -128,7 +128,7 @@ describe("AuthorPage", () => {
               tags: [],
               rating: null,
               language: "en",
-              coverPath: null,
+              coverPath: "/cover",
               description: null,
               publisher: null,
               pubDate: null,
@@ -299,7 +299,8 @@ describe("AuthorPage", () => {
     );
 
     // Сообщение и в заголовке, и в теле: заголовок «...» означал бы «ещё грузится».
-    expect(await screen.findAllByText("Не удалось загрузить")).toHaveLength(2);
+    expect(await screen.findByText("Не удалось загрузить. Ошибка на сервере")).toBeInTheDocument();
+    expect(screen.getByText("Не удалось загрузить")).toBeInTheDocument();
     // «Не удалось загрузить», а не «не найдено»: сервер упал, а не сущности нет.
     expect(screen.queryByText("Автор не найден")).toBeNull();
   });

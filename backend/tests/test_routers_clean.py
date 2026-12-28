@@ -1,5 +1,4 @@
-"""Architecture tests — migrated роутеры не содержат inline HTTPException
-(кроме metadata.py:101 dynamic forward, которые documented inline per Non-goals спеки).
+"""Architecture tests — migrated роутеры не содержат inline HTTPException.
 
 После каждой T6-T15 таски проверяется что конкретный router — clean.
 Это регрессионная защита: случайное возвращение `raise HTTPException` в
@@ -18,7 +17,6 @@ def _has_no_http_exception(path: Path) -> bool:
 
     `raise HTTPException(...)` — inline mapping паттерн. Файл может импортировать
     HTTPException по любым причинам, но не должен raise-ить из migrated endpoint'ов.
-    Актуально только для `metadata.py` (dynamic forward), см. TestPartiallyCleanRouters.
     """
     source = path.read_text(encoding="utf-8")
     return "raise HTTPException" not in source
@@ -63,6 +61,9 @@ class TestCleanRouters:
 
     def test_similar_py_clean(self):
         assert _has_no_http_exception(ROUTERS_DIR / "similar.py")
+
+    def test_metadata_py_clean(self):
+        assert _has_no_http_exception(ROUTERS_DIR / "metadata.py")
 
     def test_auth_router_clean(self):
         assert _has_no_http_exception(ROUTERS_DIR / "auth.py")
@@ -153,18 +154,3 @@ class TestValidatorsCentralized:
         source = (ROUTERS_DIR / "covers.py").read_text(encoding="utf-8")
         assert "from ._validators import" in source and "TempIdStr" in source
         assert "StringConstraints" not in source
-
-
-class TestPartiallyCleanRouters:
-    """Routers с одним documented inline HTTPException (остальные — middleware).
-
-    Per Non-goals спеки:
-      - metadata.py:101 dynamic forward — остаётся inline.
-    """
-
-    def test_metadata_has_only_dynamic_forward(self):
-        """metadata.py содержит ровно 1 'raise HTTPException' — line 67
-        dynamic upstream status forward. Остальные 9 → custom exceptions."""
-        source = (ROUTERS_DIR / "metadata.py").read_text(encoding="utf-8")
-        count = source.count("raise HTTPException")
-        assert count == 1, f"Expected 1 HTTPException (dynamic forward), got {count}"

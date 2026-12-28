@@ -53,7 +53,7 @@ describe("TagPage", () => {
               rating: null,
               isRead: false,
               language: "",
-              coverPath: "",
+              coverPath: "/cover",
               description: null,
               publisher: null,
               pubDate: null,
@@ -72,7 +72,7 @@ describe("TagPage", () => {
               rating: null,
               isRead: false,
               language: "",
-              coverPath: "",
+              coverPath: "/cover",
               description: null,
               publisher: null,
               pubDate: null,
@@ -159,7 +159,7 @@ describe("TagPage", () => {
               rating: null,
               isRead: false,
               language: "",
-              coverPath: "",
+              coverPath: "/cover",
               description: null,
               publisher: null,
               pubDate: null,
@@ -207,7 +207,7 @@ describe("TagPage", () => {
               rating: null,
               isRead: false,
               language: "",
-              coverPath: "",
+              coverPath: "/cover",
               description: null,
               publisher: null,
               pubDate: null,
@@ -443,7 +443,8 @@ describe("TagPage", () => {
     expect(screen.queryByText("Жанр не найден")).toBeNull();
     expect(screen.getByText("Жанры")).toBeInTheDocument();
     // Сообщение и в заголовке, и в теле: заголовок «...» означал бы «ещё грузится».
-    expect(await screen.findAllByText("Не удалось загрузить")).toHaveLength(2);
+    expect(await screen.findByText("Не удалось загрузить. Ошибка на сервере")).toBeInTheDocument();
+    expect(screen.getByText("Не удалось загрузить")).toBeInTheDocument();
     // И никакой неправды рядом: запрос упал, а не «книг нет».
     expect(screen.queryByText("Книги не найдены")).toBeNull();
   });

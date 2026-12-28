@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from "react";
 import DesktopMetadataSearch from "./desktop/desktop-metadata-search";
 import { MetadataResult } from "./metadata-search.types";
 import { searchMetadata } from "../api/endpoints/metadata";
+import { failureText } from "../api/error-reason";
 
 export default function MetadataSearch({
   query,
@@ -41,7 +42,7 @@ export default function MetadataSearch({
       .catch((err: unknown) => {
         if (err instanceof Error && err.name === "AbortError") return;
         setResults(null);
-        setError("Ошибка поиска метаданных");
+        setError(failureText("Поиск не удался", err));
         setSearching(false);
       });
   }

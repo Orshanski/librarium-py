@@ -1,7 +1,8 @@
-"""Service-layer для shelves: raise NotFoundError на отсутствующие shelves."""
+"""Service-layer для shelves; отсутствующая полка — NotFoundError из DAL."""
 import sqlite3
 
 from ..dal import shelves as dal
+from ..dal.books import require_book
 from ..dtos.catalog import UserSort
 from ..dtos.shelves import (
     BookShelfEntry,
@@ -10,10 +11,7 @@ from ..dtos.shelves import (
     ShelfSummary,
     ShelvesListResponse,
 )
-from ..exceptions import NotFoundError
 from .book_item_builder import row_to_book_card_item
-
-_NOT_FOUND = "Not found"
 
 
 def list_shelves(db: sqlite3.Connection, user_id: int, book_id: int | None) -> ShelvesListResponse:
@@ -38,8 +36,6 @@ def get_shelf(
     sort: UserSort,
 ) -> ShelfDetailResponse:
     result = dal.get_shelf_by_id(db, shelf_id, user_id, sort)
-    if not result:
-        raise NotFoundError(_NOT_FOUND)
     shelf_row = result["shelf"]
     # Reading progress is a property of the reading process, not of the book —
     # so on the reading_now shelf it ships as a dedicated section keyed by
@@ -72,15 +68,12 @@ def get_shelf(
 
 
 def update_shelf(db: sqlite3.Connection, shelf_id: int, user_id: int, name: str) -> None:
-    if not dal.shelf_exists(db, shelf_id, user_id):
-        raise NotFoundError(_NOT_FOUND)
+    dal.require_shelf(db, shelf_id, user_id)
     dal.update_shelf(db, shelf_id, name)
 
 
 def update_shelf_changed(db: sqlite3.Connection, shelf_id: int, user_id: int, name: str) -> bool:
-    shelf = dal.get_shelf_meta(db, shelf_id, user_id)
-    if not shelf:
-        raise NotFoundError(_NOT_FOUND)
+    shelf = dal.require_shelf_meta(db, shelf_id, user_id)
     if shelf["is_system"] or shelf["name"] == name:
         return False
     dal.update_shelf(db, shelf_id, name)
@@ -88,15 +81,12 @@ def update_shelf_changed(db: sqlite3.Connection, shelf_id: int, user_id: int, na
 
 
 def delete_shelf(db: sqlite3.Connection, shelf_id: int, user_id: int) -> None:
-    if not dal.shelf_exists(db, shelf_id, user_id):
-        raise NotFoundError(_NOT_FOUND)
+    dal.require_shelf(db, shelf_id, user_id)
     dal.delete_shelf(db, shelf_id)
 
 
 def delete_shelf_changed(db: sqlite3.Connection, shelf_id: int, user_id: int) -> bool:
-    shelf = dal.get_shelf_meta(db, shelf_id, user_id)
-    if not shelf:
-        raise NotFoundError(_NOT_FOUND)
+    shelf = dal.require_shelf_meta(db, shelf_id, user_id)
     if shelf["is_system"]:
         return False
     dal.delete_shelf(db, shelf_id)
@@ -104,15 +94,13 @@ def delete_shelf_changed(db: sqlite3.Connection, shelf_id: int, user_id: int) ->
 
 
 def add_book(db: sqlite3.Connection, shelf_id: int, user_id: int, book_id: int) -> None:
-    if not dal.shelf_exists(db, shelf_id, user_id):
-        raise NotFoundError(_NOT_FOUND)
+    dal.require_shelf(db, shelf_id, user_id)
     dal.add_book_to_shelf(db, shelf_id, book_id)
 
 
 def add_book_changed(db: sqlite3.Connection, shelf_id: int, user_id: int, book_id: int) -> bool:
-    shelf = dal.get_shelf_meta(db, shelf_id, user_id)
-    if not shelf:
-        raise NotFoundError(_NOT_FOUND)
+    shelf = dal.require_shelf_meta(db, shelf_id, user_id)
+    require_book(db, book_id)
     if shelf["is_system"]:
         dal.add_book_to_shelf(db, shelf_id, book_id)
         return False
@@ -123,15 +111,12 @@ def add_book_changed(db: sqlite3.Connection, shelf_id: int, user_id: int, book_i
 
 
 def remove_book(db: sqlite3.Connection, shelf_id: int, user_id: int, book_id: int) -> None:
-    if not dal.shelf_exists(db, shelf_id, user_id):
-        raise NotFoundError(_NOT_FOUND)
+    dal.require_shelf(db, shelf_id, user_id)
     dal.remove_book_from_shelf(db, shelf_id, book_id)
 
 
 def remove_book_changed(db: sqlite3.Connection, shelf_id: int, user_id: int, book_id: int) -> bool:
-    shelf = dal.get_shelf_meta(db, shelf_id, user_id)
-    if not shelf:
-        raise NotFoundError(_NOT_FOUND)
+    shelf = dal.require_shelf_meta(db, shelf_id, user_id)
     if shelf["is_system"]:
         dal.remove_book_from_shelf(db, shelf_id, book_id)
         return False

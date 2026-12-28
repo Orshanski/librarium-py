@@ -91,7 +91,7 @@ describe("offline book storage", () => {
     // Verify actual Blob reconstruction (not raw ArrayBuffers)
     for (const b of books) {
       expect(b.coverBlob).toBeInstanceOf(Blob);
-      expect(b.coverBlob.size).toBeGreaterThan(0);
+      expect(b.coverBlob!.size).toBeGreaterThan(0);
       for (const f of b.formats) {
         expect(f.fileBlob).toBeInstanceOf(Blob);
         expect(f.fileBlob.size).toBeGreaterThan(0);

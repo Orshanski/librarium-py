@@ -28,7 +28,7 @@ function ellipsisStyle(enabled?: boolean): CSSProperties {
 }
 
 function formatSeriesSuffix(seriesNumber: number | null | undefined): string {
-  if (!seriesNumber) return "";
+  if (seriesNumber === null || seriesNumber === undefined) return "";
   return ` (${seriesNumber})`;
 }
 

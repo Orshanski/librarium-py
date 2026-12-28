@@ -24,9 +24,14 @@ class _SessionHooks:
     closed: bool = False
 
 
-def _open_db() -> sqlite3.Connection:
+class _Connection(sqlite3.Connection):
+    # Хуки ищутся здесь, а не по потоку: FastAPI открывает базу в одном потоке, а запрос может выполнить в другом.
+    session_hooks: _SessionHooks | None = None
+
+
+def _open_db() -> _Connection:
     global _schema_initialized
-    db = sqlite3.connect(str(DB_PATH), check_same_thread=False)
+    db = sqlite3.connect(str(DB_PATH), check_same_thread=False, factory=_Connection)
     _configure_db(db)
 
     with _init_lock:
@@ -51,7 +56,7 @@ def open_event_db() -> sqlite3.Connection:
     return _configure_db(db)
 
 
-def _get_db() -> sqlite3.Connection:
+def _get_db() -> _Connection:
     _discard_closed_session_state()
     db = getattr(_local, "db", None)
     if db is None:
@@ -90,6 +95,7 @@ def db_session():
     hooks = _SessionHooks(db, restore_db, previous_hooks, isolated_connection)
     _local.db = db
     _local.session_hooks = hooks
+    db.session_hooks = hooks
 
     try:
         yield db
@@ -112,15 +118,19 @@ def db_session():
             _local.session_hooks = previous_hooks
 
 
+def _open_session_hooks(db: sqlite3.Connection) -> _SessionHooks | None:
+    hooks = db.session_hooks if isinstance(db, _Connection) else None
+    return None if hooks is None or hooks.closed else hooks
+
+
 def add_after_commit_hook(db: sqlite3.Connection, hook: _AfterCommitHook) -> bool:
     """Register a callback to run after the current managed db_session commits.
 
     Returns False when called outside the db_session that owns `db`; callers can
     then fall back to immediate behavior for scripts or direct test helpers.
     """
-    _discard_closed_session_state()
-    hooks = getattr(_local, "session_hooks", None)
-    if hooks is None or hooks.closed or hooks.db is not db:
+    hooks = _open_session_hooks(db)
+    if hooks is None:
         return False
     hooks.after_commit.append(hook)
     return True
@@ -128,9 +138,8 @@ def add_after_commit_hook(db: sqlite3.Connection, hook: _AfterCommitHook) -> boo
 
 def add_after_rollback_hook(db: sqlite3.Connection, hook: _AfterCommitHook) -> bool:
     """Register a callback to run after the current managed db_session rolls back."""
-    _discard_closed_session_state()
-    hooks = getattr(_local, "session_hooks", None)
-    if hooks is None or hooks.closed or hooks.db is not db:
+    hooks = _open_session_hooks(db)
+    if hooks is None:
         return False
     hooks.after_rollback.append(hook)
     return True

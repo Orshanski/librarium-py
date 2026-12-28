@@ -1,32 +1,25 @@
-import contextlib
 import logging
-import os
-import shutil
 import sqlite3
 from collections.abc import Sequence
 from typing import Any, cast
 
-from ..config import LIBRARY_DIR, UPLOADS_DIR
 from ..dal import books as dal
 from ..dtos.books import (
     BookDetailResponse, BookFileLookup, BookListResponse, BookUpdateData, UpdateBookBody,
 )
 from ..events import EventScope, publish_domain_event_after_commit
-from ..exceptions import BadInputError, ConflictError, NotFoundError
-from ..fs_utils import assert_within
 from ..logging_utils import safe as safe_log
 from . import cover_service, filters_service, recap_service, thumb
 from ..dtos.book_card import BookCardItem
-from .book_file_writer import _safe_ext, prepare_book_format_path, register_and_linearize
+from .book_fields import prepare_fields
+from .book_file_writer import (
+    forget_temp_after_commit, formats_taken_error, place_books, taken_formats, temp_books,
+)
+from .book_folder import change_folder, delete_folder
 from .book_item_builder import row_to_book_card_item, row_to_book_detail_item
-from .entity_resolver import resolve_authors, resolve_series, resolve_tags
-from .temp_cleanup import cleanup_temp_session, find_temp_file
+from .temp_files import temp_cover
 
 log = logging.getLogger("librarium.services.books")
-
-_BOOK_NOT_FOUND = "Book not found"
-_LIBRARY_ROOT = os.path.realpath(str(LIBRARY_DIR))
-_LIBRARY_ROOT_PREFIX = _LIBRARY_ROOT + os.sep
 
 _BOOK_UPDATE_EVENT_FIELDS = {
     "title": "title",
@@ -71,19 +64,24 @@ def _library_event_payload_parts(response: BookDetailResponse) -> tuple[dict[str
     return book, detail
 
 
+def _book_updated_payload(response: BookDetailResponse, changed_fields: list[str]) -> dict[str, object]:
+    book, detail = _library_event_payload_parts(response)
+    return {"book": book, "changedFields": changed_fields, "detail": detail}
+
+
+def added_files_payload(
+    db: sqlite3.Connection, book_id: int, user_id: int, *, cover_changed: bool,
+) -> dict[str, object]:
+    """Событие bookUpdated о новых файлах книги."""
+    changed_fields = _changed_book_fields([], files_changed=True, cover_changed=cover_changed)
+    return _book_updated_payload(get_book(db, book_id, user_id), changed_fields)
+
+
 def _current_isbn(detail: BookDetailResponse) -> str | None:
     for identifier in detail.identifiers:
         if identifier.type == "isbn":
             return identifier.value
     return None
-
-
-def _library_path(candidate: str | os.PathLike[str]) -> str:
-    """Normalize and prove that a path stays inside LIBRARY_DIR before FS use."""
-    fullpath = os.path.realpath(os.fspath(candidate))
-    if fullpath != _LIBRARY_ROOT and not fullpath.startswith(_LIBRARY_ROOT_PREFIX):
-        raise BadInputError(f"Path escapes allowed root: {candidate}")
-    return fullpath
 
 
 def _metadata_changed_fields(
@@ -106,7 +104,7 @@ def _metadata_field_changed(
     current: BookDetailResponse,
 ) -> bool:
     if field_name == "isbn":
-        return (data.get("isbn") or None) != _current_isbn(current)
+        return data.get("isbn") != _current_isbn(current)
     if field_name == "author_ids":
         return set(data.get("author_ids", [])) != {author.id for author in current.book.authors}
     if field_name == "tag_ids":
@@ -179,18 +177,10 @@ def delete_book(db: sqlite3.Connection, book_id: int) -> None:
     Intentionally FS-first: if FS fails, DB is untouched and state is consistent.
     If DB fails after FS (extremely unlikely with SQLite CASCADE),
     orphan files remain but user can retry.
-    DB-first and FSTransaction approaches were tried and reverted — they create
-    false transactional guarantees that break at the db_session commit boundary.
     """
-    if not dal.book_exists(db, book_id):
-        raise NotFoundError(_BOOK_NOT_FOUND)
+    dal.require_book(db, book_id)
 
-    book_dir = os.path.normpath(os.path.join(_LIBRARY_ROOT, str(int(book_id))))
-    if not book_dir.startswith(_LIBRARY_ROOT_PREFIX):
-        raise BadInputError(f"Path escapes allowed root: {book_dir}")
-    if os.path.isdir(book_dir):
-        shutil.rmtree(book_dir)
-
+    delete_folder(book_id)
     dal.delete_book(db, book_id)
 
     # Thumb is cache — best-effort, after the critical path
@@ -202,9 +192,7 @@ def delete_book(db: sqlite3.Connection, book_id: int) -> None:
 
 def get_book(db: sqlite3.Connection, book_id: int, user_id: int) -> BookDetailResponse:
     """Get book with files and identifiers. Raises NotFoundError if book absent."""
-    book = dal.get_book_by_id(db, book_id, user_id)
-    if not book:
-        raise NotFoundError(_BOOK_NOT_FOUND)
+    book = dal.require_book_row(db, book_id, user_id)
     files = dal.get_book_files(db, book_id)
     identifiers = dal.get_book_identifiers(db, book_id)
     return BookDetailResponse(
@@ -227,45 +215,11 @@ def get_book_card_item_or_none(db: sqlite3.Connection, book_id: int, user_id: in
     return row_to_book_card_item(cast(dict, row))
 
 
-def _resolve_add_formats(add_formats: list[str]) -> list[tuple[str, str, str, str]]:
-    """Резолвит tempId-ы в (tempId, src_path, fmt, ext). Кидает ошибки до side effects."""
-    if len(set(add_formats)) != len(add_formats):
-        raise ConflictError("Duplicate tempId in addFormats")
-    resolved: list[tuple[str, str, str, str]] = []
-    for tid in add_formats:
-        basename = find_temp_file(tid)
-        if basename is None:
-            raise BadInputError(f"Temp file not found: {tid}")
-        ext = basename.rsplit(".", 1)[-1].lower()
-        fmt = ext.upper()
-        src_path = assert_within(UPLOADS_DIR, UPLOADS_DIR / basename)
-        resolved.append((tid, src_path, fmt, ext))
-    added_fmts = [r[2] for r in resolved]
-    if len(set(added_fmts)) != len(added_fmts):
-        raise ConflictError("Duplicate format in addFormats")
-    return resolved
-
-
-def _check_format_collision(
-    db: sqlite3.Connection,
-    book_id: int,
-    resolved_adds: list[tuple[str, str, str, str]],
-    delete_formats: list[str],
-) -> None:
-    """Конфликт: финальный набор форматов не должен содержать дубликатов."""
-    existing_fmts = {f["format"] for f in dal.get_book_files(db, book_id)}
-    added_set = {r[2] for r in resolved_adds}
-    deleted_set = set(delete_formats)
-    conflict = added_set & (existing_fmts - deleted_set)
-    if conflict:
-        raise ConflictError(f"Format {min(conflict)} already present")
-
-
 def _resolve_delete_formats(
     db: sqlite3.Connection, book_id: int, delete_formats: list[str],
-) -> list[tuple[str, BookFileLookup]]:
+) -> list[BookFileLookup]:
     """Идемпотентный резолв: пропускает форматы, которых нет (с info-логом)."""
-    resolved: list[tuple[str, BookFileLookup]] = []
+    resolved: list[BookFileLookup] = []
     for fmt_code in delete_formats:
         row = dal.get_book_file(db, book_id, fmt_code)
         if row is None:
@@ -274,84 +228,8 @@ def _resolve_delete_formats(
                 int(book_id), safe_log(str(fmt_code)),
             )
             continue
-        resolved.append((fmt_code, row))
+        resolved.append(row)
     return resolved
-
-
-def _apply_delete_formats(
-    db: sqlite3.Connection,
-    book_id: int,
-    resolved_deletes: list[tuple[str, BookFileLookup]],
-) -> list[tuple[str, str]]:
-    """Backup-then-delete: FS-файлы → .bak (для возможного restore), DB-row удаляется.
-
-    Возвращает список (original_path, bak_path) для последующего restore/finalize.
-    """
-    backed_up: list[tuple[str, str]] = []
-    for fmt_code, row in resolved_deletes:
-        # Defense-in-depth: fmt_code came through DAL-existence filter, но если
-        # в book_files.format когда-то проникнет кривое значение (через bug
-        # вверх по pipeline), путь поедет за пределы LIBRARY_DIR. Whitelist
-        # ловит это до os.rename.
-        ext_safe = _safe_ext(fmt_code)
-        file_path = os.path.normpath(
-            os.path.join(_LIBRARY_ROOT, str(int(book_id)), f"book.{ext_safe}")
-        )
-        if not file_path.startswith(_LIBRARY_ROOT_PREFIX):
-            raise BadInputError(f"Path escapes allowed root: {file_path}")
-        if os.path.isfile(file_path):
-            bak_path = os.path.normpath(f"{file_path}.bak")
-            if not bak_path.startswith(_LIBRARY_ROOT_PREFIX):
-                raise BadInputError(f"Path escapes allowed root: {bak_path}")
-            os.rename(file_path, bak_path)
-            backed_up.append((file_path, bak_path))
-        dal.delete_book_file(db, row["id"])
-    return backed_up
-
-
-def _apply_add_formats(
-    db: sqlite3.Connection,
-    book_id: int,
-    resolved_adds: list[tuple[str, str, str, str]],
-    backed_up_paths: list[tuple[str, str]],
-) -> None:
-    """Copy + register + linearize. При сбое — чистит частично записанные dst и
-    восстанавливает .bak из backed_up_paths."""
-    copied_dsts: list[str] = []
-    try:
-        for (_, src, fmt, ext) in resolved_adds:
-            src = assert_within(UPLOADS_DIR, src)
-            dst = _library_path(prepare_book_format_path(db, book_id, fmt, ext))
-            copied_dsts.append(dst)
-            shutil.copyfile(src, dst)
-            register_and_linearize(db, book_id, dst, ext)
-    except Exception:
-        for d in copied_dsts:
-            safe_dst = os.path.normpath(d)
-            if not safe_dst.startswith(_LIBRARY_ROOT_PREFIX):
-                raise BadInputError(f"Path escapes allowed root: {d}")
-            with contextlib.suppress(FileNotFoundError):
-                os.remove(safe_dst)
-        for orig_path, bak_path in backed_up_paths:
-            safe_orig_path = os.path.normpath(orig_path)
-            if not safe_orig_path.startswith(_LIBRARY_ROOT_PREFIX):
-                raise BadInputError(f"Path escapes allowed root: {orig_path}")
-            safe_bak_path = os.path.normpath(bak_path)
-            if not safe_bak_path.startswith(_LIBRARY_ROOT_PREFIX):
-                raise BadInputError(f"Path escapes allowed root: {bak_path}")
-            with contextlib.suppress(FileNotFoundError):
-                os.rename(safe_bak_path, safe_orig_path)
-        raise
-
-
-def _resolve_metadata_refs(db: sqlite3.Connection, data: BookUpdateData) -> None:
-    """Резолвит author_ids/tag_ids/series_id в БД-id'ы (in-place)."""
-    if "author_ids" in data:
-        data["author_ids"] = resolve_authors(db, data["author_ids"])  # pyright: ignore[reportGeneralTypeIssues, reportTypedDictNotRequiredAccess]
-    if "tag_ids" in data:
-        data["tag_ids"] = resolve_tags(db, data["tag_ids"])  # pyright: ignore[reportGeneralTypeIssues, reportTypedDictNotRequiredAccess]
-    if "series_id" in data:
-        data["series_id"] = resolve_series(db, data["series_id"])  # pyright: ignore[reportGeneralTypeIssues, reportTypedDictNotRequiredAccess]
 
 
 def _update_book_response(
@@ -377,88 +255,46 @@ def update_book(
 
     Ничего не возвращает: клиент получает {ok}, а свежий снимок детали едет
     всем в payload события bookUpdated.
-    Последовательность шагов — spec 2026-04-24-book-format-staging-design.md §5.
     """
-    if not dal.book_exists(db, book_id):
-        raise NotFoundError(_BOOK_NOT_FOUND)
+    dal.require_book(db, book_id)
 
-    data: BookUpdateData = cast(
-        BookUpdateData,
-        body.model_dump(
-            exclude_unset=True,
-            exclude={"add_formats", "delete_formats", "commit_cover"},
-        ),
-    )
-    # Форма шлёт полное тело: пустая строка в опциональном поле означает
-    # «значения нет», как и NULL. Без нормализации "" != NULL рождает
-    # фантомные changedFields (структурный снос кэшей у всех клиентов)
-    # и пишет "" в БД.
-    for optional_field in ("description", "language", "publisher", "pub_date"):
-        if data.get(optional_field) == "":
-            data[optional_field] = None  # type: ignore[literal-required]
+    given = body.model_dump(exclude_unset=True, exclude={"add_formats", "delete_formats", "cover_temp_id"})
     add_formats = body.add_formats or []
     delete_formats = body.delete_formats or []
-
-    # Шаг 0: no-op guard.
-    if not data and not add_formats and not delete_formats and not body.commit_cover:
+    if not given and not add_formats and not delete_formats and not body.cover_temp_id:
         return
 
-    # Шаг 1: валидация и резолвы — до любых side effects.
     current_detail = get_book(db, book_id, user_id)
-    resolved_adds = _resolve_add_formats(add_formats)
-    _check_format_collision(db, book_id, resolved_adds, delete_formats)
-    if body.commit_cover and cover_service._find_temp_cover(book_id) is None:
-        raise BadInputError("No pending cover to commit")
+    data = prepare_fields(db, given)
+    new_books = temp_books(add_formats)
+    taken = taken_formats(db, book_id, new_books, freed=delete_formats)
+    if taken:
+        raise formats_taken_error(taken, can_be_deleted=True)
+    new_cover = temp_cover(body.cover_temp_id) if body.cover_temp_id else None
     resolved_deletes = _resolve_delete_formats(db, book_id, delete_formats)
-    _resolve_metadata_refs(db, data)
     metadata_changed_fields = _metadata_changed_fields(body, data, current_detail)
 
-    # Шаг 2-3: delete (backup-then-delete) → add (copy/register/linearize).
-    # При сбое add — restore .bak из шага 2.
-    backed_up_paths = _apply_delete_formats(db, book_id, resolved_deletes)
-    _apply_add_formats(db, book_id, resolved_adds, backed_up_paths)
+    with change_folder(db, book_id) as folder:
+        for file in resolved_deletes:
+            folder.remove_book(file["file_path"])
+            dal.delete_book_file(db, file["id"])
+        place_books(db, folder, new_books)
+        if new_cover:
+            cover_service.replace_cover(db, folder, new_cover)
+        # Всегда: updated_at меняется и при правке одних файлов.
+        dal.update_book(db, book_id, data)
 
-    # Шаг 4: commitCover.
-    cover_changed = False
-    if body.commit_cover:
-        cover_changed = cover_service._commit(db, book_id)
-    if body.commit_cover and not cover_changed:
-        # Pending-cover исчез между check и commit (race с cleanup_old_uploads —
-        # grace 3600 s, практически невозможно).
-        log.warning(
-            "commitCover: pending cover vanished between check and commit, book=%d",
-            int(book_id),
-        )
-
-    # Шаг 5: metadata — всегда (updated_at bump при file-only тоже).
-    dal.update_book(db, book_id, data)
-
-    # Шаг 5b: финальное удаление backed-up .bak (replace-flow успешно завершён).
-    for _, bak_path in backed_up_paths:
-        safe_bak_path = os.path.normpath(bak_path)
-        if not safe_bak_path.startswith(_LIBRARY_ROOT_PREFIX):
-            raise BadInputError(f"Path escapes allowed root: {bak_path}")
-        with contextlib.suppress(FileNotFoundError):
-            os.remove(safe_bak_path)
-
-    # Шаг 6: cleanup temp-буфера после успеха.
-    for (tid, _, _, _) in resolved_adds:
-        cleanup_temp_session(tid)
+    forget_temp_after_commit(db, add_formats, body.cover_temp_id)
 
     changed_fields = _changed_book_fields(
         metadata_changed_fields,
-        files_changed=bool(resolved_adds or resolved_deletes),
-        cover_changed=cover_changed,
+        files_changed=bool(new_books or resolved_deletes),
+        cover_changed=new_cover is not None,
     )
     if changed_fields:
         # Снимок нужен только событию — строится по факту публикации.
         response = _update_book_response(db, book_id, user_id)
-        event_book, event_detail = _library_event_payload_parts(response)
-        payload: dict[str, object] = {
-            "book": event_book,
-            "changedFields": changed_fields,
-            "detail": event_detail,
-        }
+        payload = _book_updated_payload(response, changed_fields)
         affected = _membership_affected_payload(changed_fields, current_detail, response)
         if affected:
             payload["affected"] = affected

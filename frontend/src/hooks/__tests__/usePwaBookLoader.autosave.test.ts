@@ -8,7 +8,7 @@ vi.mock("@/api/endpoints/covers", () => ({ getCover: vi.fn() }));
 import { downloadBook } from "@/api/endpoints/books";
 import { getCover } from "@/api/endpoints/covers";
 import type { BookDetailResponse } from "@/api/endpoints/books";
-import { initDB, _resetDB, saveOfflineBook, getOfflineBook } from "../../utils/offline-storage";
+import { evictLRU, initDB, _resetDB, saveOfflineBook, getOfflineBook, getStorageUsage } from "../../utils/offline-storage";
 import { autoSaveOfflineBook } from "../usePwaBookLoader";
 
 const mockedDownloadBook = downloadBook as ReturnType<typeof vi.fn>;
@@ -52,6 +52,14 @@ describe("автосохранение при чтении (97id)", () => {
     const stored = await getOfflineBook(5);
     expect(stored?.formats.map((f) => f.format)).toEqual(["FB2"]);
     expect(stored?.manuallyAdded).toBe(false);
+  });
+
+  it("у книги нет обложки — сохраняется без неё и занимает место только файлами", async () => {
+    mockedGetCover.mockResolvedValue(null);
+    await autoSaveOfflineBook(5, "fb2", new Blob(["fb2-body"]), detail);
+    expect((await getOfflineBook(5))?.coverBlob).toBeNull();
+    expect(await getStorageUsage()).toEqual({ bookCount: 1, totalBytes: 20 });
+    expect(await evictLRU(1)).toEqual([5]);
   });
 
   it("книга уже сохранена в другом формате — форматы складываются, ручной признак остаётся", async () => {

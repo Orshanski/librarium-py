@@ -1,9 +1,12 @@
 """Каталог OPDS 2.0: ленты поверх сервисов каталога сайта."""
+import math
 import sqlite3
 from typing import Any, get_args
 from urllib.parse import urlencode
 
+from ..book_formats import file_extension, format_extension
 from ..config.sort import SORT_CONFIG
+from ..covers.picture import COVER_MEDIA_TYPES
 from ..dal import books as books_dal
 from ..dtos.book_card import BookCardItem
 from ..dtos.books import PublicationRow
@@ -84,7 +87,7 @@ def _publication(row: PublicationRow) -> dict[str, Any] | None:
     for f in row["files"]:
         link: dict[str, Any] = {
             "rel": _ACQUISITION,
-            "href": _href(f"/opds/books/{book_id}/download", format=f.format.lower()),
+            "href": _href(f"/opds/books/{book_id}/download", format=format_extension(f.format)),
             "type": media_type_for(f.format),
         }
         if f.file_size is not None:
@@ -129,11 +132,11 @@ def _publication(row: PublicationRow) -> dict[str, Any] | None:
     publication: dict[str, Any] = {"metadata": metadata, "links": links}
     if row["cover_path"]:
         t = row["updated_at"]
-        ext = row["cover_path"].rsplit(".", 1)[-1].lower()
+        ext = file_extension(row["cover_path"])
         thumb: dict[str, Any] = {"href": _href(f"/opds/covers/{book_id}", t=t), "type": "image/jpeg"}
         full: dict[str, Any] = {"href": _href(f"/opds/covers/{book_id}", full=1, t=t),
-                                "type": cover_service.COVER_MEDIA_TYPES.get(ext, "image/jpeg")}
-        size = cover_service.cover_size(book_id)
+                                "type": COVER_MEDIA_TYPES.get(ext, "image/jpeg")}
+        size = cover_service.cover_size(row["cover_path"])
         if size is not None:
             thumb["width"], thumb["height"] = cover_service.thumb_size(*size)
             full["width"], full["height"] = size
@@ -269,7 +272,8 @@ def author_feed(db: sqlite3.Connection, user_id: int, author_id: int) -> Feed:
             standalone.append(book)
     groups = []
     for name, books in by_series.items():
-        books.sort(key=lambda b: b.series_number or 0)
+        # Без номера — впереди, как в get_series_books.sql.
+        books.sort(key=lambda b: -math.inf if b.series_number is None else b.series_number)
         groups += _group(name, publications=_publications(db, books))
     groups += _group("Вне серий", publications=_publications(db, standalone))
     return _feed(detail.author["name"], f"/opds/authors/{author_id}", groups=groups)

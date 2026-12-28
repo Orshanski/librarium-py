@@ -1,7 +1,8 @@
 import { useState, useEffect } from "react";
-import { useParams, useLocation, Link } from "react-router-dom";
+import { useParams, useLocation } from "react-router-dom";
 
 import PageHeader from "../components/page-header";
+import BookContextHeader from "../components/book-context-header";
 import BookCard from "../components/book-card";
 import BookGrid from "../components/book-grid";
 import { SimilarBook } from "../components/similar-books.types";
@@ -9,11 +10,13 @@ import { toChipRating } from "../components/book-card-tokens";
 import { useBookCardWidth } from "../components/use-book-card-width";
 import type { BookContextOrigin } from "../components/breadcrumb-origin";
 import { readOriginFromState } from "../components/breadcrumb-origin";
-import { colors, fonts } from "../theme";
+import { colors } from "../theme";
 import { useIsMobile } from "../responsive";
 import { getBook } from "../api/endpoints/books";
 import { getSimilar } from "../api/endpoints/similar";
-import { NotFoundError } from "@/api/errors";
+import { loadById } from "@/cache";
+import { failureText } from "@/api/error-reason";
+import { NotFoundError, UpstreamError } from "@/api/errors";
 import type { BookDetail } from "../types";
 
 const EXTERNAL_SOURCE_LABEL_LITRES = "litres.ru";
@@ -26,21 +29,23 @@ export default function SimilarBooksPage() {
   const [book, setBook] = useState<BookDetail | null>(null);
   const [similar, setSimilar] = useState<SimilarBook[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<unknown>(undefined);
 
   useEffect(() => {
     const controller = new AbortController();
 
-    Promise.all([
-      getBook(Number(id), controller.signal),
-      getSimilar(Number(id), controller.signal),
-    ])
+    const bookId = Number(id);
+
+    loadById(bookId, () => Promise.all([
+      getBook(bookId, controller.signal),
+      getSimilar(bookId, controller.signal),
+    ]), "Книга не найдена")
       .then(([bookData, similarData]) => {
         if (controller.signal.aborted) return;
         setBook(bookData.book);
         setSimilar(similarData.books);
         if (similarData.error === "service_unavailable") {
-          setError(true);
+          setError(new UpstreamError(502, "Сервис Litres недоступен"));
         }
         setLoading(false);
       })
@@ -49,7 +54,7 @@ export default function SimilarBooksPage() {
         if (!(err instanceof NotFoundError)) {
           console.warn("Failed to load similar books:", err);
         }
-        setError(true);
+        setError(err);
         setLoading(false);
       });
 
@@ -71,55 +76,15 @@ export default function SimilarBooksPage() {
       />
 
       {book && (
-        <div
-          style={{
-            display: "flex",
-            gap: isMobile ? 12 : 20,
-            alignItems: "flex-start",
-            marginBottom: isMobile ? 20 : 32,
-            paddingBottom: isMobile ? 16 : 28,
-            borderBottom: `1px solid ${colors.border}`,
-          }}
+        <BookContextHeader
+          title="Похожие книги"
+          book={book}
+          note="Подборка на основе рекомендаций Litres. По клику откроется страница книги на litres.ru"
         >
-          <img
-            src={`/api/covers/${book.id}?full=1`}
-            alt={book.title}
-            style={{
-              width: isMobile ? 56 : 80,
-              borderRadius: 4,
-              border: "1px solid rgba(255,255,255,0.12)",
-              flexShrink: 0,
-            }}
-          />
-          <div style={{ minWidth: 0 }}>
-            <h1
-              style={{
-                fontFamily: fonts.display,
-                fontSize: isMobile ? 20 : 26,
-                fontWeight: 600,
-                lineHeight: 1.2,
-                marginBottom: 4,
-              }}
-            >
-              Похожие книги
-            </h1>
-            <div style={{ fontSize: isMobile ? 12 : 14, color: colors.textSecondary, marginBottom: 12 }}>
-              по книге{" "}
-              <Link to={`/book/${id}`} style={{ color: colors.text, textDecoration: "none", fontWeight: 500 }}>
-                {book.title}
-              </Link>
-              {book.authors && book.authors.length > 0 && (
-                <span> — {book.authors.map((a) => a.name).join(", ")}</span>
-              )}
-            </div>
-            <div style={{ fontSize: isMobile ? 11 : 14, color: colors.textDim, lineHeight: 1.5 }}>
-              Подборка на основе рекомендаций Litres. По клику откроется страница книги на litres.ru
-            </div>
-            <div style={{ fontSize: isMobile ? 10 : 11, color: colors.textDim, opacity: 0.6, marginTop: 8 }}>
-              Данные: litres.ru
-            </div>
+          <div style={{ fontSize: isMobile ? 10 : 11, color: colors.textDim, opacity: 0.6, marginTop: 8 }}>
+            Данные: litres.ru
           </div>
-        </div>
+        </BookContextHeader>
       )}
 
       {loading && (
@@ -140,9 +105,9 @@ export default function SimilarBooksPage() {
         </div>
       )}
 
-      {!loading && error && (
+      {!loading && error !== undefined && (
         <div style={{ textAlign: "center", padding: "48px 0", color: colors.textDim, fontSize: 14 }}>
-          Не удалось загрузить рекомендации. Сервис Litres недоступен.
+          {failureText("Не удалось загрузить рекомендации", error)}
           <br />
           <button
             onClick={() => globalThis.location.reload()}
@@ -163,14 +128,14 @@ export default function SimilarBooksPage() {
         </div>
       )}
 
-      {!loading && !error && similar.length === 0 && (
+      {!loading && error === undefined && similar.length === 0 && (
         <div style={{ textAlign: "center", padding: "60px 0", color: colors.textDim, fontSize: 14 }}>
           <div style={{ fontSize: 40, marginBottom: 12, opacity: 0.4 }}>📚</div>
           Похожих книг не найдено на Litres
         </div>
       )}
 
-      {!loading && !error && similar.length > 0 && (
+      {!loading && error === undefined && similar.length > 0 && (
         <BookGrid>
           {similar.map((b) => (
             <BookCard

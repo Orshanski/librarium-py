@@ -51,12 +51,13 @@ describe("LoginPage — integration", () => {
     expect(screen.queryByText(/неверн|invalid|ошибка/i)).not.toBeInTheDocument();
   });
 
-  it("shows inline error on 401", async () => {
-    server.use(
-      http.post("/api/auth/login", () =>
-        HttpResponse.json({ detail: "Invalid credentials" }, { status: 401 })
-      )
-    );
+  it.each([
+    ["неверный пароль", () => HttpResponse.json({ detail: "Invalid credentials" }, { status: 401 }), "Неверное имя пользователя или пароль"],
+    ["много попыток", () => HttpResponse.json({ detail: "Too many login attempts, try again later" }, { status: 429 }), "Неверное имя пользователя или пароль"],
+    ["сбой сервера", () => new HttpResponse("<html></html>", { status: 502 }), "Ошибка на сервере"],
+    ["нет связи", () => HttpResponse.error(), "Нет связи с сервером"],
+  ])("%s", async (_case, answer, text) => {
+    server.use(http.post("/api/auth/login", answer));
 
     renderWithProviders(<LoginPage />, { initialEntries: ["/login"] });
 
@@ -66,8 +67,6 @@ describe("LoginPage — integration", () => {
     await user.click(screen.getByRole("button", { name: /Войти/ }));
 
     // Inline error visible — не alert, не silent.
-    await waitFor(() =>
-      expect(screen.getByText(/неверн|invalid credentials/i)).toBeInTheDocument()
-    );
+    expect(await screen.findByText(text)).toBeInTheDocument();
   });
 });

@@ -38,7 +38,7 @@ describe("ShelfPage", () => {
               authors: [{ id: 1, name: "Frank Herbert" }],
               series: null,
               seriesNumber: null,
-              coverPath: "",
+              coverPath: "/cover",
               rating: null,
               isRead: false,
             },
@@ -48,7 +48,7 @@ describe("ShelfPage", () => {
               authors: [{ id: 2, name: "Isaac Asimov" }],
               series: null,
               seriesNumber: null,
-              coverPath: "",
+              coverPath: "/cover",
               rating: null,
               isRead: false,
             },
@@ -89,7 +89,7 @@ describe("ShelfPage", () => {
     );
 
     expect(await screen.findAllByText("Полка не найдена")).toHaveLength(2);
-    expect(screen.queryByText("Не удалось загрузить")).toBeNull();
+    expect(screen.queryByText(/Не удалось загрузить/)).toBeNull();
   });
 
   it("снятие книги и удаление полки дергают DELETE, в шину ничего не публикуется", async () => {
@@ -116,7 +116,7 @@ describe("ShelfPage", () => {
               rating: null,
               isRead: false,
               language: "",
-              coverPath: "",
+              coverPath: "/cover",
               description: null,
               publisher: null,
               pubDate: null,
@@ -177,7 +177,7 @@ describe("ShelfPage", () => {
               authors: [{ id: 1, name: "Frank Herbert" }],
               series: null,
               seriesNumber: null,
-              coverPath: "",
+              coverPath: "/cover",
               rating: null,
               isRead: false,
             },
@@ -216,7 +216,7 @@ describe("ShelfPage", () => {
               authors: [{ id: 1, name: "Frank Herbert" }],
               series: null,
               seriesNumber: null,
-              coverPath: "",
+              coverPath: "/cover",
               rating: null,
               isRead: false,
             },
@@ -273,7 +273,7 @@ describe("ShelfPage", () => {
               authors: [{ id: 1, name: "Frank Herbert" }],
               series: null,
               seriesNumber: null,
-              coverPath: "",
+              coverPath: "/cover",
               rating: null,
               isRead: false,
             },
@@ -342,7 +342,8 @@ describe("ShelfPage", () => {
     );
 
     // Сообщение и в заголовке, и в теле: заголовок «...» означал бы «ещё грузится».
-    expect(await screen.findAllByText("Не удалось загрузить")).toHaveLength(2);
+    expect(await screen.findByText("Не удалось загрузить. Ошибка на сервере")).toBeInTheDocument();
+    expect(screen.getByText("Не удалось загрузить")).toBeInTheDocument();
     // «Не удалось загрузить», а не «не найдено»: сервер упал, а не сущности нет.
     expect(screen.queryByText("Полка не найдена")).toBeNull();
     // И никакой неправды рядом: запрос упал, а не «книг нет».

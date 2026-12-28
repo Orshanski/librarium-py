@@ -4,6 +4,8 @@ import { useState, useRef, useEffect } from "react";
 import { LocalProgress, LocalSettings, getProgress, getSettings as getLocalSettings } from "../utils/offline-storage";
 import { getBook, setRead as apiSetRead } from "@/api/endpoints/books";
 import type { BookDetailResponse } from "@/api/endpoints/books";
+import { loadById } from "@/cache";
+import { errorReason } from "@/api/error-reason";
 import type { LoadProgress } from "../components/ReaderLoadingScreen";
 
 export interface BookLoaderResult {
@@ -84,9 +86,7 @@ export async function fetchBookMetadata(
     const title = fromOffline ? blobTitle : (bookData.book?.title || "");
     return { title, bookData };
   } catch (err: unknown) {
-    if (!fromOffline) {
-      throw new Error(err instanceof Error ? err.message : "Failed to fetch book data");
-    }
+    if (!fromOffline) throw err;
     return { title: blobTitle, bookData: null };
   }
 }
@@ -154,7 +154,9 @@ export function useBookLoaderBase(
 
     (async () => {
       try {
-        const { localProgress, localSettings } = await loadLocalData(bookId, deviceName);
+        const { localProgress, localSettings } = await loadById(
+          bookId, () => loadLocalData(bookId, deviceName), "Книга не найдена",
+        );
         onLocalDataLoadedRef.current(localProgress, localSettings);
 
         const { blob, title: blobTitle, fromOffline } = await blobStrategyRef.current({
@@ -177,7 +179,8 @@ export function useBookLoaderBase(
         postLoadHookRef.current?.({ bookId, id, format, blob, bookData, fromOffline });
       } catch (err: unknown) {
         if (!cancelled) {
-          setError(err instanceof Error ? err.message : "Ошибка загрузки");
+          console.warn("Failed to open book:", err);
+          setError(errorReason(err).text);
           setLoading(false);
         }
       }

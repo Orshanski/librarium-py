@@ -32,7 +32,5 @@ def test_full_user_shelf_flow(admin_client, db_test):
 
 
 def test_assert_not_found_on_missing_book(admin_client):
-    """Expected-red until E1: current endpoint returns {error: Not found};
-    assert_not_found expects {detail: ...}. Captures the contract gap."""
     resp = admin_client.get("/api/books/999999")
-    assert_not_found(resp, message_matches="not found")
+    assert_not_found(resp, message_matches="не найдена")
