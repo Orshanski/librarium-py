@@ -91,14 +91,17 @@ class TestCoverProxy:
         (answer(content=b"<html>hack</html>", content_type="text/html"), 400, "Файл не является изображением"),
         (answer(content=b"?"), 400, "Файл не является изображением"),
         (httpx.ConnectError("timeout"), 502, "Сайт с обложкой не отвечает"),
-        (answer(500), 500, "Сайт с обложкой её не отдаёт"),
-        (answer(404), 404, "Сайт с обложкой её не отдаёт"),
         (answer(302, location=URL), 502, "Сайт с обложкой её не отдаёт"),
         (answer(302, location="https://evil.com/a.jpg"), 403, "Обложку с этого адреса скачать нельзя"),
-    ], ids=["html", "no type", "no network", "500", "404", "loop", "other host"])
+    ], ids=["html", "no type", "no network", "loop", "other host"])
     def test_refusals(self, reader_client, response, status, reason):
         # Причину видит человек: правка книги показывает её рядом с «Не удалось загрузить обложку».
         assert_error(self._get(reader_client, response)[0], status, message_matches=reason)
+
+    @pytest.mark.parametrize("foreign", [204, 302, 401, 403, 404, 422, 429, 500, 503])
+    def test_foreign_status_is_not_ours(self, reader_client, foreign):
+        # 401 чужого сайта страница приняла бы за окончание нашего входа.
+        assert_error(self._get(reader_client, answer(foreign))[0], 502, message_matches="Сайт с обложкой её не отдаёт")
 
     def test_picture_over_the_limit_rejected(self, reader_client):
         content = b"x" * (MAX_COVER_SIZE + 1)

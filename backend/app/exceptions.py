@@ -52,4 +52,4 @@ class RateLimitError(Exception):
 
 
 class UpstreamError(Exception):
-    """Upstream service failure — metadata cover fetch connection/timeout/redirect. → 502."""
+    """Внешняя служба недоступна или отказала; её собственный статус наружу не уходит. → 502."""

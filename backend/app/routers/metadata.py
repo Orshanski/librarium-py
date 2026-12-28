@@ -1,11 +1,11 @@
 from typing import Annotated, cast
 import logging
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends
 from fastapi.responses import Response
 
 from ..auth import CurrentUser, get_current_user
-from ..covers.download import UpstreamStatusError, download_cover
+from ..covers.download import download_cover
 from ..dtos.metadata import MetadataResultDict, MetadataSearchResponse
 from ..exceptions import BadInputError
 from ..providers import search_metadata
@@ -36,8 +36,5 @@ def cover_proxy(user: Annotated[CurrentUser, Depends(get_current_user)], url: st
     if not url:
         raise BadInputError("URL required")
 
-    try:
-        content, media_type = download_cover(url, ALLOWED_COVER_DOMAINS)
-    except UpstreamStatusError as e:
-        raise HTTPException(status_code=e.status_code, detail=str(e))
+    content, media_type = download_cover(url, ALLOWED_COVER_DOMAINS)
     return Response(content=content, media_type=media_type)

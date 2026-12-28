@@ -21,14 +21,6 @@ _REFUSED = "Обложку с этого адреса скачать нельз�
 _NOT_GIVEN = "Сайт с обложкой её не отдаёт"
 
 
-class UpstreamStatusError(Exception):
-    """Чужой сервер ответил не 200."""
-
-    def __init__(self, status_code: int) -> None:
-        super().__init__(_NOT_GIVEN)
-        self.status_code = status_code
-
-
 def download_cover(url: str, allowed_hosts: Collection[str] | None = None) -> tuple[bytes, str]:
     """Содержимое картинки и её вид из Content-Type; `allowed_hosts` — None, если годится любой внешний адрес.
 
@@ -36,7 +28,7 @@ def download_cover(url: str, allowed_hosts: Collection[str] | None = None) -> tu
     отклоняется всегда.
 
     Raises: BadInputError — не http, не картинка или больше предела; ForbiddenError — адрес не разрешён;
-    UpstreamStatusError — ответ не 200; UpstreamError — чужой сервер недоступен или перенаправляет без конца.
+    UpstreamError — чужой сервер недоступен, ответил не 200 или перенаправляет без конца.
     """
     if urlparse(url).scheme not in ("http", "https"):
         raise BadInputError(_REFUSED)
@@ -50,7 +42,7 @@ def download_cover(url: str, allowed_hosts: Collection[str] | None = None) -> tu
                 "GET", url, timeout=_TIMEOUT_SEC, headers=_HEADERS, follow_redirects=False,
             ) as response:
                 if not response.has_redirect_location:
-                    return _picture(response)
+                    return _picture(url, response)
                 url = str(httpx.URL(url).join(response.headers["location"]))
         except (httpx.HTTPError, httpx.InvalidURL) as e:
             log.warning("Cover download failed for %s: %s", safe_log(url), safe_log(e))
@@ -58,9 +50,10 @@ def download_cover(url: str, allowed_hosts: Collection[str] | None = None) -> tu
     raise UpstreamError(_NOT_GIVEN)
 
 
-def _picture(response: httpx.Response) -> tuple[bytes, str]:
+def _picture(url: str, response: httpx.Response) -> tuple[bytes, str]:
     if response.status_code != 200:
-        raise UpstreamStatusError(response.status_code)
+        log.warning("Cover download refused for %s: HTTP %d", safe_log(url), response.status_code)
+        raise UpstreamError(_NOT_GIVEN)
     media_type = picture_type(response.headers.get("content-type"))
     if media_type is None:
         raise BadInputError(NOT_A_PICTURE)
