@@ -41,11 +41,7 @@ function ShellLayout() {
 
 function AuthenticatedEventStream({ online }: Readonly<{ online: boolean }>) {
   const { user } = useAuth();
-  const authenticated = Boolean(user);
-  useServerEvents(authenticated && online, {
-    userId: user?.id,
-    resyncOnNextOpen: authenticated && !online,
-  });
+  useServerEvents(online, { userId: user?.id });
   return null;
 }
 
@@ -89,8 +85,7 @@ export default function App() {
       wasOfflineRef.current = true;
     } else if (online && wasOfflineRef.current && !isReading) {
       wasOfflineRef.current = false;
-      // Пока не было сети, копии ответов устарели: без очистки каталог показал бы их и не спросил сервер.
-      // Поток событий при открытии стирает их тоже, но позже.
+      // Каталог откроется с начала и сразу спросит сервер, не дожидаясь, пока поток событий дошлёт пропущенное.
       clearServerCopies();
       navigate("/", { replace: true });
     }

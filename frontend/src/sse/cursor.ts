@@ -5,6 +5,11 @@ export function buildSseCursorStorageKey(userId: number): string {
   return `${CURSOR_PREFIX}${userId}`;
 }
 
+/** Годится ли значение как место в журнале событий. */
+export function isEventCursor(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0;
+}
+
 export function readLastAppliedEventId(userId: number): number | null {
   try {
     const raw = localStorage.getItem(buildSseCursorStorageKey(userId));
@@ -12,14 +17,14 @@ export function readLastAppliedEventId(userId: number): number | null {
     if (!DECIMAL_CURSOR_PATTERN.test(raw)) return null;
 
     const parsed = Number(raw);
-    return Number.isInteger(parsed) && parsed >= 0 ? parsed : null;
+    return isEventCursor(parsed) ? parsed : null;
   } catch {
     return null;
   }
 }
 
 export function writeLastAppliedEventId(userId: number, eventId: number): void {
-  if (!Number.isInteger(eventId) || eventId < 0) return;
+  if (!isEventCursor(eventId)) return;
 
   try {
     const current = readLastAppliedEventId(userId) ?? 0;

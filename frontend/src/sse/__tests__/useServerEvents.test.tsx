@@ -5,6 +5,8 @@ import { MemoryRouter, useNavigate } from "react-router-dom";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "@/App";
+import * as authApi from "@/api/endpoints/auth";
+import { ServerError, UnauthenticatedError } from "@/api/errors";
 import { metadataCache } from "@/cache";
 import { domainEvents } from "@/domain/events";
 import { ResponsiveProvider } from "@/responsive";
@@ -16,7 +18,9 @@ import { registerCursorCriticalServerEventHandler } from "../server-events";
 import { useServerEvents } from "../useServerEvents";
 
 class FakeEventSource {
+  static readonly CLOSED = 2;
   static instances: FakeEventSource[] = [];
+  readyState = 0;
   onopen: (() => void) | null = null;
   onerror: (() => void) | null = null;
   private listeners = new Map<string, (event: MessageEvent<string>) => void>();
@@ -46,21 +50,29 @@ class FakeEventSource {
     this.listeners.get("reset")?.({ data } as MessageEvent<string>);
   }
 
+  emitStart(data: unknown) {
+    this.listeners.get("start")?.({ data: JSON.stringify(data) } as MessageEvent<string>);
+  }
+
+  /** Обрыв сети: браузер собирается подключиться сам. */
+  dropConnection() {
+    this.readyState = 0;
+    this.onerror?.();
+  }
+
+  /** Сервер ответил ошибкой: сам браузер больше не подключится. */
+  refuseConnection() {
+    this.readyState = FakeEventSource.CLOSED;
+    this.onerror?.();
+  }
+
   close() {
     this.closed = true;
   }
 }
 
-function Harness({
-  enabled,
-  userId,
-  resyncOnNextOpen = false,
-}: {
-  enabled: boolean;
-  userId?: number;
-  resyncOnNextOpen?: boolean;
-}) {
-  useServerEvents(enabled, { userId, resyncOnNextOpen });
+function Harness({ enabled, userId }: { enabled: boolean; userId?: number }) {
+  useServerEvents(enabled, { userId });
   return null;
 }
 
@@ -116,6 +128,7 @@ describe("useServerEvents", () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
@@ -385,23 +398,236 @@ describe("useServerEvents", () => {
     expect(FakeEventSource.instances[1].url).toBe("/api/events/stream?since=20");
   });
 
-  it("clears persisted metadata and scroll state on reconnect after an error", () => {
+  it("стирает копии и места прокрутки, когда событие не применилось, и больше не подключается", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, "warn").mockImplementation(() => {});
     metadataCache.set("books", "catalog", { books: [{ id: 1 }], hasMore: false });
     writeScrollEntries([{ url: "/", scrollTop: 100 }]);
 
     render(<Harness enabled={true} userId={2} />);
-    FakeEventSource.instances[0].onopen?.();
-
-    expect(metadataCache.get("books", "catalog")).toEqual({ books: [{ id: 1 }], hasMore: false });
-    expect(readScrollEntries()).toEqual([
-      expect.objectContaining({ url: "/", scrollTop: 100 }),
-    ]);
-
-    FakeEventSource.instances[0].onerror?.();
-    FakeEventSource.instances[0].onopen?.();
+    FakeEventSource.instances[0].emitRawDomain("{bad json");
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
 
     expect(metadataCache.get("books", "catalog")).toBeUndefined();
     expect(readScrollEntries()).toEqual([]);
+    expect(FakeEventSource.instances).toHaveLength(1);
+    expect(FakeEventSource.instances[0].closed).toBe(true);
+  });
+
+  describe("переподключение", () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+
+    const cursorKey = "librarium_sse_last_applied_event_id:user:2";
+    const last = () => FakeEventSource.instances[FakeEventSource.instances.length - 1];
+
+    it("после обрыва копии и места прокрутки остаются, поток продолжается с последнего применённого события", async () => {
+      localStorage.setItem(cursorKey, "5");
+      metadataCache.set("books", "catalog", { books: [{ id: 1 }], hasMore: false });
+      writeScrollEntries([{ url: "/", scrollTop: 100 }]);
+
+      render(<Harness enabled={true} userId={2} />);
+      const first = last();
+      first.onopen?.();
+      first.emitDomain({
+        eventId: 6,
+        publishedAt: "2026-05-27T08:00:00Z",
+        scope: { kind: "library" },
+        event: { type: "bookDeleted", payload: { bookId: 7 } },
+      });
+      await vi.advanceTimersByTimeAsync(0);
+      first.dropConnection();
+      await vi.advanceTimersByTimeAsync(1_000);
+
+      expect(first.closed).toBe(true);
+      expect(FakeEventSource.instances).toHaveLength(2);
+      expect(last().url).toBe("/api/events/stream?since=6");
+      last().onopen?.();
+      expect(metadataCache.get("books", "catalog")).toEqual({ books: [{ id: 1 }], hasMore: false });
+      expect(readScrollEntries()).toEqual([expect.objectContaining({ url: "/", scrollTop: 100 })]);
+    });
+
+    it("место в журнале, названное сервером при первом входе, запоминается, копии остаются", async () => {
+      metadataCache.set("books", "catalog", { books: [{ id: 1 }], hasMore: false });
+      writeScrollEntries([{ url: "/", scrollTop: 100 }]);
+
+      render(<Harness enabled={true} userId={2} />);
+      last().onopen?.();
+      last().emitStart({ resumeAfterEventId: 44 });
+      await vi.advanceTimersByTimeAsync(0);
+      last().dropConnection();
+      await vi.advanceTimersByTimeAsync(1_000);
+
+      expect(last().url).toBe("/api/events/stream?since=44");
+      expect(metadataCache.get("books", "catalog")).toEqual({ books: [{ id: 1 }], hasMore: false });
+      expect(readScrollEntries()).toEqual([expect.objectContaining({ url: "/", scrollTop: 100 })]);
+    });
+
+    it("место в журнале так и не узнали: следующее подключение просит всё с начала", async () => {
+      render(<Harness enabled={true} userId={2} />);
+      expect(last().url).toBe("/api/events/stream");
+      last().dropConnection();
+      await vi.advanceTimersByTimeAsync(1_000);
+
+      expect(last().url).toBe("/api/events/stream?since=0");
+    });
+
+    it("пока сервер отвечает ошибкой, пауза растёт до 30 секунд и дальше не растёт", async () => {
+      vi.spyOn(authApi, "getMe").mockRejectedValue(new ServerError(502, null));
+      render(<Harness enabled={true} userId={2} />);
+
+      for (const pause of [1_000, 2_000, 4_000, 8_000, 16_000, 30_000, 30_000]) {
+        const count = FakeEventSource.instances.length;
+        last().refuseConnection();
+        await vi.advanceTimersByTimeAsync(pause - 1);
+        expect(FakeEventSource.instances).toHaveLength(count);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(FakeEventSource.instances).toHaveLength(count + 1);
+      }
+    });
+
+    it("соединение, которое открывается и сразу рвётся, паузу не сбрасывает, прожившее минуту — сбрасывает", async () => {
+      render(<Harness enabled={true} userId={2} />);
+      last().onopen?.();
+      last().dropConnection();
+      await vi.advanceTimersByTimeAsync(1_000);
+      last().onopen?.();
+      last().dropConnection();
+      await vi.advanceTimersByTimeAsync(1_999);
+      expect(FakeEventSource.instances).toHaveLength(2);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(FakeEventSource.instances).toHaveLength(3);
+
+      last().onopen?.();
+      await vi.advanceTimersByTimeAsync(60_000);
+      last().dropConnection();
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(FakeEventSource.instances).toHaveLength(4);
+    });
+
+    it("вход истёк: больше не подключается, копии остаются", async () => {
+      const getMe = vi.spyOn(authApi, "getMe").mockRejectedValue(new UnauthenticatedError(401, null));
+      metadataCache.set("books", "catalog", { books: [{ id: 1 }], hasMore: false });
+
+      render(<Harness enabled={true} userId={2} />);
+      last().refuseConnection();
+      await vi.advanceTimersByTimeAsync(10 * 60_000);
+
+      expect(getMe).toHaveBeenCalledTimes(1);
+      expect(FakeEventSource.instances).toHaveLength(1);
+      expect(metadataCache.get("books", "catalog")).toBeDefined();
+    });
+
+    describe("человек вернулся на страницу", () => {
+      const returnToPage = () => document.dispatchEvent(new Event("visibilitychange"));
+
+      /** Пять обрывов подряд: следующая попытка — через 16 секунд. */
+      async function failFiveTimes() {
+        for (const pause of [1_000, 2_000, 4_000, 8_000]) {
+          last().dropConnection();
+          await vi.advanceTimersByTimeAsync(pause);
+        }
+        last().dropConnection();
+        await vi.advanceTimersByTimeAsync(0);
+      }
+
+      it("отложенное подключение не ждёт остатка паузы, паузы снова начинаются с секунды", async () => {
+        render(<Harness enabled={true} userId={2} />);
+        await failFiveTimes();
+        expect(FakeEventSource.instances).toHaveLength(5);
+
+        returnToPage();
+        expect(FakeEventSource.instances).toHaveLength(6);
+
+        last().dropConnection();
+        await vi.advanceTimersByTimeAsync(1_000);
+        expect(FakeEventSource.instances).toHaveLength(7);
+      });
+
+      it("быстрые переключения туда-сюда лишних подключений не дают", async () => {
+        render(<Harness enabled={true} userId={2} />);
+        await failFiveTimes();
+        let failed = last();
+        for (let halfSecond = 0; halfSecond < 40; halfSecond += 1) {
+          returnToPage();
+          if (last() !== failed) {
+            failed = last();
+            failed.dropConnection();
+          }
+          await vi.advanceTimersByTimeAsync(500);
+        }
+
+        // За 20 секунд: сразу при возвращении, затем через 1, 2, 4 и 8 секунд.
+        expect(FakeEventSource.instances).toHaveLength(10);
+      });
+
+      it("обрыв, о котором браузер сообщил после возвращения, тоже ждёт секунду", async () => {
+        render(<Harness enabled={true} userId={2} />);
+        await failFiveTimes();
+        await vi.advanceTimersByTimeAsync(16_000);
+        expect(FakeEventSource.instances).toHaveLength(6);
+
+        returnToPage();
+        last().dropConnection();
+        await vi.advanceTimersByTimeAsync(1_000);
+
+        expect(FakeEventSource.instances).toHaveLength(7);
+      });
+
+      it("исправный поток не переоткрывается, уход со страницы ничего не ускоряет", async () => {
+        render(<Harness enabled={true} userId={2} />);
+        last().onopen?.();
+        returnToPage();
+        expect(FakeEventSource.instances).toHaveLength(1);
+
+        await vi.advanceTimersByTimeAsync(31_000);
+        last().dropConnection();
+        vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+        returnToPage();
+        expect(FakeEventSource.instances).toHaveLength(1);
+      });
+
+      it("после размонтирования не подключается", async () => {
+        const { unmount } = render(<Harness enabled={true} userId={2} />);
+        last().dropConnection();
+        await vi.advanceTimersByTimeAsync(0);
+        unmount();
+        returnToPage();
+
+        expect(FakeEventSource.instances).toHaveLength(1);
+      });
+    });
+
+    it("размонтирование отменяет отложенное подключение", async () => {
+      const { unmount } = render(<Harness enabled={true} userId={2} />);
+      last().dropConnection();
+      unmount();
+      await vi.advanceTimersByTimeAsync(10 * 60_000);
+
+      expect(FakeEventSource.instances).toHaveLength(1);
+    });
+
+    it("уход сети отменяет отложенное подключение", async () => {
+      const { rerender } = render(<Harness enabled={true} userId={2} />);
+      last().dropConnection();
+      rerender(<Harness enabled={false} userId={2} />);
+      await vi.advanceTimersByTimeAsync(10 * 60_000);
+
+      expect(FakeEventSource.instances).toHaveLength(1);
+    });
+
+    it("смена человека отменяет подключение прежнего, даже если ответ о входе ещё в пути", async () => {
+      const session = deferred<never>();
+      vi.spyOn(authApi, "getMe").mockReturnValue(session.promise);
+      const { rerender } = render(<Harness enabled={true} userId={2} />);
+      last().refuseConnection();
+      rerender(<Harness enabled={true} userId={3} />);
+      session.reject(new ServerError(502, null));
+      await vi.advanceTimersByTimeAsync(10 * 60_000);
+
+      expect(FakeEventSource.instances).toHaveLength(2);
+    });
   });
 
   it("keeps persisted metadata and scroll state across normal disable and enable", () => {
@@ -494,7 +720,7 @@ describe("useServerEvents", () => {
     FakeEventSource.instances[1].onopen?.();
 
     expect(metadataCache.get("books", "catalog")).toBeUndefined();
-    expect(readScrollEntries()).toEqual([]);
+    expect(readScrollEntries()).toEqual([expect.objectContaining({ url: "/", scrollTop: 0 })]);
   });
 
   it("clears persisted metadata and scroll state when app starts offline and first opens online", async () => {
@@ -517,6 +743,6 @@ describe("useServerEvents", () => {
     FakeEventSource.instances[0].onopen?.();
 
     expect(metadataCache.get("books", "catalog")).toBeUndefined();
-    expect(readScrollEntries()).toEqual([]);
+    expect(readScrollEntries()).toEqual([expect.objectContaining({ url: "/", scrollTop: 0 })]);
   });
 });

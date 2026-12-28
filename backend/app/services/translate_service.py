@@ -1,5 +1,4 @@
 """Перевод выделенного в читалке: подсказка, первое сообщение и поток событий ответа."""
-import json
 import logging
 import sqlite3
 from collections.abc import AsyncIterator
@@ -13,6 +12,7 @@ from ..dtos.translate import TranslateChatBody
 from ..exceptions import UpstreamError
 from ..logging_utils import safe as safe_log
 from ..providers import claude_chat
+from ..sse_format import format_sse
 
 log = logging.getLogger("librarium.translate")
 
@@ -69,30 +69,25 @@ def prepare_chat(
     return system_prompt(body.target_language), [{"role": "user", "content": opening}, *history]
 
 
-def _event(name: str, payload: dict) -> str:
-    # Данные — JSON одной строкой: сырой текст с переводами строк порвал бы строку `data:`.
-    return f"event: {name}\ndata: {json.dumps(payload, ensure_ascii=False, separators=(',', ':'))}\n\n"
-
-
 async def chat_events(
     system: str, messages: list[BetaMessageParam], *, user_id: int, book_id: int
 ) -> AsyncIterator[str]:
     """Статус 200 уходит с первым куском, поэтому любая ошибка после этого — событие `error`, а не код."""
     try:
         async for text in claude_chat.stream_text(system=system, messages=messages):
-            yield _event("delta", {"text": text})
+            yield format_sse("delta", {"text": text})
     except claude_chat.ModelRefusal:
         log.info("Translate refused user_id=%s book_id=%s", str(user_id), int(book_id))
-        yield _event("error", {"message": REFUSAL_MESSAGE})
+        yield format_sse("error", {"message": REFUSAL_MESSAGE})
         return
     except claude_chat.ResponseTruncated:
         log.info("Translate truncated user_id=%s book_id=%s", str(user_id), int(book_id))
-        yield _event("error", {"message": TRUNCATED_MESSAGE})
+        yield format_sse("error", {"message": TRUNCATED_MESSAGE})
         return
     except Exception as e:
         log.warning(
             "Translate stream failed user_id=%s book_id=%s: %s", str(user_id), int(book_id), safe_log(e)
         )
-        yield _event("error", {"message": FAILURE_MESSAGE})
+        yield format_sse("error", {"message": FAILURE_MESSAGE})
         return
-    yield _event("done", {})
+    yield format_sse("done", {})

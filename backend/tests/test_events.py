@@ -2,6 +2,7 @@ import asyncio
 import json
 import sqlite3
 import threading
+from typing import Any, cast
 
 import pytest
 
@@ -624,11 +625,58 @@ def test_events_stream_missing_since_starts_at_current_tail(monkeypatch):
             CurrentUser(user_id=2, role="reader"),
         )
         iterator = response.body_iterator.__aiter__()
+        assert await iterator.__anext__() == 'event: start\ndata: {"resumeAfterEventId":44}\n\n'
         with pytest.raises(StopAsyncIteration):
             await iterator.__anext__()
 
     asyncio.run(scenario())
     assert seen == [44]
+
+
+@pytest.mark.parametrize(
+    ("query_params", "expected"),
+    [
+        ({}, ["start", "domain"]),
+        ({"since": "мусор"}, ["start", "domain"]),
+        ({"since": "0"}, ["domain", "domain"]),
+        ({"since": "1"}, ["domain"]),
+    ],
+)
+def test_events_stream_names_its_position_only_to_clients_without_one(query_params, expected):
+    from app.auth import CurrentUser
+    from app.events import EventBroker, EventScope
+    from app.routers import events as events_router
+
+    def publish(book_id):
+        EventBroker(queue_size=2).publish_nowait(
+            scope=EventScope(kind="library"),
+            event_type="bookDeleted",
+            payload={"bookId": book_id},
+        )
+
+    class FakeRequest:
+        def __init__(self):
+            self.query_params = query_params
+
+        async def is_disconnected(self):
+            return False
+
+    async def scenario():
+        publish(1)
+        response = await events_router.stream_events(
+            cast(Any, FakeRequest()),
+            CurrentUser(user_id=2, role="reader"),
+        )
+        publish(2)
+        iterator = response.body_iterator.__aiter__()
+        return [str(await iterator.__anext__()) for _ in expected]
+
+    messages = asyncio.run(scenario())
+
+    assert [message.splitlines()[0] for message in messages] == [f"event: {name}" for name in expected]
+    if expected[0] == "start":
+        assert json.loads(messages[0].splitlines()[1].removeprefix("data: ")) == {"resumeAfterEventId": 1}
+    assert '"eventId":2' in messages[-1]
 
 
 def test_events_stream_sends_reset_when_cursor_is_before_retained_floor(monkeypatch):
