@@ -19,19 +19,4 @@ describe("prepareCoverDocument", () => {
 
     expect(doc.querySelector("svg")?.getAttribute("preserveAspectRatio")).toBe("xMidYMid meet");
   });
-
-  it("can reserve the left page so cover content starts on the right page", () => {
-    const doc = new DOMParser().parseFromString(`
-      <html xmlns="http://www.w3.org/1999/xhtml">
-        <body><div id="cover">Cover</div></body>
-      </html>
-    `, "application/xhtml+xml");
-
-    prepareCoverDocument(doc, { placeRight: true });
-
-    const spacer = doc.body.firstElementChild as HTMLElement;
-    expect(spacer.className).toBe("foliate-cover-left-spacer");
-    expect(spacer.style.breakAfter).toBe("column");
-    expect(spacer.nextElementSibling?.id).toBe("cover");
-  });
 });

@@ -139,6 +139,14 @@ export function installFoliateLayout() {
     return root;
   });
 
+  // Стили теневого дерева jsdom не применяет: предел числа колонок, как в альбомном окне, задан здесь.
+  const computedStyle = globalThis.getComputedStyle;
+  vi.stubGlobal("getComputedStyle", (element: Element) => {
+    const style = computedStyle(element);
+    const read = style.getPropertyValue.bind(style);
+    style.getPropertyValue = (name) => (name === "--_max-column-count-spread" ? "2" : read(name));
+    return style;
+  });
   vi.stubGlobal("DOMRect", TestDOMRect);
   vi.stubGlobal("visualViewport", { scale: 1 });
   vi.stubGlobal("ResizeObserver", class {

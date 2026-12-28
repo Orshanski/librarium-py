@@ -1,3 +1,5 @@
+import { setPageStyles } from './page-styles.js'
+
 // Cover-page image fit: scale the cover into the page column, width-driven, capped by
 // the page content height, centered vertically. Pure (no DOM) so it is unit-tested with
 // numbers — jsdom does not compute layout. See applyCoverFit below for the DOM glue.
@@ -47,17 +49,30 @@ export const applyCoverFit = (doc, layout) => {
         imgWidth, imgHeight,
     })
     if (!fit) return
-    Object.assign(img.style, {
-        width: `${fit.width}px`,
-        height: `${fit.height}px`,
-        marginTop: `${fit.marginTop}px`,
+    setPageStyles(img, {
+        'width': `${fit.width}px`,
+        'height': `${fit.height}px`,
+        'margin-top': `${fit.marginTop}px`,
     })
 }
 
-// In single-column layout the cover spacer (added by prepareCoverDocument for spreads) only
-// pushes the cover onto a blank second page. Remove it when there are fewer than 2 columns.
-// (Spread: columns >= 2 keeps it → blank-left, cover-right. Unknown columns → no-op, keep it.)
-export const removeCoverSpacerForSingleColumn = (doc, columns) => {
-    if (!doc || !(columns < 2)) return
-    doc.querySelector('.foliate-cover-left-spacer')?.remove()
+// A spread shows the cover on its right page, after a blank left one.
+// `columns` is undefined in the scrolled flow.
+export const placeCoverSpacer = (doc, columns) => {
+    if (!doc?.body) return
+    const existing = doc.querySelector('.foliate-cover-left-spacer')
+    if (!(columns >= 2)) {
+        existing?.remove()
+        return
+    }
+    if (existing) return
+    const spacer = doc.createElement('div')
+    spacer.className = 'foliate-cover-left-spacer'
+    Object.assign(spacer.style, {
+        breakAfter: 'column',
+        pageBreakAfter: 'always',
+        height: '100vh',
+        minHeight: '100%',
+    })
+    doc.body.prepend(spacer)
 }

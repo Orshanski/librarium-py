@@ -5,21 +5,11 @@ import { textWalker } from './text-walker.js'
 
 const SEARCH_PREFIX = 'foliate-search:'
 
-export const prepareCoverDocument = (doc, { placeRight = false } = {}) => {
+export const prepareCoverDocument = doc => {
     if (!doc?.body) return
     for (const svg of doc.querySelectorAll('svg[preserveAspectRatio="none"]')) {
         svg.setAttribute('preserveAspectRatio', 'xMidYMid meet')
     }
-    if (!placeRight || doc.querySelector('.foliate-cover-left-spacer')) return
-    const spacer = doc.createElement('div')
-    spacer.className = 'foliate-cover-left-spacer'
-    Object.assign(spacer.style, {
-        breakAfter: 'column',
-        pageBreakAfter: 'always',
-        height: '100vh',
-        minHeight: '100%',
-    })
-    doc.body.prepend(spacer)
 }
 
 const isZip = async file => {
@@ -364,11 +354,7 @@ export class View extends HTMLElement {
         if (!this.language.isCJK)
             doc.documentElement.dir ||= this.language.direction ?? ''
 
-        if (this.book.sections[index]?.isCover) {
-            prepareCoverDocument(doc, {
-                placeRight: this.renderer?.getAttribute('flow') !== 'scrolled',
-            })
-        }
+        if (this.book.sections[index]?.isCover) prepareCoverDocument(doc)
 
         this.#handleLinks(doc, index)
         this.#cursorAutohider.cloneFor(doc.documentElement)

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 // @ts-expect-error vendored Foliate JS has no TypeScript declarations.
-import { computeCoverFit, applyCoverFit, removeCoverSpacerForSingleColumn } from "./cover-fit.js";
+import { computeCoverFit, applyCoverFit, placeCoverSpacer } from "./cover-fit.js";
 
 describe("computeCoverFit", () => {
   // Page column 400 wide, container 600 tall, margin 20 → Hcap = 560, Hfull = 600.
@@ -87,24 +87,34 @@ describe("applyCoverFit", () => {
   });
 });
 
-describe("removeCoverSpacerForSingleColumn", () => {
-  const makeDoc = (inner: string) =>
-    new DOMParser().parseFromString(`<html><body>${inner}</body></html>`, "text/html");
+describe("placeCoverSpacer", () => {
+  const makeDoc = () =>
+    new DOMParser().parseFromString(`<html><body><section class="cover-page"><img/></section></body></html>`, "text/html");
+  const spacers = (doc: Document) => doc.querySelectorAll(".foliate-cover-left-spacer");
 
-  it("removes the spacer when single-column (columns < 2)", () => {
-    const doc = makeDoc(`<div class="foliate-cover-left-spacer"></div><section class="cover-page"><img/></section>`);
-    removeCoverSpacerForSingleColumn(doc, 1);
-    expect(doc.querySelector(".foliate-cover-left-spacer")).toBeNull();
+  it("две колонки: пустая левая страница, обложка справа", () => {
+    const doc = makeDoc();
+    placeCoverSpacer(doc, 2);
+
+    const spacer = doc.body.firstElementChild as HTMLElement;
+    expect(spacer.className).toBe("foliate-cover-left-spacer");
+    expect(spacer.style.breakAfter).toBe("column");
+    expect(spacer.nextElementSibling?.className).toBe("cover-page");
   });
 
-  it("keeps the spacer in a 2-column spread", () => {
-    const doc = makeDoc(`<div class="foliate-cover-left-spacer"></div>`);
-    removeCoverSpacerForSingleColumn(doc, 2);
-    expect(doc.querySelector(".foliate-cover-left-spacer")).not.toBeNull();
+  it("повторная раскладка в две колонки второй не добавляет", () => {
+    const doc = makeDoc();
+    placeCoverSpacer(doc, 2);
+    placeCoverSpacer(doc, 2);
+    expect(spacers(doc)).toHaveLength(1);
   });
 
-  it("no-ops when there is no spacer / columns unknown", () => {
-    const doc = makeDoc(`<section class="cover-page"><img/></section>`);
-    expect(() => removeCoverSpacerForSingleColumn(doc, undefined)).not.toThrow();
+  it.each([["одна колонка", 1], ["«Скролл», колонок нет", undefined]])("%s: пустая страница убрана и возвращается", (_, columns) => {
+    const doc = makeDoc();
+    placeCoverSpacer(doc, 2);
+    placeCoverSpacer(doc, columns);
+    expect(spacers(doc)).toHaveLength(0);
+    placeCoverSpacer(doc, 2);
+    expect(spacers(doc)).toHaveLength(1);
   });
 });

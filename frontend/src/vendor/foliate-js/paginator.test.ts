@@ -407,3 +407,125 @@ describe("листание и смена главы", () => {
     });
   });
 });
+
+describe("после переключения раздел выглядит как открытый сразу в этом режиме", () => {
+  const IMG = '<img width="100" height="100"';
+  const PAGES = {
+    "обложка": `<section class="cover-page">${IMG}/></section>`,
+    "обложка с размерами от издателя":
+      `<section class="cover-page">${IMG} style="width: 90%; height: 70%; margin-top: 7px; max-height: 80%"/></section>`,
+    "картинка в тексте": `<p>текст</p>${IMG}/>`,
+    "картинка в тексте с пределом от издателя": `<p>текст</p>${IMG} style="max-height: 50% !important"/>`,
+    "картинка под заголовком":
+      `<div class="keep-together"><header class="title"><h1>Глава</h1></header>${IMG}/></div>`,
+    "картинка под заголовком, предел связки от издателя":
+      `<div class="keep-together" style="max-height: 60%"><header class="title"><h1>Глава</h1></header>${IMG}/></div>`,
+  };
+  type Flow = "scrolled" | "paginated";
+  let layout: FoliateLayout;
+  let paginators: Paginator[];
+  let reasons: string[];
+
+  beforeEach(() => {
+    layout = installFoliateLayout();
+    paginators = [];
+    reasons = [];
+  });
+
+  afterEach(() => {
+    for (const paginator of paginators) {
+      paginator.destroy();
+      paginator.remove();
+    }
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  async function open(flow: Flow, html: string, inlineSize = "200px"): Promise<Paginator> {
+    const paginator = new Paginator();
+    paginators.push(paginator);
+    paginator.addEventListener("load", (e: Event) => {
+      layout.fill(e);
+      (e as CustomEvent<{ doc: Document }>).detail.doc.body.innerHTML = html;
+    });
+    const book = makeTestBook("__cover__");
+    Object.assign(book.sections[0], { isCover: html.includes("cover-page") });
+    paginator.open(book);
+    for (const [name, value] of [["margin", "10px"], ["gap", "5%"], ["max-inline-size", inlineSize], ["flow", flow]])
+      paginator.setAttribute(name, value);
+    document.body.append(paginator);
+    await paginator.goTo({ index: 0, anchor: 0 });
+    await settle();
+    paginator.addEventListener("relocate", (e: Event) => {
+      reasons.push((e as CustomEvent<{ reason: string }>).detail.reason);
+    });
+    return paginator;
+  }
+
+  /** Порядок свойств в `style` значения не имеет. */
+  const look = (paginator: Paginator) =>
+    Array.from((paginator.getContents()[0].doc as Document).body.querySelectorAll<HTMLElement>("*"), (el) => ({
+      element: `${el.localName}.${el.className}`,
+      styles: Array.from(el.style, (name) =>
+        `${name}: ${el.style.getPropertyValue(name)} ${el.style.getPropertyPriority(name)}`).sort(),
+    }));
+
+  const cases = Object.entries(PAGES).flatMap(([name, html]) => [
+    [name, "paginated", "scrolled", html],
+    [name, "scrolled", "paginated", html],
+  ] as const);
+
+  it.each(cases)("%s, %s → %s и обратно", async (_, from, to, html) => {
+    const switched = await open(from, html);
+    layout.relayout();
+    const before = look(switched);
+    switched.setAttribute("flow", to);
+    await settle();
+    const after = look(switched);
+    switched.setAttribute("flow", from);
+    await settle();
+    const back = look(switched);
+    expect(reasons.filter((reason) => reason !== "anchor")).toEqual([]);
+
+    switched.remove();
+    expect(after).toEqual(look(await open(to, html)));
+    expect(back).toEqual(before);
+    expect(after).not.toEqual(before);
+  });
+
+  it("поворот из одной колонки в две и обратно: обложка справа только в две", async () => {
+    const paginator = await open("paginated", PAGES["обложка"], "1000px");
+    const single = look(paginator);
+    paginator.setAttribute("max-inline-size", "200px");
+    const double = look(paginator);
+    paginator.setAttribute("max-inline-size", "1000px");
+
+    expect(single.map(({ element }) => element)).toEqual(["section.cover-page", "img."]);
+    expect(double.map(({ element }) => element))
+      .toEqual(["div.foliate-cover-left-spacer", "section.cover-page", "img."]);
+    expect(look(paginator)).toEqual(single);
+  });
+
+  // Страница 400×600, поле 10, две колонки: предел картинки 580, связки 600.
+  const LIMITS = ["width", "height", "margin-top", "max-height"];
+  it.each([
+    ["обложка", "img", ["179px", "179px", "211px", "580px"], 1],
+    ["картинка в тексте", "img", ["", "", "", "580px"], 0],
+    ["картинка под заголовком", ".keep-together", ["", "", "", "600px"], 0],
+  ] as const)("%s: размеры от страницы есть только в «Страницах»", async (name, selector, limits, spacers) => {
+    const paginator = await open("scrolled", PAGES[name]);
+    const { doc } = paginator.getContents()[0] as { doc: Document };
+    const { style } = doc.querySelector<HTMLElement>(selector)!;
+    const seen = () => ({
+      limits: LIMITS.map((limit) => style.getPropertyValue(limit)),
+      spacers: doc.querySelectorAll(".foliate-cover-left-spacer").length,
+    });
+    const inScroll = { limits: ["", "", "", ""], spacers: 0 };
+
+    expect(seen()).toEqual(inScroll);
+    paginator.setAttribute("flow", "paginated");
+    expect(seen()).toEqual({ limits, spacers });
+    paginator.setAttribute("flow", "scrolled");
+    expect(seen()).toEqual(inScroll);
+  });
+});

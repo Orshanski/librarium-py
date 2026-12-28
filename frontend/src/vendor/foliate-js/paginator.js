@@ -1,4 +1,5 @@
-import { applyCoverFit, removeCoverSpacerForSingleColumn } from './cover-fit.js'
+import { applyCoverFit, placeCoverSpacer } from './cover-fit.js'
+import { restoreBookStyles, setPageStyles } from './page-styles.js'
 import { isImageInTitleKeepTogether } from './title-image-fit.js'
 
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
@@ -296,7 +297,7 @@ class View {
         if (this.#destroyed || !layout) return
         this.#column = layout.flow !== 'scrolled'
         this.#layout = layout
-        if (layout.isCover) removeCoverSpacerForSingleColumn(this.document, layout.columns)
+        if (layout.isCover) placeCoverSpacer(this.document, layout.columns)
         if (this.#column) this.columnize(layout)
         else this.scrolled(layout)
         if (layout.isCover) this.fitCover()
@@ -360,19 +361,20 @@ class View {
         const vertical = this.#vertical
         const doc = this.document
         if (!doc?.body) return
-        const pageContentHeight = height - margin * 2
+        const limitToPage = (el, styles) => this.#column
+            ? setPageStyles(el, styles, 'important') : restoreBookStyles(el)
         for (const el of doc.body.querySelectorAll('img, svg, video')) {
+            limitToPage(el, vertical
+                ? { 'max-width': `${width - margin * 2}px` }
+                : { 'max-height': `${height - margin * 2}px` })
             // preserve max size if they are already set
             const { maxHeight, maxWidth } = doc.defaultView.getComputedStyle(el)
             const keptImage = !vertical && el.tagName.toLowerCase() === 'img'
                 && isImageInTitleKeepTogether(el)
             setStylesImportant(el, {
-                'max-height': vertical
-                    ? (maxHeight !== 'none' && maxHeight !== '0px' ? maxHeight : '100%')
-                    : `${pageContentHeight}px`,
-                'max-width': vertical
-                    ? `${width - margin * 2}px`
-                    : (maxWidth !== 'none' && maxWidth !== '0px' ? maxWidth : '100%'),
+                ...(vertical
+                    ? { 'max-height': maxHeight !== 'none' && maxHeight !== '0px' ? maxHeight : '100%' }
+                    : { 'max-width': maxWidth !== 'none' && maxWidth !== '0px' ? maxWidth : '100%' }),
                 'object-fit': 'contain',
                 'page-break-inside': 'avoid',
                 'break-inside': 'avoid',
@@ -392,8 +394,8 @@ class View {
                 setStylesImportant(kt, {
                     'display': 'flex',
                     'flex-direction': 'column',
-                    'max-height': `${height}px`,
                 })
+                limitToPage(kt, { 'max-height': `${height}px` })
                 // host — прямой ребёнок связки, содержащий картинку (при <p><img> это <p>):
                 // ему тоже нужен min-height:0 + flex-column, чтобы сжатие дошло до картинки.
                 const host = Array.from(kt.children).find(c => c.contains(el))
