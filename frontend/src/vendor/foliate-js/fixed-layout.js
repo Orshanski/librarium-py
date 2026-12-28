@@ -1,3 +1,5 @@
+import { naturalSize } from './image-size.js'
+
 const parseViewport = str => str
     ?.split(/[,;\s]/) // NOTE: technically, only the comma is valid
     ?.filter(x => x)
@@ -5,11 +7,7 @@ const parseViewport = str => str
 
 const getViewport = (doc, viewport) => {
     // use `viewBox` for SVG
-    if (doc.documentElement.localName === 'svg') {
-        const [, , width, height] = doc.documentElement
-            .getAttribute('viewBox')?.split(/\s/) ?? []
-        return { width, height }
-    }
+    if (doc.documentElement.localName === 'svg') return naturalSize(doc.documentElement) ?? {}
 
     // get `viewport` `meta` element
     const meta = parseViewport(doc.querySelector('meta[name="viewport"]')
@@ -22,7 +20,7 @@ const getViewport = (doc, viewport) => {
 
     // if no viewport (possibly with image directly in spine), get image size
     const img = doc.querySelector('img')
-    if (img) return { width: img.naturalWidth, height: img.naturalHeight }
+    if (img) return naturalSize(img) ?? { width: 0, height: 0 }
 
     // just show *something*, i guess...
     console.warn(new Error('Missing viewport properties'))
