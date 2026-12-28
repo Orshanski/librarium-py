@@ -1,4 +1,7 @@
-"""Чтение книги FB2 и её ответы правилу обложки (`covers.rule`); перенос FB2/FB2Cover.swift из ReaderEngine."""
+"""Чтение книги FB2, её ответы правилу обложки (`covers.rule`) и замена обложки в файле.
+
+Правило перенесено из ReaderEngine: FB2/FB2Cover.swift.
+"""
 import base64
 import logging
 from collections.abc import Iterator
@@ -7,17 +10,16 @@ from pathlib import Path
 from lxml import etree  # pyright: ignore[reportAttributeAccessIssue]  # lxml stubs miss etree
 
 from .. import xml_safe
-from ..exceptions import DamagedBookError
+from ..exceptions import BadInputError, DamagedBookError
 from ..logging_utils import safe as safe_log
-from .picture import CoverPicture, read_cover
+from .free_name import free_name
+from .picture import COVER_MEDIA_TYPES, CoverPicture, read_cover
 from .rule import attribute, choose, found_or_none, local_name
 
 log = logging.getLogger("librarium.covers.fb2")
 
-_COVER_IMAGE = (
-    "/*[local-name()='FictionBook']/*[local-name()='description']/*[local-name()='title-info']"
-    "/*[local-name()='coverpage']/*[local-name()='image']"
-)
+TITLE_INFO = "description/title-info"
+_XLINK_HREF = "{http://www.w3.org/1999/xlink}href"
 
 
 def read_fb2(path: str | Path) -> etree._Element:
@@ -30,18 +32,65 @@ def read_fb2(path: str | Path) -> etree._Element:
         raise DamagedBookError from e
 
 
-def cover_image(root: etree._Element) -> etree._Element | None:
+def _steps(path: str) -> str:
+    return "/".join(f"*[local-name()='{name}']" for name in path.split("/"))
+
+
+def elements(parent: etree._Element, path: str) -> list[etree._Element]:
+    """Элементы по пути из имён; пространство имён любое: книги пишут его по-разному или не пишут вовсе."""
+    return parent.xpath(_steps(path))
+
+
+def texts(parent: etree._Element, path: str) -> list[str]:
+    return [str(text) for text in parent.xpath(f"{_steps(path)}/text()")]
+
+
+def _add(parent: etree._Element, name: str) -> etree._Element:
+    """Новый элемент в пространстве имён родителя."""
+    return etree.SubElement(parent, etree.QName(etree.QName(parent).namespace, name))
+
+
+def embed_cover(source: str, jpeg: bytes, target: str) -> None:
+    """Книга `source` с новой обложкой — в `target`.
+
+    Картинка, названная книгой, заменяется; не названа — добавляется новое вложение с разметкой обложки.
+    """
+    root = read_fb2(source)
+    binaries = _attachments(root)
+
+    image = _cover_image(root)
+    cover_id = _picture_id(image) if image is not None else ""
+    if not cover_id:
+        if image is None:
+            title_info = elements(root, TITLE_INFO)
+            if not title_info:
+                raise BadInputError("FB2 file has no <title-info> element")
+            image = _add(_add(title_info[0], "coverpage"), "image")
+        cover_id = free_name("cover", lambda name: name in binaries)
+        image.set(_XLINK_HREF, f"#{cover_id}")
+
+    binary = binaries.get(cover_id)
+    if binary is None:
+        binary = _add(root, "binary")
+        binary.set("id", cover_id)
+    binary.set("content-type", COVER_MEDIA_TYPES["jpg"])
+    binary.text = base64.b64encode(jpeg).decode("ascii")
+
+    root.getroottree().write(target, xml_declaration=True, encoding="utf-8")
+
+
+def _cover_image(root: etree._Element) -> etree._Element | None:
     """Элемент разметки обложки, которым книга называет картинку."""
-    return next(iter(root.xpath(_COVER_IMAGE)), None)
+    return next(iter(elements(root, f"{TITLE_INFO}/coverpage/image")), None)
 
 
-def picture_id(image: etree._Element) -> str:
+def _picture_id(image: etree._Element) -> str:
     """Опознаватель вложения, на которое ссылается картинка."""
     parts = attribute(image, "href").split("#")
     return parts[1] if len(parts) > 1 else parts[0]
 
 
-def attachments(root: etree._Element) -> dict[str, etree._Element]:
+def _attachments(root: etree._Element) -> dict[str, etree._Element]:
     found: dict[str, etree._Element] = {}
     for binary in root.iter("{*}binary"):
         found.setdefault(binary.get("id") or "", binary)
@@ -63,12 +112,12 @@ def find_cover(root: etree._Element) -> CoverPicture | None:
 class _Fb2Cover:
     def __init__(self, root: etree._Element) -> None:
         self._root = root
-        self.attachments = attachments(root)
+        self.attachments = _attachments(root)
 
     def named_pictures(self) -> Iterator[str]:
-        image = cover_image(self._root)
+        image = _cover_image(self._root)
         if image is not None:
-            yield picture_id(image)
+            yield _picture_id(image)
 
     def text_parts(self) -> Iterator[etree._Element]:
         body = self._root.find("{*}body")
@@ -76,7 +125,7 @@ class _Fb2Cover:
             yield body
 
     def address(self, picture: etree._Element) -> str:
-        return picture_id(picture)
+        return _picture_id(picture)
 
     def has_picture(self, address: str) -> bool:
         binary = self.attachments.get(address)

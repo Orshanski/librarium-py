@@ -40,7 +40,6 @@ def test_parse_duplicate_same_metadata():
 
 from lxml import etree
 from app.parsers.epub import (
-    NS,
     _extract_title,
     _extract_authors,
     _extract_language,
@@ -64,20 +63,7 @@ def _parse_metadata(inner_xml: str) -> etree._Element:
         '</package>'
     )
     opf = etree.fromstring(opf_xml.encode("utf-8"))
-    return opf.xpath("/pkg:package/pkg:metadata", namespaces=NS)[0]
-
-
-def _parse_opf(inner_xml: str) -> etree._Element:
-    """Обернуть XML-фрагмент (включая meta-теги на уровне metadata) в минимальный OPF и вернуть opf-ноду."""
-    opf_xml = (
-        '<?xml version="1.0"?>'
-        '<package xmlns="http://www.idpf.org/2007/opf" version="3.0">'
-        '<metadata xmlns:dc="http://purl.org/dc/elements/1.1/">'
-        + inner_xml
-        + '</metadata>'
-        '</package>'
-    )
-    return etree.fromstring(opf_xml.encode("utf-8"))
+    return opf.find("{*}metadata")
 
 
 class TestEpubFieldExtractors:
@@ -171,25 +157,25 @@ class TestEpubFieldExtractors:
 
     # _extract_series
     def test_series_with_index(self):
-        opf = _parse_opf(
+        opf = _parse_metadata(
             '<meta name="calibre:series" content="Foundation"/>'
             '<meta name="calibre:series_index" content="1.5"/>'
         )
         assert _extract_series(opf) == ("Foundation", 1.5)
 
     def test_series_without_index(self):
-        opf = _parse_opf('<meta name="calibre:series" content="Foundation"/>')
+        opf = _parse_metadata('<meta name="calibre:series" content="Foundation"/>')
         assert _extract_series(opf) == ("Foundation", None)
 
     def test_series_invalid_index(self):
-        opf = _parse_opf(
+        opf = _parse_metadata(
             '<meta name="calibre:series" content="Foundation"/>'
             '<meta name="calibre:series_index" content="abc"/>'
         )
         assert _extract_series(opf) == ("Foundation", None)
 
     def test_series_missing(self):
-        opf = _parse_opf('')
+        opf = _parse_metadata('')
         assert _extract_series(opf) == (None, None)
 
     # _extract_isbn

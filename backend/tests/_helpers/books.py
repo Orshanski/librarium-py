@@ -41,15 +41,20 @@ def make_epub(
     return path
 
 
-def make_fb2(path: Path, body: str, pictures: dict[str, bytes], coverpage: str = "") -> Path:
+FICTION_BOOK = ' xmlns="http://www.gribuser.ru/xml/fictionbook/2.0"'
+
+
+def make_fb2(
+    path: Path, body: str, pictures: dict[str, bytes], coverpage: str = "", namespace: str = FICTION_BOOK, info: str = "",
+) -> Path:
     binaries = "".join(
         f'<binary id="{name}" content-type="image/jpeg">{base64.b64encode(data).decode()}</binary>'
         for name, data in pictures.items()
     )
     path.write_text(
         '<?xml version="1.0" encoding="utf-8"?>'
-        '<FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0" xmlns:l="http://www.w3.org/1999/xlink">'
-        f"<description><title-info><book-title>Книга</book-title>{coverpage}</title-info></description>"
+        f'<FictionBook{namespace} xmlns:l="http://www.w3.org/1999/xlink">'
+        f"<description><title-info><book-title>Книга</book-title>{coverpage}</title-info>{info}</description>"
         f"<body>{body}</body>{binaries}</FictionBook>",
         encoding="utf-8",
     )

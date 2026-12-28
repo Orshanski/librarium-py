@@ -1,11 +1,9 @@
 from lxml import etree  # pyright: ignore[reportAttributeAccessIssue]  # lxml stubs miss etree
-from ..covers.epub import EpubCover, open_epub
+from ..covers.epub import EpubCover
+from ..covers.epub_package import open_epub
 from . import ParsedMetadata, normalize_language
 
-NS = {
-    "pkg": "http://www.idpf.org/2007/opf",
-    "dc": "http://purl.org/dc/elements/1.1/",
-}
+NS = {"dc": "http://purl.org/dc/elements/1.1/"}
 
 
 def _extract_title(p: etree._Element) -> str:
@@ -56,26 +54,17 @@ def _extract_pub_date(p: etree._Element) -> str | None:
     return date[0][:10]
 
 
-def _extract_series(opf: etree._Element) -> tuple[str | None, float | None]:
-    """Calibre meta: 'calibre:series' + 'calibre:series_index'. Series_index через float() с try/except ValueError."""
-    series: str | None = None
-    series_number: float | None = None
-    series_nodes = opf.xpath(
-        "/pkg:package/pkg:metadata/pkg:meta[@name='calibre:series']/@content",
-        namespaces=NS,
-    )
-    if series_nodes:
-        series = series_nodes[0]
-    idx_nodes = opf.xpath(
-        "/pkg:package/pkg:metadata/pkg:meta[@name='calibre:series_index']/@content",
-        namespaces=NS,
-    )
-    if idx_nodes:
-        try:
-            series_number = float(idx_nodes[0])
-        except ValueError:
-            pass
-    return series, series_number
+def _extract_series(p: etree._Element) -> tuple[str | None, float | None]:
+    """Серия и номер, которые записывает Calibre."""
+    def named(name: str) -> str | None:
+        contents = (meta.get("content") for meta in p.iterfind(f"{{*}}meta[@name='{name}']"))
+        return next((content for content in contents if content is not None), None)
+
+    try:
+        series_number = float(named("calibre:series_index") or "")
+    except ValueError:
+        series_number = None
+    return named("calibre:series"), series_number
 
 
 def _extract_isbn(p: etree._Element) -> str | None:
@@ -93,7 +82,7 @@ def _extract_isbn(p: etree._Element) -> str | None:
 
 def parse_epub(file_path: str) -> ParsedMetadata:
     meta = ParsedMetadata()
-    with open_epub(file_path) as (_, package):
+    with open_epub(file_path) as package:
         p = package.metadata
         meta.title = _extract_title(p)
         meta.authors = _extract_authors(p)
@@ -102,7 +91,7 @@ def parse_epub(file_path: str) -> ParsedMetadata:
         meta.genres = _extract_genres(p)
         meta.publisher = _extract_publisher(p)
         meta.pub_date = _extract_pub_date(p)
-        meta.series, meta.series_number = _extract_series(package.opf)
+        meta.series, meta.series_number = _extract_series(p)
         meta.isbn = _extract_isbn(p)
         meta.cover = EpubCover(package).find()
     return meta

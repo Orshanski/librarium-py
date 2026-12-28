@@ -1,44 +1,29 @@
 from lxml import etree  # pyright: ignore[reportAttributeAccessIssue]  # lxml stubs miss etree
-from ..covers.fb2 import find_cover, read_fb2
+from ..covers.fb2 import TITLE_INFO, elements, find_cover, read_fb2, texts
 from . import ParsedMetadata, normalize_language
 
-NS = {
-    "fb": "http://www.gribuser.ru/xml/fictionbook/2.0",
-    "l": "http://www.w3.org/1999/xlink",
-}
+_PUBLISH_INFO = "description/publish-info"
 
 
 def _extract_title(tree: etree._Element) -> str:
-    """dc-book-title/text(). Пустая строка если отсутствует."""
-    title = tree.xpath("/fb:FictionBook/fb:description/fb:title-info/fb:book-title/text()", namespaces=NS)
-    return str(title[0]) if title else ""
+    title = texts(tree, f"{TITLE_INFO}/book-title")
+    return title[0] if title else ""
 
 
 def _extract_authors(tree: etree._Element) -> list[str]:
-    """Итерация по author-нодам title-info: склейка first+middle+last либо nickname. Пустые отбрасываются."""
+    """Имя, отчество и фамилия через пробел, а без них — псевдоним. Пустые отбрасываются."""
     authors: list[str] = []
-    for author_el in tree.xpath("/fb:FictionBook/fb:description/fb:title-info/fb:author", namespaces=NS):
-        first = author_el.xpath("fb:first-name/text()", namespaces=NS)
-        middle = author_el.xpath("fb:middle-name/text()", namespaces=NS)
-        last = author_el.xpath("fb:last-name/text()", namespaces=NS)
-        nick = author_el.xpath("fb:nickname/text()", namespaces=NS)
-        name_parts = [p[0] for p in (first, middle, last) if p]
-        if name_parts:
-            name = " ".join(name_parts)
-        elif nick:
-            name = nick[0]
-        else:
-            name = ""
+    for author in elements(tree, f"{TITLE_INFO}/author"):
+        parts = [found[0] for name in ("first-name", "middle-name", "last-name") if (found := texts(author, name))]
+        name = " ".join(parts or texts(author, "nickname")[:1])
         if name:
             authors.append(name)
     return authors
 
 
 def _extract_series(tree: etree._Element) -> tuple[str | None, float | None]:
-    """Calibre-подобная seq: title-info → publish-info fallback. Возвращает (name, number) или (None, None)."""
-    seq = tree.xpath("/fb:FictionBook/fb:description/fb:title-info/fb:sequence", namespaces=NS)
-    if not seq:
-        seq = tree.xpath("/fb:FictionBook/fb:description/fb:publish-info/fb:sequence", namespaces=NS)
+    """Серия из сведений о книге, а без неё — из сведений об издании."""
+    seq = elements(tree, f"{TITLE_INFO}/sequence") or elements(tree, f"{_PUBLISH_INFO}/sequence")
     if not seq:
         return None, None
     series = seq[0].get("name", "") or None
@@ -53,20 +38,17 @@ def _extract_series(tree: etree._Element) -> tuple[str | None, float | None]:
 
 
 def _extract_genres(tree: etree._Element) -> list[str]:
-    """dc-genre/text(). Список непустых stripped значений."""
-    genres = tree.xpath("/fb:FictionBook/fb:description/fb:title-info/fb:genre/text()", namespaces=NS)
-    return [g.strip() for g in genres if g.strip()]
+    return [g.strip() for g in texts(tree, f"{TITLE_INFO}/genre") if g.strip()]
 
 
 def _extract_language(tree: etree._Element) -> str | None:
-    """dc-lang/text() через normalize_language."""
-    lang = tree.xpath("/fb:FictionBook/fb:description/fb:title-info/fb:lang/text()", namespaces=NS)
-    return normalize_language(str(lang[0])) if lang else None
+    lang = texts(tree, f"{TITLE_INFO}/lang")
+    return normalize_language(lang[0]) if lang else None
 
 
 def _extract_annotation(tree: etree._Element) -> str | None:
-    """annotation → итерация .iter() по всем наследникам, сбор text+tail, join через \\n. None если annotation отсутствует."""
-    annotation = tree.xpath("/fb:FictionBook/fb:description/fb:title-info/fb:annotation", namespaces=NS)
+    """Текст аннотации, каждый кусок с новой строки. None если annotation отсутствует."""
+    annotation = elements(tree, f"{TITLE_INFO}/annotation")
     if not annotation:
         return None
     text_parts: list[str] = []
@@ -79,26 +61,20 @@ def _extract_annotation(tree: etree._Element) -> str | None:
 
 
 def _extract_publisher(tree: etree._Element) -> str | None:
-    """publish-info/publisher/text()."""
-    pub = tree.xpath("/fb:FictionBook/fb:description/fb:publish-info/fb:publisher/text()", namespaces=NS)
-    return str(pub[0]) if pub else None
+    pub = texts(tree, f"{_PUBLISH_INFO}/publisher")
+    return pub[0] if pub else None
 
 
 def _extract_pub_date(tree: etree._Element) -> str | None:
-    """title-info/date@value → publish-info/year fallback. None если оба отсутствуют."""
-    date = tree.xpath("/fb:FictionBook/fb:description/fb:title-info/fb:date/@value", namespaces=NS)
-    if date:
-        return str(date[0])
-    year = tree.xpath("/fb:FictionBook/fb:description/fb:publish-info/fb:year/text()", namespaces=NS)
-    return str(year[0]) if year else None
+    """Дата из сведений о книге, а без неё — год издания."""
+    dates = [date.get("value") for date in elements(tree, f"{TITLE_INFO}/date")]
+    found = [date for date in dates if date is not None] or texts(tree, f"{_PUBLISH_INFO}/year")
+    return found[0] if found else None
 
 
 def _extract_isbn(tree: etree._Element) -> str | None:
-    """publish-info/isbn/text().strip() or None."""
-    isbn = tree.xpath("/fb:FictionBook/fb:description/fb:publish-info/fb:isbn/text()", namespaces=NS)
-    if not isbn:
-        return None
-    return str(isbn[0]).strip() or None
+    isbn = texts(tree, f"{_PUBLISH_INFO}/isbn")
+    return isbn[0].strip() or None if isbn else None
 
 
 def parse_fb2(file_path: str) -> ParsedMetadata:

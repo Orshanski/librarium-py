@@ -288,6 +288,26 @@ class TestReplaceInEpub:
         assert _epub_cover(book) == NEW
 
 
+@pytest.mark.parametrize("namespace", ["", ' xmlns="http://www.gribuser.ru/xml/fictionbook/2.1"'])
+class TestFb2OfAnyNamespace:
+    def test_all_of_the_metadata_is_read(self, tmp_path, namespace):
+        info = "<publish-info><publisher>Издатель</publisher><year>1999</year><isbn>1</isbn></publish-info>"
+        more = (
+            "<genre>sf</genre><author><first-name>Имя</first-name><last-name>Фамилия</last-name></author>"
+            '<annotation><p>Описание</p></annotation><lang>ru</lang><sequence name="Серия" number="2"/>'
+        )
+        meta = parse_book(str(make_fb2(tmp_path / "b.fb2", "<p>Т</p>", {}, more, namespace, info)), "fb2")
+        assert (meta.title, meta.authors, meta.genres) == ("Книга", ["Имя Фамилия"], ["sf"])
+        assert (meta.description, meta.language, meta.series, meta.series_number) == ("Описание", "Русский", "Серия", 2)
+        assert (meta.publisher, meta.pub_date, meta.isbn) == ("Издатель", "1999", "1")
+
+    def test_new_cover_is_embedded(self, tmp_path, namespace):
+        book = make_fb2(tmp_path / "b.fb2", "<p>Т</p>", {}, namespace=namespace)
+        embed_cover_fb2(book, NEW)
+        assert _fb2_cover(book) == NEW
+        assert b"ns0:" not in book.read_bytes()
+
+
 def test_replace_in_fb2_keeps_text_picture_with_the_same_id(tmp_path):
     book = make_fb2(tmp_path / "b.fb2", '<section><image l:href="#cover"/><p>Т</p></section>', {"cover": RED})
     embed_cover_fb2(book, NEW)

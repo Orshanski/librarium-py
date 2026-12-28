@@ -1,158 +1,27 @@
-"""Описание книги EPUB и её ответы правилу обложки (`covers.rule`).
+"""Обложка книги EPUB: ответы правилу обложки (`covers.rule`) и замена её в файле.
 
-Перенос из ReaderEngine: EPUB/EPUBCoverPicture.swift, EPUBPackage.swift, EPUBPath.swift, EPUBReadingPages.swift.
+Перенос из ReaderEngine: EPUB/EPUBCoverPicture.swift, EPUBReadingPages.swift.
 """
-import logging
-import posixpath
-import zipfile
-from collections.abc import Generator, Iterator
-from contextlib import contextmanager
-from dataclasses import dataclass
-from pathlib import Path
-from urllib.parse import quote, unquote, urlsplit
+from collections.abc import Iterator
+from urllib.parse import quote
 
 from lxml import etree  # pyright: ignore[reportAttributeAccessIssue]  # lxml stubs miss etree
 
-from .. import xml_safe
-from ..exceptions import DamagedBookError
-from ..logging_utils import safe as safe_log
-from ..zip_utils import open_zip, safe_zip_read
-from .picture import SVG_MEDIA_TYPE, CoverPicture, picture_type, read_cover
+from .epub_package import EpubPackage, ManifestItem, epub_types, open_epub, resolve
+from .picture import SVG_MEDIA_TYPE, CoverPicture, read_cover
 from .rule import Choice, attribute, choose, found_or_none, local_name
 
-log = logging.getLogger("librarium.covers.epub")
-
-_CONTAINER_NS = {"n": "urn:oasis:names:tc:opendocument:xmlns:container"}
-_OPF_NS = {"n": "http://www.idpf.org/2007/opf"}
 _HEADINGS = frozenset({"h1", "h2", "h3", "h4", "h5", "h6"})
 _IMAGES = frozenset({"img", "image"})
 _NOT_SHOWN = frozenset({"script", "style", "template"})
 _AROUND_IMAGE = frozenset({"g", "title", "desc", "metadata"})
 
 
-@dataclass(frozen=True)
-class ManifestItem:
-    element: etree._Element
-    path: str
-    """Путь файла в архиве."""
-    picture_type: str | None
-    """None — файл не картинка."""
-    properties: tuple[str, ...]
-
-
-@dataclass(frozen=True)
-class _Reference:
-    types: tuple[str, ...]
-    path: str
-
-
-class EpubPackage:
-    """Описание книги (OPF); открывает его `open_epub`."""
-
-    def __init__(self, zf: zipfile.ZipFile) -> None:
-        self._zf = zf
-        self._names = frozenset(zf.namelist())
-        try:
-            container = xml_safe.fromstring(safe_zip_read(zf, "META-INF/container.xml"))
-            self.opf_path: str = container.xpath("n:rootfiles/n:rootfile/@full-path", namespaces=_CONTAINER_NS)[0]
-            self.opf = xml_safe.fromstring(safe_zip_read(zf, self.opf_path))
-            self.metadata: etree._Element = self.opf.xpath("n:metadata", namespaces=_OPF_NS)[0]
-            self.manifest: etree._Element = self.opf.xpath("n:manifest", namespaces=_OPF_NS)[0]
-        except (KeyError, IndexError, etree.XMLSyntaxError) as e:
-            log.warning("Cannot read EPUB package: %s", safe_log(e))
-            raise DamagedBookError from e
-        self.items = [
-            ManifestItem(
-                element, resolve(element.get("href", ""), self.opf_path),
-                picture_type(element.get("media-type")), tuple(element.get("properties", "").split()),
-            )
-            for element in self.manifest.iterfind("{*}item")
-        ]
-        self._by_id = {item.element.get("id"): item for item in self.items}
-        self._by_path = {item.path: item for item in reversed(self.items)}
-
-    def item(self, path: str) -> ManifestItem | None:
-        return self._by_path.get(path)
-
-    def read(self, path: str) -> bytes | None:
-        return safe_zip_read(self._zf, path) if path in self._names else None
-
-    def has_file(self, path: str) -> bool:
-        return path in self._names
-
-    def page(self, path: str) -> etree._Element | None:
-        """None — страницы нет в архиве, она пуста или не разбирается."""
-        data = self.read(path)
-        if data is None:
-            return None
-        try:
-            return xml_safe.page(data)
-        except etree.LxmlError:
-            return None
-
-    def spine(self) -> Iterator[tuple[ManifestItem, bool]]:
-        """Страницы книги; второе — страница стоит в порядке чтения."""
-        for reference in self.opf.iterfind("{*}spine/{*}itemref"):
-            item = self._by_id.get(reference.get("idref"))
-            if item is not None:
-                yield item, reference.get("linear") != "no"
-
-    def navigation(self) -> ManifestItem | None:
-        return next((item for item in self.items if "nav" in item.properties), None)
-
-    def cover_references(self) -> list[_Reference]:
-        """Пометки «обложка»: сначала ориентиры оглавления, затем guide."""
-        return [r for r in self._landmarks() + self._guide() if "cover" in r.types]
-
-    def described_cover(self) -> ManifestItem | None:
-        """Картинка, названная обложкой в описании книги."""
-        meta = next((m.get("content", "") for m in self.metadata.iterfind("{*}meta[@name='cover']")), "")
-        guide = next((r.path for r in self._guide() if "cover" in r.types), "")
-        candidates = (
-            next((item for item in self.items if "cover-image" in item.properties and item.picture_type), None),
-            self._by_id.get(meta) if meta else None,
-            self.item(resolve(meta, self.opf_path)),
-            self._by_id.get("cover-image"),
-            self.item(guide),
-        )
-        return next((item for item in candidates if item is not None and item.picture_type), None)
-
-    def _guide(self) -> list[_Reference]:
-        return [
-            _Reference(tuple(element.get("type", "").split()), resolve(element.get("href", ""), self.opf_path))
-            for element in self.opf.iterfind("{*}guide/{*}reference")
-        ]
-
-    def _landmarks(self) -> list[_Reference]:
-        navigation = self.navigation()
-        root = self.page(navigation.path) if navigation else None
-        if navigation is None or root is None:
-            return []
-        nav = next((n for n in root.iter("{*}nav") if "landmarks" in _epub_types(n)), None)
-        if nav is None:
-            return []
-        return [_Reference(_epub_types(a), resolve(a.get("href", ""), navigation.path)) for a in nav.iter("{*}a")]
-
-
-@contextmanager
-def open_epub(path: str | Path) -> Generator[tuple[zipfile.ZipFile, EpubPackage]]:
-    """Архив книги и её описание; нечитаемое, в том числе внутри with-блока, — DamagedBookError."""
-    try:
-        with open_zip(path) as zf:
-            yield zf, EpubPackage(zf)
-    except zipfile.BadZipFile as e:
-        log.warning("Cannot read EPUB archive: %s", safe_log(e))
-        raise DamagedBookError from e
-
-
-def resolve(address: str, base: str) -> str:
-    """Адрес, записанный в файле `base`, — путём в архиве; внешний возвращается как есть."""
-    if urlsplit(address).scheme:
-        return address
-    path = unquote(address.split("#")[0].split("?")[0])
-    if not path:
-        return ""
-    return posixpath.normpath(posixpath.join("/", posixpath.dirname(base), path)).lstrip("/")
+def embed_cover(source: str, jpeg: bytes, target: str) -> None:
+    """Книга `source` с новой обложкой — в `target`. Картинка из начала текста остаётся в тексте."""
+    with open_epub(source) as package:
+        choice = EpubCover(package).choice
+        package.write_with_cover(jpeg, choice.address if choice is not None and choice.named else None, target)
 
 
 class EpubCover:
@@ -217,7 +86,7 @@ class EpubCover:
 
     def is_heading(self, element: etree._Element) -> bool:
         name = local_name(element)
-        if name in _HEADINGS or "subtitle" in element.get("class", "").split() or "subtitle" in _epub_types(element):
+        if name in _HEADINGS or "subtitle" in element.get("class", "").split() or "subtitle" in epub_types(element):
             return True
         return name in ("hgroup", "header") and any(local_name(child) in _HEADINGS for child in element.iterchildren("{*}*"))
 
@@ -261,8 +130,3 @@ def _embedded_image(drawing: etree._Element) -> etree._Element | None:
     if len(images) != 1 or any(local_name(part) not in _IMAGES | _AROUND_IMAGE for part in parts):
         return None
     return images[0]
-
-
-def _epub_types(element: etree._Element) -> tuple[str, ...]:
-    value = element.get("{http://www.idpf.org/2007/ops}type") or element.get("epub:type") or ""
-    return tuple(value.split())

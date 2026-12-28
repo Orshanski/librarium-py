@@ -1,7 +1,7 @@
 """Встраивание обложки в файл на месте: программа пишет результат рядом, тестам удобнее один файл."""
 from pathlib import Path
 
-from app import cover_embedder
+from app.cover_embedder import EMBEDDERS
 
 
 def _in_place(embed, book: Path, cover: bytes) -> None:
@@ -11,8 +11,8 @@ def _in_place(embed, book: Path, cover: bytes) -> None:
 
 
 def embed_cover_fb2(book: Path, cover: bytes) -> None:
-    _in_place(cover_embedder.embed_cover_fb2, book, cover)
+    _in_place(EMBEDDERS["fb2"], book, cover)
 
 
 def embed_cover_epub(book: Path, cover: bytes) -> None:
-    _in_place(cover_embedder.embed_cover_epub, book, cover)
+    _in_place(EMBEDDERS["epub"], book, cover)
