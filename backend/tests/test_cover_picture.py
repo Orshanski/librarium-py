@@ -1,6 +1,5 @@
 """Одно правило годности картинки: обложка из книги, выбранная руками, скачанная для PDF."""
 from io import BytesIO
-from unittest.mock import patch
 
 import pytest
 from PIL import Image
@@ -10,8 +9,8 @@ from app.enrichers.cover_fetcher import fetch_cover
 from app.parsers import parse_book
 from tests._helpers import assert_error, assert_ok
 from tests._helpers.books import make_epub
+from tests._helpers.http import answer, answering
 from tests._helpers.images import make_jpeg
-from tests.test_cover_fetcher import _mock_stream_response
 
 SVG = b"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 30"><rect width="20" height="30" fill="#0000ff"/></svg>"""
 
@@ -95,9 +94,7 @@ def test_damaged_picture_of_a_book_is_kept(tmp_path, fmt, ext):
 class TestDownloadedForPdf:
     @staticmethod
     def _fetch(content: bytes, media_type: str):
-        with patch("app.enrichers.cover_fetcher.is_safe_url", return_value=True), \
-             patch("app.enrichers.cover_fetcher.httpx.stream") as stream:
-            stream.return_value = _mock_stream_response(content_type=media_type, content=content)
+        with answering({"https://example.com/cover": answer(content=content, content_type=media_type)}):
             return fetch_cover("https://example.com/cover")
 
     def test_not_a_picture(self):

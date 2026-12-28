@@ -2,19 +2,12 @@
 
 from unittest.mock import patch, MagicMock
 
+import httpx
+import pytest
+
+from app.config import MAX_COVER_SIZE
 from tests._helpers import assert_error, assert_ok
-
-
-class FakeResponse:
-    def __init__(self, status_code=200, content=b"", headers=None, url=""):
-        self.status_code = status_code
-        self.content = content
-        self.headers = headers or {}
-        self.url = url or ""
-
-    @property
-    def is_redirect(self):
-        return self.status_code in (301, 302, 303, 307, 308)
+from tests._helpers.http import answer, answering
 
 
 # ── /api/metadata/search ──
@@ -77,84 +70,49 @@ class TestCoverProxy:
         assert_error(reader_client.get("/api/metadata/cover-proxy",
                                        params={"url": "http://169.254.169.254/metadata"}), 403)
 
-    @patch("app.routers.metadata.is_safe_url", return_value=True)
-    @patch("app.routers.metadata.requests.get")
-    def test_redirect_to_non_whitelist_rejected(self, mock_get, mock_safe, reader_client):
-        mock_get.return_value = FakeResponse(
-            status_code=302,
-            headers={"Location": "https://evil.com/redirected.jpg"},
-            url="https://cv5.litres.ru/img.jpg",
+    URL = "https://cv5.litres.ru/img.jpg"
+
+    def _get(self, client, response, **others):
+        with answering({self.URL: response, **others}) as asked:
+            return client.get("/api/metadata/cover-proxy", params={"url": self.URL}), asked
+
+    @pytest.mark.parametrize("target", ["https://evil.com/a.jpg", "http://169.254.169.254/metadata"])
+    def test_redirect_to_non_whitelist_rejected(self, reader_client, target):
+        resp, asked = self._get(reader_client, answer(302, location=target))
+        assert_error(resp, 403)
+        assert asked == [self.URL]
+
+    def test_allowed_host_with_internal_address_rejected(self, reader_client):
+        inside = [(2, 1, 6, "", ("10.0.0.1", 0))]
+        with patch("app.ssrf.socket.getaddrinfo", return_value=inside):
+            assert_error(reader_client.get("/api/metadata/cover-proxy", params={"url": self.URL}), 403)
+
+    @pytest.mark.parametrize("response, status", [
+        (answer(content=b"<html>hack</html>", content_type="text/html"), 400),
+        (answer(content=b"?"), 400),
+        (httpx.ConnectError("timeout"), 502),
+        (answer(500), 500),
+        (answer(404), 404),
+        (answer(302, location=URL), 502),
+    ], ids=["html", "no type", "no network", "500", "404", "loop"])
+    def test_refusals(self, reader_client, response, status):
+        assert_error(self._get(reader_client, response)[0], status)
+
+    def test_picture_over_the_limit_rejected(self, reader_client):
+        content = b"x" * (MAX_COVER_SIZE + 1)
+        resp, _ = self._get(reader_client, answer(content=content, content_type="image/jpeg"))
+        assert_error(resp, 400, message_matches="Файл обложки слишком большой, можно не больше 10.0 МБ")
+
+    @pytest.mark.parametrize("content_type, shown", [
+        ("image/jpeg", "image/jpeg"), ("image/png", "image/png"), ("Image/JPEG; charset=binary", "image/jpeg"),
+    ])
+    def test_picture_comes_as_is(self, reader_client, content_type, shown):
+        resp, _ = self._get(reader_client, answer(content=b"picture", content_type=content_type))
+        assert (resp.status_code, resp.headers["content-type"], resp.content) == (200, shown, b"picture")
+
+    def test_redirect_inside_whitelist_is_followed(self, reader_client):
+        target = "https://cdn.litres.ru/a.jpg"
+        resp, _ = self._get(
+            reader_client, answer(302, location=target), **{target: answer(content=b"picture", content_type="image/jpeg")},
         )
-        assert_error(reader_client.get("/api/metadata/cover-proxy",
-                                       params={"url": "https://cv5.litres.ru/img.jpg"}), 403)
-
-    @patch("app.routers.metadata.is_safe_url", return_value=True)
-    @patch("app.routers.metadata.requests.get")
-    def test_non_image_content_type_rejected(self, mock_get, mock_safe, reader_client):
-        mock_get.return_value = FakeResponse(
-            status_code=200,
-            content=b"<html>hack</html>",
-            headers={"Content-Type": "text/html"},
-            url="https://cv5.litres.ru/page.html",
-        )
-        assert_error(reader_client.get("/api/metadata/cover-proxy",
-                                       params={"url": "https://cv5.litres.ru/page.html"}), 400)
-
-    @patch("app.routers.metadata.is_safe_url", return_value=True)
-    @patch("app.routers.metadata.requests.get")
-    def test_missing_content_type_rejected(self, mock_get, mock_safe, reader_client):
-        mock_get.return_value = FakeResponse(content=b"?", url="https://cv5.litres.ru/img")
-        assert_error(reader_client.get("/api/metadata/cover-proxy",
-                                       params={"url": "https://cv5.litres.ru/img"}), 400)
-
-    @patch("app.routers.metadata.is_safe_url", return_value=True)
-    @patch("app.routers.metadata.requests.get")
-    def test_content_type_case_does_not_matter(self, mock_get, mock_safe, reader_client):
-        mock_get.return_value = FakeResponse(
-            content=b"?", headers={"Content-Type": "Image/JPEG; charset=binary"}, url="https://cv5.litres.ru/img",
-        )
-        resp = reader_client.get("/api/metadata/cover-proxy", params={"url": "https://cv5.litres.ru/img"})
-        assert (resp.status_code, resp.headers["content-type"]) == (200, "image/jpeg")
-
-    @patch("app.routers.metadata.is_safe_url", return_value=True)
-    @patch("app.routers.metadata.requests.get")
-    def test_network_error_returns_502(self, mock_get, mock_safe, reader_client):
-        mock_get.side_effect = ConnectionError("timeout")
-        assert_error(reader_client.get("/api/metadata/cover-proxy",
-                                       params={"url": "https://cv5.litres.ru/img.jpg"}), 502)
-
-    @patch("app.routers.metadata.is_safe_url", return_value=True)
-    @patch("app.routers.metadata.requests.get")
-    def test_upstream_error_forwarded(self, mock_get, mock_safe, reader_client):
-        mock_get.return_value = FakeResponse(status_code=500, url="https://cv5.litres.ru/img.jpg")
-        assert_error(reader_client.get("/api/metadata/cover-proxy",
-                                       params={"url": "https://cv5.litres.ru/img.jpg"}), 500)
-
-    @patch("app.routers.metadata.is_safe_url", return_value=True)
-    @patch("app.routers.metadata.requests.get")
-    def test_happy_path(self, mock_get, mock_safe, reader_client):
-        jpeg_bytes = b"\xff\xd8\xff\xe0fake_jpeg_data"
-        mock_get.return_value = FakeResponse(
-            status_code=200,
-            content=jpeg_bytes,
-            headers={"Content-Type": "image/jpeg"},
-            url="https://cv5.litres.ru/pub/c/cover/123.jpg",
-        )
-        resp = reader_client.get("/api/metadata/cover-proxy", params={"url": "https://cv5.litres.ru/pub/c/cover/123.jpg"})
-        assert resp.status_code == 200
-        assert resp.content == jpeg_bytes
-        assert resp.headers["content-type"] == "image/jpeg"
-
-    @patch("app.routers.metadata.is_safe_url", return_value=True)
-    @patch("app.routers.metadata.requests.get")
-    def test_happy_path_png(self, mock_get, mock_safe, reader_client):
-        png_bytes = b"\x89PNG\r\n\x1a\nfake_png_data"
-        mock_get.return_value = FakeResponse(
-            status_code=200,
-            content=png_bytes,
-            headers={"Content-Type": "image/png"},
-            url="https://books.google.com/cover.png",
-        )
-        resp = reader_client.get("/api/metadata/cover-proxy", params={"url": "https://books.google.com/cover.png"})
-        assert resp.status_code == 200
-        assert resp.content == png_bytes
+        assert resp.content == b"picture"
