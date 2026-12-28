@@ -182,10 +182,9 @@ def search_books(db: sqlite3.Connection, query: str, limit: int = 50, *, user_id
     """Fuzzy UI search across books, authors, and series.
 
     Uses a custom rapidfuzz-compatible scorer (`token_min_ratio` in
-    `app.search`) that tolerates punctuation, word order, missing
-    connectives, typos, and ё/е variations while staying tight on
-    short-query noise. Scores each field separately (title, authors,
-    series) to avoid score dilution from long concatenated haystacks.
+    `app.search`): every query word must be a part of, or close to, a word
+    of the entry. Punctuation, word order and ё/е don't matter. Results
+    are ordered by closeness, so word parts that are not close come last.
 
     Loads the whole table per slice; that's fine at the current scale
     (personal family library, pair-of-thousands of books). Revisit

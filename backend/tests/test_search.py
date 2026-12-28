@@ -241,6 +241,63 @@ class TestSearchBooksFuzzy:
             assert res["books"][0]["id"] == _BOOK_PUNCT
 
 
+# ── gk10: word part ──
+
+_BOOK_SCOTNY = 40  # inserted with the lower id than _BOOK_KOT
+_BOOK_KOT = 41
+_BOOK_CRIME = 42
+_AUTHOR_STRUG = 40
+_SERIES_STRUG = 40
+
+
+@pytest.fixture
+def word_part_books():
+    db = _get_db()
+    db.execute("INSERT INTO authors (id, name, sort_name) VALUES (?, ?, ?)",
+               (_AUTHOR_STRUG, "Стругацкие", "Стругацкие"))
+    db.execute("INSERT INTO series (id, name) VALUES (?, ?)",
+               (_SERIES_STRUG, "Миры Стругацких"))
+    for book_id, title, series_id in (
+        (_BOOK_SCOTNY, "Скотный двор", None),
+        (_BOOK_KOT, "Кот в сапогах", None),
+        (_BOOK_CRIME, "Преступление и наказание", _SERIES_STRUG),
+    ):
+        db.execute(
+            "INSERT INTO books (id, title, sort_title, language, series_id, added_at) "
+            "VALUES (?, ?, ?, 'ru', ?, '2025-04-01 00:00:00')",
+            (book_id, title, title, series_id),
+        )
+    db.execute("INSERT INTO book_authors (book_id, author_id) VALUES (?, ?)",
+               (_BOOK_CRIME, _AUTHOR_STRUG))
+    db.commit()
+
+
+@pytest.mark.usefixtures("word_part_books")
+class TestSearchBooksWordPart:
+    @pytest.mark.parametrize("query", ["преступ", "ступл", "преступ наказ", "у"])
+    def test_finds_by_part_of_word(self, query):
+        from app.dal.books import search_books
+        res = search_books(_get_db(), query, user_id=2)
+        assert _BOOK_CRIME in _book_ids(res)
+
+    def test_every_query_word_must_match(self):
+        from app.dal.books import search_books
+        res = search_books(_get_db(), "преступ абырвалг", user_id=2)
+        assert _book_ids(res) == []
+
+    def test_finds_author_and_series_by_word_start(self):
+        from app.dal.books import search_books
+        res = search_books(_get_db(), "стру", user_id=2)
+        assert _AUTHOR_STRUG in _author_ids(res)
+        assert _SERIES_STRUG in [s["id"] for s in res["series"]]
+
+    def test_close_word_stays_above_word_part(self):
+        from app.dal.books import search_books
+        res = search_books(_get_db(), "кот", user_id=2)
+        ids = _book_ids(res)
+        assert ids.index(_BOOK_KOT) < ids.index(_BOOK_SCOTNY)
+
+
 # ── pbz2: objects contract for search results ──
 
 
