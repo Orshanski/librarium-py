@@ -7,31 +7,28 @@ import type { ReactNode } from "react";
 import { server } from "@/test/msw/server";
 import { useUpdateAvailable } from "./useUpdateAvailable";
 
-declare global {
-  // eslint-disable-next-line no-var
-  var __BUILD_VERSION__: string | undefined;
-}
-
 function Wrapper({ children }: Readonly<{ children: ReactNode }>) {
   return <MemoryRouter>{children}</MemoryRouter>;
 }
 
 describe("useUpdateAvailable", () => {
   beforeEach(() => {
-    globalThis.__BUILD_VERSION__ = undefined;
+    document.head.innerHTML = "";
   });
 
-  it("returns [false, reload] by default when no __BUILD_VERSION__ defined", async () => {
+  it("stays false when the page has no build version (development)", async () => {
+    server.use(
+      http.get("/version.txt", () => new HttpResponse("8", { status: 200 })),
+    );
     const { result } = renderHook(() => useUpdateAvailable(), { wrapper: Wrapper });
-    const [available, reload] = result.current;
-    expect(available).toBe(false);
-    expect(typeof reload).toBe("function");
+    await new Promise((r) => setTimeout(r, 30));
+    expect(result.current[0]).toBe(false);
   });
 
   it("stays false when server version matches build version", async () => {
-    globalThis.__BUILD_VERSION__ = "abc123";
+    document.head.innerHTML = '<meta name="build-version" content="7">';
     server.use(
-      http.get("/version.txt", () => new HttpResponse("abc123", { status: 200 })),
+      http.get("/version.txt", () => new HttpResponse("7", { status: 200 })),
     );
     const { result } = renderHook(() => useUpdateAvailable(), { wrapper: Wrapper });
     await new Promise((r) => setTimeout(r, 30));
@@ -39,9 +36,9 @@ describe("useUpdateAvailable", () => {
   });
 
   it("flips to true when server version differs from build version", async () => {
-    globalThis.__BUILD_VERSION__ = "abc123";
+    document.head.innerHTML = '<meta name="build-version" content="7">';
     server.use(
-      http.get("/version.txt", () => new HttpResponse("xyz999\n", { status: 200 })),
+      http.get("/version.txt", () => new HttpResponse("8", { status: 200 })),
     );
     const { result } = renderHook(() => useUpdateAvailable(), { wrapper: Wrapper });
     await waitFor(() => {

@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../auth";
+import { clearServerCopies } from "../cache/clear-server-copies";
 import { colors, fonts } from "../theme";
 import { clearReadingFlag } from "../utils/readerFlag";
 
@@ -43,7 +44,7 @@ export default function LoginPage() {
     if (err) {
       setError(err);
     } else {
-      sessionStorage.clear();
+      clearServerCopies();
       navigate("/");
     }
   }

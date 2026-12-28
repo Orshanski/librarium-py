@@ -1,6 +1,5 @@
 import { useEffect, useRef } from "react";
-import { metadataCache } from "@/cache";
-import { writeScrollEntries } from "@/scroll/list-scroll-validity";
+import { clearServerCopies } from "@/cache/clear-server-copies";
 import { refreshOfflineSnapshots } from "@/utils/offline-metadata-refresh";
 import { readLastAppliedEventId, writeLastAppliedEventId } from "./cursor";
 import { applyServerEvent } from "./server-events";
@@ -70,8 +69,7 @@ export function useServerEvents(enabled: boolean, options: UseServerEventsOption
         ) {
           throw new Error("bad server reset event");
         }
-        metadataCache.clear();
-        writeScrollEntries([]);
+        clearServerCopies();
         await refreshOfflineSnapshots();
         if (!closed) {
           writeLastAppliedEventId(userId, raw.resumeAfterEventId);
@@ -87,8 +85,7 @@ export function useServerEvents(enabled: boolean, options: UseServerEventsOption
       if (!hadErrorRef.current && !missedEventsRef.current) return;
       hadErrorRef.current = false;
       missedEventsRef.current = false;
-      metadataCache.clear();
-      writeScrollEntries([]);
+      clearServerCopies();
     };
 
     return () => {

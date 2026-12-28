@@ -41,7 +41,7 @@ export default defineConfig({
           name: "node",
           environment: "node",
           setupFiles: ["./src/test/setup-common.ts"],
-          include: ["src/test/references/logic.test.ts"],
+          include: ["src/test/references/logic.test.ts", "scripts/**/*.test.js"],
         },
       },
     ],

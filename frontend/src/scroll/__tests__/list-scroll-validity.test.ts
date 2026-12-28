@@ -17,7 +17,6 @@ describe("list scroll validity", () => {
     const entries: ScrollEntry[] = [{
       url: "/",
       scrollTop: 500,
-      version: 0,
       context: { kind: "book-list", key: "/", source: "catalog", sort: "addedDesc" },
     }];
     writeScrollEntries(entries);
@@ -32,7 +31,6 @@ describe("list scroll validity", () => {
     writeScrollEntries([{
       url: "/",
       scrollTop: 500,
-      version: 0,
       context: { kind: "book-list", key: "/", source: "catalog", sort: "addedDesc" },
     }]);
     registerScrollInvalidationHandlers(domainEvents);
@@ -47,13 +45,11 @@ describe("list scroll validity", () => {
       {
         url: "/shelves/3",
         scrollTop: 300,
-        version: 0,
         context: { kind: "book-list", key: "/shelves/3", source: "shelf-regular", shelfId: 3, sort: "addedDesc" },
       },
       {
         url: "/",
         scrollTop: 500,
-        version: 0,
         context: { kind: "book-list", key: "/", source: "catalog", sort: "addedDesc" },
       },
     ]);
@@ -64,7 +60,6 @@ describe("list scroll validity", () => {
     expect(readScrollEntries()).toEqual([{
       url: "/",
       scrollTop: 500,
-      version: 0,
       context: { kind: "book-list", key: "/", source: "catalog", sort: "addedDesc" },
     }]);
   });
@@ -73,7 +68,6 @@ describe("list scroll validity", () => {
     const entries: ScrollEntry[] = [{
       url: "/shelves/reading-now",
       scrollTop: 420,
-      version: 0,
       context: { kind: "book-list", key: "/shelves/reading-now", source: "shelf-reading-now", sort: "lastReadDesc" },
     }];
     writeScrollEntries(entries);
@@ -96,7 +90,6 @@ describe("list scroll validity", () => {
     writeScrollEntries([{
       url: "/shelves/reading-now",
       scrollTop: 420,
-      version: 0,
       context: { kind: "book-list", key: "/shelves/reading-now", source: "shelf-reading-now", sort: "lastReadDesc" },
     }]);
     registerScrollInvalidationHandlers(domainEvents);
@@ -119,19 +112,16 @@ describe("list scroll validity", () => {
       {
         url: "/search?q=Old",
         scrollTop: 100,
-        version: 0,
         context: { kind: "book-list", key: "/search?q=Old", source: "search", sort: "addedDesc", query: "Old" },
       },
       {
         url: "/",
         scrollTop: 200,
-        version: 0,
         context: { kind: "book-list", key: "/", source: "catalog", sort: "authorAsc" },
       },
       {
         url: "/authors/1",
         scrollTop: 300,
-        version: 0,
         context: { kind: "book-list", key: "/authors/1", source: "author-detail", authorId: 1, sort: "addedDesc" },
       },
     ]);
@@ -142,7 +132,6 @@ describe("list scroll validity", () => {
     expect(readScrollEntries()).toEqual([{
       url: "/authors/1",
       scrollTop: 300,
-      version: 0,
       context: { kind: "book-list", key: "/authors/1", source: "author-detail", authorId: 1, sort: "addedDesc" },
     }]);
   });
@@ -152,19 +141,16 @@ describe("list scroll validity", () => {
       {
         url: "/?authorIds=1",
         scrollTop: 100,
-        version: 0,
         context: { kind: "book-list", key: "/?authorIds=1", source: "catalog", sort: "addedDesc", filters: { authorIds: [1] } },
       },
       {
         url: "/?sort=authorAsc",
         scrollTop: 200,
-        version: 0,
         context: { kind: "book-list", key: "/?sort=authorAsc", source: "catalog", sort: "authorAsc" },
       },
       {
         url: "/?seriesIds=2",
         scrollTop: 300,
-        version: 0,
         context: { kind: "book-list", key: "/?seriesIds=2", source: "catalog", sort: "addedDesc", filters: { seriesIds: [2] } },
       },
     ]);
@@ -180,7 +166,6 @@ describe("list scroll validity", () => {
     writeScrollEntries([{
       url: "/shelves",
       scrollTop: 120,
-      version: 0,
       context: { kind: "entity-list", key: "/shelves", entity: "shelves" },
     }]);
     registerScrollInvalidationHandlers(domainEvents);
@@ -198,7 +183,7 @@ describe("list scroll validity", () => {
   });
 
   it("clears entries that do not match the current scroll stack schema", () => {
-    sessionStorage.setItem("librarium_scroll_state", JSON.stringify([{ url: "/", scrollTop: 10 }]));
+    sessionStorage.setItem("librarium_scroll_state", JSON.stringify([{ url: "/" }]));
 
     expect(readScrollEntries()).toEqual([]);
     expect(sessionStorage.getItem("librarium_scroll_state")).toBeNull();
@@ -209,13 +194,11 @@ describe("list scroll validity", () => {
       {
         url: "/",
         scrollTop: 240,
-        version: 1,
         context: { kind: "book-list", key: "catalog", source: "catalog", sort: "addedDesc" },
       },
       {
         url: "/authors",
         scrollTop: 80,
-        version: 1,
         context: { kind: "entity-list", key: "authors", entity: "authors" },
       },
     ]);
@@ -227,7 +210,6 @@ describe("list scroll validity", () => {
       {
         url: "/authors",
         scrollTop: 80,
-        version: 1,
         context: { kind: "entity-list", key: "authors", entity: "authors" },
       },
     ]);
@@ -244,7 +226,6 @@ describe("scroll invalidation: tagRenamed", () => {
     writeScrollEntries([{
       url: "/search",
       scrollTop: 100,
-      version: 1,
       context: { kind: "book-list", source: "search", sort: "addedDesc", key: "/search", query: "x" },
     }]);
     registerScrollInvalidationHandlers(domainEvents);
@@ -256,7 +237,6 @@ describe("scroll invalidation: tagRenamed", () => {
     writeScrollEntries([{
       url: "/tags/1",
       scrollTop: 100,
-      version: 1,
       context: { kind: "book-list", source: "tag-detail", sort: "addedDesc", key: "/tags/1", tagId: 1 },
     }]);
     registerScrollInvalidationHandlers(domainEvents);
@@ -273,8 +253,8 @@ describe("scroll invalidation: tagMerged", () => {
 
   it("invalidates entries where context.tagId is source or target", () => {
     writeScrollEntries([
-      { url: "/tags/1", scrollTop: 1, version: 1, context: { kind: "book-list", source: "tag-detail", sort: "addedDesc", key: "/tags/1", tagId: 1 } },
-      { url: "/tags/2", scrollTop: 2, version: 1, context: { kind: "book-list", source: "tag-detail", sort: "addedDesc", key: "/tags/2", tagId: 2 } },
+      { url: "/tags/1", scrollTop: 1, context: { kind: "book-list", source: "tag-detail", sort: "addedDesc", key: "/tags/1", tagId: 1 } },
+      { url: "/tags/2", scrollTop: 2, context: { kind: "book-list", source: "tag-detail", sort: "addedDesc", key: "/tags/2", tagId: 2 } },
     ]);
     registerScrollInvalidationHandlers(domainEvents);
     domainEvents.publish("tagMerged", { targetId: 2, sourceId: 1 });
@@ -285,7 +265,6 @@ describe("scroll invalidation: tagMerged", () => {
     writeScrollEntries([{
       url: "/",
       scrollTop: 1,
-      version: 1,
       context: { kind: "book-list", source: "catalog", sort: "addedDesc", key: "/", filters: { tagIds: [1] } },
     }]);
     registerScrollInvalidationHandlers(domainEvents);
@@ -295,7 +274,7 @@ describe("scroll invalidation: tagMerged", () => {
 
   it("keeps unaffected entries (different tagId, no filter overlap)", () => {
     writeScrollEntries([{
-      url: "/tags/9", scrollTop: 1, version: 1,
+      url: "/tags/9", scrollTop: 1,
       context: { kind: "book-list", source: "tag-detail", sort: "addedDesc", key: "/tags/9", tagId: 9 },
     }]);
     registerScrollInvalidationHandlers(domainEvents);
@@ -314,7 +293,6 @@ describe("scroll invalidation: tagDeleted", () => {
     writeScrollEntries([{
       url: "/tags/5",
       scrollTop: 1,
-      version: 1,
       context: { kind: "book-list", source: "tag-detail", sort: "addedDesc", key: "/tags/5", tagId: 5 },
     }]);
     registerScrollInvalidationHandlers(domainEvents);
@@ -324,7 +302,7 @@ describe("scroll invalidation: tagDeleted", () => {
 
   it("invalidates entries with tagIds filter including deleted id", () => {
     writeScrollEntries([{
-      url: "/", scrollTop: 1, version: 1,
+      url: "/", scrollTop: 1,
       context: { kind: "book-list", source: "catalog", sort: "addedDesc", key: "/", filters: { tagIds: [5] } },
     }]);
     registerScrollInvalidationHandlers(domainEvents);
@@ -334,7 +312,7 @@ describe("scroll invalidation: tagDeleted", () => {
 
   it("keeps unaffected entries (different tagId, no filter overlap)", () => {
     writeScrollEntries([{
-      url: "/tags/9", scrollTop: 1, version: 1,
+      url: "/tags/9", scrollTop: 1,
       context: { kind: "book-list", source: "tag-detail", sort: "addedDesc", key: "/tags/9", tagId: 9 },
     }]);
     registerScrollInvalidationHandlers(domainEvents);
