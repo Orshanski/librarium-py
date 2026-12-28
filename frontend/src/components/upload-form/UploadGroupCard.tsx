@@ -5,7 +5,7 @@ import DuplicateActionPicker from "./DuplicateActionPicker";
 import UploadGroupMetadata from "./UploadGroupMetadata";
 import UploadGroupHeader from "./UploadGroupHeader";
 import UploadOutcome from "./UploadOutcome";
-import { hasRepeatedFormat, shownCoverUrl } from "../upload-form.helpers";
+import { hasRepeatedFormat, isLoaded, shownCoverUrl } from "../upload-form.helpers";
 
 function cardStyle(group: BookGroup, isMergeSource: boolean, isMergeTarget: boolean): React.CSSProperties {
   const accentSoft = "rgba(249, 190, 3, 0.4)";
@@ -116,7 +116,7 @@ export default function UploadGroupCard({
       )}
 
       {/* Metadata + cover */}
-      {group.metadata && group.files.some((f) => f.status === "ready") && (
+      {isLoaded(group) && (
         <UploadGroupMetadata metadata={group.metadata} coverUrl={shownCoverUrl(group)} />
       )}
 

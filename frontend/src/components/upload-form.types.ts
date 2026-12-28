@@ -3,17 +3,25 @@ import type { ErrorReason } from "@/api/error-reason";
 
 export type UploadDuplicateAction = "add-format" | "new-book";
 
-export interface UploadEntry {
+interface EntryFile {
   id: string;
-  tempId: string;
   name: string;
   size: string;
   format: string;
-  progress: number;
-  status: "uploading" | "ready" | "error";
-  error?: string;
-  coverUrl?: string | null;
 }
+
+export type ReadyEntry = EntryFile & {
+  status: "ready";
+  tempId: string;
+  coverUrl: string | null;
+  /** Одинаков у файлов одной книги. */
+  bookKey: string;
+};
+
+export type UploadEntry =
+  | EntryFile & { status: "uploading"; progress: number }
+  | ReadyEntry
+  | EntryFile & { status: "error"; error: string };
 
 export type SaveOutcome =
   | { status: "saving" }
@@ -23,10 +31,14 @@ export type SaveOutcome =
 
 export interface BookGroup {
   key: string;
-  metadata: UploadMetadata;
+  /** null — ни один файл ещё не загрузился. */
+  metadata: UploadMetadata | null;
   files: UploadEntry[];
   duplicate: UploadDuplicate | null;
   duplicateAction: UploadDuplicateAction | null;
   /** null — книгу не сохраняли. */
   outcome: SaveOutcome | null;
 }
+
+/** Книга, которую можно сохранить. */
+export type LoadedGroup = BookGroup & { metadata: UploadMetadata };

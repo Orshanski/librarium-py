@@ -490,7 +490,7 @@ describe("UploadForm", () => {
     expect(saveBtn).toBeDisabled();
   });
 
-  it("cancelAll race: in-flight upload (no tempId yet) is not DELETEd", async () => {
+  it("cancelAll race: in-flight upload is DELETEd once it arrives", async () => {
     const deleted: string[] = [];
     let resolveUpload: ((value: Response) => void) | null = null;
     server.use(
@@ -510,8 +510,8 @@ describe("UploadForm", () => {
       tempId: "ready-1", format: "FB2", metadata: FULL_METADATA, duplicate: null,
     }));
 
-    await waitFor(() => expect(screen.queryAllByTestId("upload-group")).toHaveLength(0));
-    expect(deleted).not.toContain("ready-1");
+    await waitFor(() => expect(deleted).toEqual(["ready-1"]));
+    expect(screen.queryAllByTestId("upload-group")).toHaveLength(0);
   });
 
   it("error in addFormat: console.warn + reason on the card + saving cleared", async () => {

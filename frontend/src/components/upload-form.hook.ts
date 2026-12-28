@@ -1,15 +1,17 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { deleteTempUpload, createBookFromUpload } from "@/api/endpoints/upload";
 import { addFormats } from "@/api/endpoints/books";
 import { errorReason } from "@/api/error-reason";
-import type { BookGroup, SaveOutcome, UploadEntry, UploadDuplicateAction } from "./upload-form.types";
+import type {
+  BookGroup, LoadedGroup, ReadyEntry, SaveOutcome, UploadDuplicateAction, UploadEntry,
+} from "./upload-form.types";
 import {
-  coverFile, groupKey, mergeMeta, splitByFormat, updateFileInGroups,
+  bookKey, coverFile, isLoaded, mergeGroups, placeArrived, splitByFormat, updateFileInGroups,
 } from "./upload-form.helpers";
 import { formatSize } from "@/utils/format-size";
 import { useTempUpload } from "@/hooks/useTempUpload";
 
-async function saveGroup(g: BookGroup): Promise<SaveOutcome> {
+async function saveGroup(g: LoadedGroup): Promise<SaveOutcome> {
   const { kept, repeated } = splitByFormat(g.files);
   const files = { tempIds: kept.map((f) => f.tempId), coverTempId: coverFile(g)?.tempId ?? null };
   const skipped = repeated.map((f) => f.format);
@@ -27,10 +29,22 @@ async function saveGroup(g: BookGroup): Promise<SaveOutcome> {
   }
 }
 
+function deleteTemp(file: UploadEntry) {
+  if (file.status !== "ready") return;
+  deleteTempUpload(file.tempId).catch((err) => console.warn("Upload cleanup failed:", err));
+}
+
 export function useUploadGroups() {
   const uploadTemp = useTempUpload();
   const [groups, setGroups] = useState<BookGroup[]>([]);
+  // Загрузка кончается спустя несколько перерисовок: ей нужен список, какой он на этот момент.
+  const latest = useRef(groups);
   const [mergeSource, setMergeSource] = useState<string | null>(null);
+
+  function change(update: (current: BookGroup[]) => BookGroup[]) {
+    latest.current = update(latest.current);
+    setGroups(latest.current);
+  }
 
   function handleFiles(fileList: FileList) {
     const accepted = Array.from(fileList).filter((f) => {
@@ -39,109 +53,50 @@ export function useUploadGroups() {
     });
     for (const file of accepted) {
       const id = crypto.randomUUID();
-      const ext = file.name.split(".").pop()?.toUpperCase() || "???";
       const entry: UploadEntry = {
-        id, tempId: "", name: file.name, size: formatSize(file.size),
-        format: ext, progress: 0, status: "uploading",
+        id, name: file.name, size: formatSize(file.size),
+        format: file.name.split(".").pop()?.toUpperCase() || "???", status: "uploading", progress: 0,
       };
-      setGroups((prev) => [...prev, {
-        key: "__pending_" + id,
-        metadata: {
-          title: file.name, authors: "", series: "", seriesNumber: "",
-          description: "", language: "", tags: "", publisher: "",
-          pubDate: "", isbn: "",
-        },
-        files: [entry],
-        duplicate: null,
-        duplicateAction: null,
-        outcome: null,
+      change((prev) => [...prev, {
+        key: id, metadata: null, files: [entry], duplicate: null, duplicateAction: null, outcome: null,
       }]);
-      uploadFile(id, file);
+      uploadFile(entry, file);
     }
   }
 
-  function bumpProgress(id: string, pct: number) {
-    setGroups((prev) => updateFileInGroups(prev, id, (f) => ({ ...f, progress: pct })));
-  }
-
-  async function uploadFile(id: string, file: File) {
+  async function uploadFile({ id, name, size, format }: UploadEntry, file: File) {
     try {
       const result = await uploadTemp(file, {
-        onProgress: (pct) => bumpProgress(id, pct),
+        onProgress: (progress) => change((prev) => updateFileInGroups(prev, id, (f) => (
+          f.status === "uploading" ? { ...f, progress } : f
+        ))),
       });
-
-      const meta = result.metadata;
-      const fmt = result.format || file.name.split(".").pop()?.toUpperCase() || "???";
-      const key = groupKey(meta.title, meta.authors);
-
-      setGroups((prev) => {
-        const without = prev.filter((g) => g.key !== "__pending_" + id);
-        const existing = without.find((g) => g.key === key);
-        const updatedEntry: UploadEntry = {
-          id, tempId: result.tempId, name: file.name,
-          size: formatSize(file.size), format: fmt, progress: 100, status: "ready",
-          coverUrl: result.coverUrl,
-        };
-
-        if (existing) {
-          return without.map((g) => g.key === key ? {
-            ...g,
-            files: [...g.files, updatedEntry],
-            metadata: !coverFile(g) && result.coverUrl ? meta : g.metadata,
-          } : g);
-        }
-        return [...without, {
-          key,
-          metadata: meta,
-          files: [updatedEntry],
-          duplicate: result.duplicate,
-          duplicateAction: null,
-          outcome: null,
-        }];
-      });
+      const entry: ReadyEntry = {
+        id, name, size, format: result.format || format, status: "ready",
+        tempId: result.tempId, coverUrl: result.coverUrl, bookKey: bookKey(result.metadata),
+      };
+      const removed = !latest.current.some((g) => g.files.some((f) => f.id === id));
+      if (removed) deleteTemp(entry);
+      else change((prev) => placeArrived(prev, entry, result));
     } catch (e: unknown) {
-      setGroups((prev) => updateFileInGroups(prev, id, (f) => ({
-        ...f, status: "error" as const, error: errorReason(e).text, progress: 0,
+      change((prev) => updateFileInGroups(prev, id, () => ({
+        id, name, size, format, status: "error", error: errorReason(e).text,
       })));
     }
   }
 
-  function removeFile(fileId: string) {
-    setGroups((prev) => {
-      const updated: BookGroup[] = [];
-      for (const g of prev) {
-        const file = g.files.find((f) => f.id === fileId);
-        if (!file) {
-          updated.push(g);
-          continue;
-        }
-        if (file.tempId) {
-          deleteTempUpload(file.tempId).catch((err) => console.warn("Upload cleanup failed:", err));
-        }
-        const remaining = g.files.filter((f) => f.id !== fileId);
-        if (remaining.length > 0) {
-          updated.push({ ...g, files: remaining });
-        }
-      }
-      return updated;
-    });
+  function remove(isRemoved: (group: BookGroup, file: UploadEntry) => boolean) {
+    for (const g of latest.current) {
+      g.files.filter((f) => isRemoved(g, f)).forEach(deleteTemp);
+    }
+    change((prev) => prev
+      .map((g) => ({ ...g, files: g.files.filter((f) => !isRemoved(g, f)) }))
+      .filter((g) => g.files.length > 0));
   }
 
-  function removeGroup(key: string) {
-    setGroups((prev) => {
-      const group = prev.find((g) => g.key === key);
-      if (group) {
-        for (const f of group.files) {
-          if (f.tempId) deleteTempUpload(f.tempId).catch((err) => console.warn("Upload cleanup failed:", err));
-        }
-      }
-      return prev.filter((g) => g.key !== key);
-    });
-  }
-
-  async function save(targets: BookGroup[]) {
+  async function save(targets: LoadedGroup[]) {
     const setOutcome = (keys: string[], outcome: SaveOutcome) =>
-      setGroups((prev) => prev.map((g) => keys.includes(g.key) ? { ...g, outcome } : g));
+      change((prev) => prev.map((g) => keys.includes(g.key) ? { ...g, outcome } : g));
 
     setOutcome(targets.map((g) => g.key), { status: "saving" });
     for (const g of targets) {
@@ -151,48 +106,34 @@ export function useUploadGroups() {
 
   async function saveAll() {
     setMergeSource(null);
-    await save(groups.filter((g) => g.files.some((f) => f.status === "ready")));
+    await save(groups.filter(isLoaded));
   }
 
   async function retry(key: string) {
-    await save(groups.filter((g) => g.key === key));
+    await save(groups.filter(isLoaded).filter((g) => g.key === key));
   }
 
   function mergeInto(targetKey: string) {
-    if (!mergeSource || mergeSource === targetKey) {
-      setMergeSource(null);
-      return;
-    }
-    setGroups((prev) => {
+    change((prev) => {
       const source = prev.find((g) => g.key === mergeSource);
       const target = prev.find((g) => g.key === targetKey);
-      if (!source || !target) return prev;
-      const merged: BookGroup = {
-        ...target,
-        files: [...target.files, ...source.files],
-        metadata: mergeMeta(target.metadata, source.metadata),
-      };
-      return prev.filter((g) => g.key !== mergeSource).map((g) => g.key === targetKey ? merged : g);
+      if (!source || !target || source === target) return prev;
+      return prev.filter((g) => g !== source).map((g) => g === target ? mergeGroups(target, source) : g);
     });
     setMergeSource(null);
   }
 
   function setDuplicateAction(key: string, action: UploadDuplicateAction) {
-    setGroups((prev) => prev.map((g) => g.key === key ? { ...g, duplicateAction: action } : g));
-  }
-
-  function clearAll() {
-    for (const g of groups) {
-      for (const f of g.files) {
-        if (f.tempId) deleteTempUpload(f.tempId).catch((err) => console.warn("Upload cleanup failed:", err));
-      }
-    }
-    setGroups([]);
+    change((prev) => prev.map((g) => g.key === key ? { ...g, duplicateAction: action } : g));
   }
 
   return {
-    groups, mergeSource,
-    handleFiles, removeFile, removeGroup, saveAll, retry,
-    setMergeSource, mergeInto, setDuplicateAction, clearAll,
+    groups,
+    // Выбранную карточку могли убрать, или она присоединилась к другой.
+    mergeSource: groups.some((g) => g.key === mergeSource) ? mergeSource : null,
+    handleFiles, saveAll, retry, setMergeSource, mergeInto, setDuplicateAction,
+    removeFile: (fileId: string) => remove((_group, file) => file.id === fileId),
+    removeGroup: (key: string) => remove((group) => group.key === key),
+    clearAll: () => remove(() => true),
   };
 }

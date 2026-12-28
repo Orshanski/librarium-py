@@ -1,7 +1,7 @@
-import type { UploadMetadata } from "@/api/endpoints/upload";
-import type { BookGroup, UploadEntry } from "./upload-form.types";
+import type { UploadMetadata, UploadResponse } from "@/api/endpoints/upload";
+import type { BookGroup, LoadedGroup, ReadyEntry, UploadEntry } from "./upload-form.types";
 
-export function groupKey(title: string, authors: string): string {
+export function bookKey({ title, authors }: UploadMetadata): string {
   return (title.trim() + "|||" + authors.trim()).toLowerCase();
 }
 
@@ -21,10 +21,48 @@ export function mergeMeta(a: UploadMetadata, b: UploadMetadata): UploadMetadata 
   };
 }
 
+export function mergeGroups(target: BookGroup, source: BookGroup): BookGroup {
+  const files = [...target.files, ...source.files];
+  if (!target.metadata) return { ...source, key: target.key, files };
+  return {
+    ...target,
+    files,
+    metadata: source.metadata ? mergeMeta(target.metadata, source.metadata) : target.metadata,
+  };
+}
+
+/**
+ * Файл загрузился. Он остаётся в карточке, куда его положил человек, а карточка из него одного
+ * присоединяется к карточке той же книги.
+ */
+export function placeArrived(
+  groups: BookGroup[], entry: ReadyEntry, { metadata, duplicate }: Pick<UploadResponse, "metadata" | "duplicate">,
+): BookGroup[] {
+  const home = groups.find((g) => g.files.some((f) => f.id === entry.id));
+  if (!home) return groups;
+  const arrived: BookGroup = {
+    key: home.key, metadata, files: [entry], duplicate, duplicateAction: null, outcome: null,
+  };
+
+  if (home.files.length > 1) {
+    const files = home.files.map((f) => (f.id === entry.id ? entry : f));
+    return groups.map((g) => (g === home ? { ...mergeGroups(home, arrived), files } : g));
+  }
+  const others = groups.filter((g) => g !== home);
+  const sameBook = others.find((g) => g.files.some((f) => f.status === "ready" && f.bookKey === entry.bookKey));
+  return sameBook
+    ? others.map((g) => (g === sameBook ? mergeGroups(sameBook, arrived) : g))
+    : [...others, arrived];
+}
+
+export function isLoaded(group: BookGroup): group is LoadedGroup {
+  return group.metadata !== null && group.files.some((f) => f.status === "ready");
+}
+
 /** Из файлов одного формата в книгу идёт первый. */
-export function splitByFormat(files: UploadEntry[]): { kept: UploadEntry[]; repeated: UploadEntry[] } {
-  const kept: UploadEntry[] = [];
-  const repeated: UploadEntry[] = [];
+export function splitByFormat(files: UploadEntry[]): { kept: ReadyEntry[]; repeated: ReadyEntry[] } {
+  const kept: ReadyEntry[] = [];
+  const repeated: ReadyEntry[] = [];
   for (const file of files) {
     if (file.status !== "ready") continue;
     (kept.some((k) => k.format === file.format) ? repeated : kept).push(file);
@@ -37,8 +75,8 @@ export function hasRepeatedFormat(group: BookGroup): boolean {
 }
 
 /** Файл, обложка которого становится обложкой книги. */
-export function coverFile(group: BookGroup): UploadEntry | null {
-  return group.files.find((f) => f.coverUrl) ?? null;
+export function coverFile(group: BookGroup): ReadyEntry | null {
+  return group.files.find((f): f is ReadyEntry => f.status === "ready" && Boolean(f.coverUrl)) ?? null;
 }
 
 export function shownCoverUrl(group: BookGroup): string | null {

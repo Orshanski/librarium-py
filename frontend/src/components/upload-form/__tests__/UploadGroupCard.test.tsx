@@ -3,7 +3,14 @@ import { describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import UploadGroupCard from "../UploadGroupCard";
-import type { BookGroup } from "../../upload-form.types";
+import type { BookGroup, ReadyEntry } from "../../upload-form.types";
+
+function ready(id: string, format: string): ReadyEntry {
+  return {
+    id, format, name: `book.${format.toLowerCase()}`, size: "1 КБ",
+    status: "ready", tempId: `temp-${id}`, coverUrl: null, bookKey: "book",
+  };
+}
 
 function makeGroup(overrides: Partial<BookGroup> = {}): BookGroup {
   return {
@@ -12,7 +19,7 @@ function makeGroup(overrides: Partial<BookGroup> = {}): BookGroup {
       title: "Book", authors: "Author", series: "", seriesNumber: "",
       description: "", language: "ru", tags: "", publisher: "", pubDate: "", isbn: "",
     },
-    files: [{ id: "f1", tempId: "t1", name: "book.fb2", size: "1 KB", format: "FB2", progress: 100, status: "ready" }],
+    files: [ready("f1", "FB2")],
     duplicate: null,
     duplicateAction: null,
     outcome: null,
@@ -34,14 +41,13 @@ describe("UploadGroupCard", () => {
   });
 
   it("metadata section hidden when no ready files (all uploading)", () => {
-    const g = makeGroup({ files: [{ id: "f1", tempId: "", name: "x", size: "1 KB", format: "FB2", progress: 0, status: "uploading" }] });
+    const g = makeGroup({ files: [{ id: "f1", name: "x", size: "1 КБ", format: "FB2", progress: 0, status: "uploading" }] });
     render(<UploadGroupCard group={g} isMergeSource={false} isMergeTarget={false} showMergeButton={false} {...handlers} />);
     expect(screen.queryByText("Book")).not.toBeInTheDocument();
   });
 
   it("two files of one format → shows red warning", () => {
-    const [file] = makeGroup().files;
-    render(<UploadGroupCard group={makeGroup({ files: [file, { ...file, id: "f2", tempId: "t2" }] })}isMergeSource={false} isMergeTarget={false} showMergeButton={false} {...handlers} />);
+    render(<UploadGroupCard group={makeGroup({ files: [ready("f1", "FB2"), ready("f2", "FB2")] })} isMergeSource={false} isMergeTarget={false} showMergeButton={false} {...handlers} />);
     expect(screen.getByText(/Одинаковый формат — дубликат будет пропущен/)).toBeInTheDocument();
   });
 
@@ -76,12 +82,7 @@ describe("UploadGroupCard", () => {
   });
 
   it("isMergeTarget=true → file ✕ buttons hidden (no nested buttons inside button)", () => {
-    const g = makeGroup({
-      files: [
-        { id: "f1", tempId: "t1", name: "1.fb2", size: "1 KB", format: "FB2", progress: 100, status: "ready" },
-        { id: "f2", tempId: "t2", name: "2.epub", size: "2 KB", format: "EPUB", progress: 100, status: "ready" },
-      ],
-    });
+    const g = makeGroup({ files: [ready("f1", "FB2"), ready("f2", "EPUB")] });
     render(<UploadGroupCard group={g} isMergeSource={false} isMergeTarget={true} showMergeButton={false} {...handlers} />);
     expect(screen.queryByRole("button", { name: "✕" })).not.toBeInTheDocument();
   });
@@ -93,12 +94,7 @@ describe("UploadGroupCard", () => {
   });
 
   it("renders one file badge per file", () => {
-    const g = makeGroup({
-      files: [
-        { id: "f1", tempId: "t1", name: "1.fb2", size: "1 KB", format: "FB2", progress: 100, status: "ready" },
-        { id: "f2", tempId: "t2", name: "2.epub", size: "2 KB", format: "EPUB", progress: 100, status: "ready" },
-      ],
-    });
+    const g = makeGroup({ files: [ready("f1", "FB2"), ready("f2", "EPUB")] });
     render(<UploadGroupCard group={g} isMergeSource={false} isMergeTarget={false} showMergeButton={false} {...handlers} />);
     expect(screen.getByText("FB2")).toBeInTheDocument();
     expect(screen.getByText("EPUB")).toBeInTheDocument();
