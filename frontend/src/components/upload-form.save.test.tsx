@@ -152,6 +152,34 @@ describe("Страница загрузки после «Сохранить»", 
   });
 });
 
+describe("Файл не загрузился", () => {
+  it.each([
+    [413, "Файл слишком большой"],
+    [502, "Ошибка на сервере"],
+  ])("ответ %s прокси без объяснения назван по-русски", async (status, text) => {
+    server.use(http.post("/api/upload", () => new HttpResponse("<html></html>", { status })));
+    await openWith("a.fb2");
+    expect(await screen.findByText(text)).toBeInTheDocument();
+  });
+
+  it("нет связи", async () => {
+    server.use(http.post("/api/upload", () => HttpResponse.error()));
+    await openWith("a.fb2");
+    expect(await screen.findByText("Нет связи с сервером")).toBeInTheDocument();
+  });
+
+  it("файл больше предела не отправляется, названы его размер и предел", async () => {
+    let sent = false;
+    server.use(http.post("/api/upload", () => { sent = true; return HttpResponse.json({}); }));
+    const file = new File(["x"], "big.pdf");
+    Object.defineProperty(file, "size", { value: 125.4 * 1048576 });
+    const { container } = renderWithProviders(<UploadForm />);
+    await userEvent.upload(container.querySelector('input[type="file"]') as HTMLInputElement, file);
+    expect(await screen.findByText("Файл слишком большой: 125.4 MB, можно не больше 100.0 MB")).toBeInTheDocument();
+    expect(sent).toBe(false);
+  });
+});
+
 describe("Что отправляется из карточки", () => {
   beforeEach(() => {
     vi.spyOn(console, "warn").mockImplementation(() => {});

@@ -6,8 +6,9 @@ import { addFormats } from "@/api/endpoints/books";
 import { errorReason } from "@/api/error-reason";
 import type { BookGroup, SaveOutcome, UploadEntry, UploadDuplicateAction } from "./upload-form.types";
 import {
-  coverFile, formatSize, groupKey, mergeMeta, splitByFormat, updateFileInGroups,
+  coverFile, groupKey, mergeMeta, splitByFormat, updateFileInGroups,
 } from "./upload-form.helpers";
+import { formatSize } from "@/utils/format-size";
 
 async function saveGroup(g: BookGroup): Promise<SaveOutcome> {
   const { kept, repeated } = splitByFormat(g.files);
@@ -99,9 +100,8 @@ export function useUploadGroups() {
         }];
       });
     } catch (e: unknown) {
-      const msg = e instanceof Error ? e.message : "Unknown error";
       setGroups((prev) => updateFileInGroups(prev, id, (f) => ({
-        ...f, status: "error" as const, error: msg, progress: 0,
+        ...f, status: "error" as const, error: errorReason(e).text, progress: 0,
       })));
     }
   }

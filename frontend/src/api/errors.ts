@@ -47,5 +47,33 @@ export class ValidationError extends ApiError {
   }
 }
 
+export class TooLargeError extends ApiError {}
 export class ServerError extends ApiError {}
 export class UnknownError extends ApiError {}
+
+/** Ошибка по ответу сервера; `body` — разобранный JSON, null — ответ не JSON. */
+export function responseError(status: number, body: unknown): ApiError {
+  const detail = (body as { detail?: unknown } | null)?.detail;
+
+  if (status === 422) {
+    return new ValidationError(Array.isArray(detail) ? (detail as PydanticDetailItem[]) : []);
+  }
+
+  const detailString = typeof detail === "string" ? detail : `HTTP ${status}`;
+
+  switch (status) {
+    case 401:
+      return new UnauthenticatedError(401, detailString);
+    case 403:
+      return new ForbiddenError(403, detailString);
+    case 404:
+      return new NotFoundError(404, detailString);
+    case 409:
+      return new ConflictError(409, detailString);
+    case 413:
+      // Отвечает прокси, до приложения запрос не доходит: объяснения в ответе нет.
+      return new TooLargeError(413, "Файл слишком большой");
+  }
+
+  return status >= 500 ? new ServerError(status, detailString) : new UnknownError(status, detailString);
+}

@@ -1,14 +1,4 @@
-import {
-  ConflictError,
-  ForbiddenError,
-  NotFoundError,
-  OfflineError,
-  ServerError,
-  UnauthenticatedError,
-  UnknownError,
-  ValidationError,
-  type PydanticDetailItem,
-} from "./errors";
+import { OfflineError, responseError } from "./errors";
 import { bumpScrollCounter } from "../utils/scroll-counter";
 import { shouldSkipScrollBump } from "./non-bumping-paths";
 
@@ -66,35 +56,6 @@ function buildUrl(path: string, query?: ClientQuery): string {
   }
   const qs = params.toString();
   return qs ? `${path}?${qs}` : path;
-}
-
-async function mapErrorResponse(res: Response): Promise<never> {
-  const body: unknown = await res.json().catch(() => ({}));
-  const detail = (body as { detail?: unknown }).detail;
-
-  if (res.status === 422) {
-    const fields = Array.isArray(detail) ? (detail as PydanticDetailItem[]) : [];
-    throw new ValidationError(fields);
-  }
-
-  const detailString = typeof detail === "string" ? detail : `HTTP ${res.status}`;
-
-  switch (res.status) {
-    case 401:
-      throw new UnauthenticatedError(401, detailString);
-    case 403:
-      throw new ForbiddenError(403, detailString);
-    case 404:
-      throw new NotFoundError(404, detailString);
-    case 409:
-      throw new ConflictError(409, detailString);
-  }
-
-  if (res.status >= 500) {
-    throw new ServerError(res.status, detailString);
-  }
-
-  throw new UnknownError(res.status, detailString);
 }
 
 function prepareRequestInit(method: HttpMethod, options: ClientOptions): RequestInit {
@@ -196,7 +157,7 @@ export async function client<T>(
   const res = await executeFetch(url, init);
 
   if (!res.ok) {
-    await mapErrorResponse(res);
+    throw responseError(res.status, await res.json().catch(() => null));
   }
 
   if (CSRF_METHODS.has(method) && !shouldSkipScrollBump(method, path)) {

@@ -595,7 +595,28 @@ describe("book-edit-form — books", () => {
     const saveBtn = screen.getByRole("button", { name: /сохранить/i });
     await user.click(saveBtn);
 
-    await waitFor(() => expect(alertSpy).toHaveBeenCalledWith("Не удалось сохранить изменения"));
+    await waitFor(() => expect(alertSpy).toHaveBeenCalledWith("Ошибка на сервере"));
+    alertSpy.mockRestore();
+  });
+
+  it("без связи обе загрузки говорят об этом по-русски", async () => {
+    const alertSpy = vi.spyOn(window, "alert").mockImplementation(() => {});
+    const user = userEvent.setup();
+    server.use(
+      http.post("/api/upload", () => HttpResponse.error()),
+      http.post("/api/books/:id/cover", () => HttpResponse.error()),
+    );
+    renderWithProviders(
+      <BookEditForm book={mockBook} formats={mockFormats} isbn={null} options={mockOptions} onSave={vi.fn()} />,
+    );
+
+    const bookFileInput = Array.from(document.querySelectorAll<HTMLInputElement>('input[type="file"]'))
+      .find((i) => !i.accept.includes("image"));
+    await user.upload(bookFileInput!, new File(["x"], "book.fb2"));
+    await waitFor(() => expect(alertSpy.mock.calls).toEqual([["Нет связи с сервером"]]));
+
+    await uploadCoverFile(user);
+    await waitFor(() => expect(alertSpy.mock.calls).toEqual([["Нет связи с сервером"], ["Нет связи с сервером"]]));
     alertSpy.mockRestore();
   });
 

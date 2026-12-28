@@ -12,6 +12,7 @@ import { getBook, updateBook, type BookFileInfo, type BookIdentifier } from "@/a
 import { listFilterOptions, listPublishers } from "@/api/endpoints/filters";
 import { metadataCache, useCachedResource } from "@/cache";
 import { NotFoundError } from "@/api/errors";
+import { formatSize } from "@/utils/format-size";
 
 const FALLBACK_BOOK_ORIGIN: ListOrigin = { type: "catalog", url: "/", label: "Каталог" };
 
@@ -124,13 +125,7 @@ export default function BookEditPage() {
     ...currentBook,
     coverPath: `/api/covers/${currentBook.id}?full=1&t=${currentBook.updatedAt}`,
   };
-  const editFormats: BookFormat[] = files.map((f) => {
-    const sz = f.fileSize ?? 0;
-    return {
-      format: f.format,
-      size: sz > 1048576 ? `${(sz / 1048576).toFixed(1)} MB` : `${Math.round(sz / 1024)} KB`,
-    };
-  });
+  const editFormats: BookFormat[] = files.map((f) => ({ format: f.format, size: formatSize(f.fileSize ?? 0) }));
 
   async function handleSave(data: BookSavePayload) {
     const authorIds = data.authors.map((name: string) => {

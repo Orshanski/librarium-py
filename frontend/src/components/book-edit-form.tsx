@@ -7,7 +7,8 @@ import type { ListOrigin } from "./breadcrumb-origin";
 import { fetchCoverProxy } from "../api/endpoints/metadata";
 import { uploadCover, discardCover } from "../api/endpoints/covers";
 import { uploadTempFile, deleteTempUpload } from "@/api/endpoints/upload";
-import { ApiError, ServerError, ValidationError } from "@/api/errors";
+import { errorReason } from "@/api/error-reason";
+import { formatSize } from "@/utils/format-size";
 
 /** Split a comma-separated string into trimmed non-empty array. */
 function splitCsv(s: string | null | undefined): string[] {
@@ -69,17 +70,11 @@ export default function BookEditForm({ book, formats: initialFormats, isbn: init
         return;
       }
 
-      const sizeBytes = file.size;
-      const sizeDisplay =
-        sizeBytes > 1048576
-          ? `${(sizeBytes / 1048576).toFixed(1)} MB`
-          : `${Math.round(sizeBytes / 1024)} KB`;
-      setPendingAddFormats((prev) => [...prev, { tempId: data.tempId, format: data.format, size: sizeBytes }]);
-      setFormats((prev) => [...prev, { format: data.format, size: sizeDisplay }]);
+      setPendingAddFormats((prev) => [...prev, { tempId: data.tempId, format: data.format, size: file.size }]);
+      setFormats((prev) => [...prev, { format: data.format, size: formatSize(file.size) }]);
     } catch (err: unknown) {
       if (err instanceof Error && err.name === "AbortError") return;
-      const detail = err instanceof ApiError ? err.detail : (err instanceof Error ? err.message : "Ошибка загрузки");
-      alert(detail);
+      alert(errorReason(err).text);
     } finally {
       setUploading(false);
     }
@@ -119,8 +114,7 @@ export default function BookEditForm({ book, formats: initialFormats, isbn: init
       setCoverUrl(res.tempCoverUrl);
       setCoverChanged(true);
     } catch (err) {
-      const detail = err instanceof Error ? err.message : "Ошибка загрузки обложки";
-      alert(detail);
+      alert(errorReason(err).text);
     } finally {
       setUploadingCover(false);
       e.target.value = "";
@@ -147,15 +141,7 @@ export default function BookEditForm({ book, formats: initialFormats, isbn: init
         commitCover: coverChanged,
       });
     } catch (err: unknown) {
-      if (err instanceof ValidationError) {
-        alert("Проверьте заполнение формы");
-      } else if (err instanceof ServerError) {
-        alert("Не удалось сохранить изменения");
-      } else if (err instanceof ApiError) {
-        alert(err.detail);
-      } else {
-        alert(err instanceof Error ? err.message : "Неизвестная ошибка");
-      }
+      alert(errorReason(err).text);
     } finally {
       setSaving(false);
     }

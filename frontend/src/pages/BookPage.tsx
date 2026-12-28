@@ -9,6 +9,7 @@ import { colors } from "../theme";
 import type { Book, BookFormat } from "../types";
 import { getBook, listBooks, type BookFileInfo, type BookIdentifier } from "@/api/endpoints/books";
 import { NotFoundError } from "@/api/errors";
+import { formatSize } from "@/utils/format-size";
 import { useOfflineBookIds } from "../hooks/useOfflineBookIds";
 import { metadataCache, useCachedResource } from "@/cache";
 
@@ -98,13 +99,7 @@ export default function BookPage() {
     ...book,
     coverPath: `/api/covers/${book.id}?full=1&t=${book.updatedAt}`,
   };
-  const formats: BookFormat[] = files.map((f) => {
-    const sz = f.fileSize ?? 0;
-    return {
-      format: f.format,
-      size: sz > 1048576 ? `${(sz / 1048576).toFixed(1)} MB` : `${Math.round(sz / 1024)} KB`,
-    };
-  });
+  const formats: BookFormat[] = files.map((f) => ({ format: f.format, size: formatSize(f.fileSize ?? 0) }));
 
   return (
     <>

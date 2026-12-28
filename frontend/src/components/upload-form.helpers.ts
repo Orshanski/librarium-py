@@ -1,11 +1,6 @@
 import type { UploadMetadata } from "@/api/endpoints/upload";
 import type { BookGroup, UploadEntry } from "./upload-form.types";
 
-export function formatSize(bytes: number): string {
-  if (bytes > 1048576) return (bytes / 1048576).toFixed(1) + " MB";
-  return Math.round(bytes / 1024) + " KB";
-}
-
 export function groupKey(title: string, authors: string): string {
   return (title.trim() + "|||" + authors.trim()).toLowerCase();
 }
