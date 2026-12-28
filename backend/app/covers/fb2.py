@@ -38,7 +38,7 @@ def find_cover(root: etree._Element) -> tuple[bytes | None, str | None]:
         return None, None
     binary = source.attachments[choice.address]
     data = base64.b64decode(binary.text.strip())
-    return stored_cover(data, binary.get("content-type", ""), linked=lambda _address: None)
+    return stored_cover(data, binary.get("content-type", ""))
 
 
 class _Fb2Cover:

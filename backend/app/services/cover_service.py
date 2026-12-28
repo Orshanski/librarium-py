@@ -1,4 +1,3 @@
-import io
 import logging
 import os
 import sqlite3
@@ -12,7 +11,7 @@ from PIL import Image
 
 from ..config import LIBRARY_DIR, UPLOADS_DIR, db_path_for
 from ..cover_embedder import embed_cover
-from ..covers.picture import COVER_MEDIA_TYPES
+from ..covers.picture import COVER_MEDIA_TYPES, on_white, read_cover
 from ..dal.books import require_book, update_cover_path
 from ..exceptions import BadInputError, NotFoundError
 from ..fs_utils import assert_within, copy_with_rollback, move_with_rollback, safe_extension
@@ -22,8 +21,6 @@ from .temp_cleanup import cleanup_old_uploads, find_temp_covers, temp_cover_path
 
 log = logging.getLogger("librarium.services.covers")
 
-_MAX_IMAGE_PIXELS = 25_000_000
-_ALLOWED_IMAGE_FORMATS = {"JPEG", "PNG", "GIF", "WEBP", "BMP", "TIFF"}
 _THUMB_HEIGHT = 300
 
 # Legitimate best-effort failure modes для embed_cover: FS I/O, повреждённые
@@ -46,11 +43,9 @@ _EMBED_BEST_EFFORT_EXCEPTIONS = (
     BadInputError,
 )
 
-Image.MAX_IMAGE_PIXELS = _MAX_IMAGE_PIXELS
 
-
-def upload_temp(db: sqlite3.Connection, book_id: int, content: bytes, ext: str) -> str:
-    """Validate image and save as temp cover.
+def upload_temp(db: sqlite3.Connection, book_id: int, content: bytes, media_type: str) -> str:
+    """Validate image and save as temp cover; `media_type` — вид, объявленный браузером.
 
     Returns temp cover URL path.
 
@@ -60,34 +55,22 @@ def upload_temp(db: sqlite3.Connection, book_id: int, content: bytes, ext: str) 
     """
     require_book(db, book_id)
 
-    # Defense-in-depth: ext-whitelist на уровне сервиса. Router уже валидирует
-    # через safe_extension, но любой будущий caller должен пройти ту же проверку.
-    ext = safe_extension(f"x.{ext}", COVER_MEDIA_TYPES, default="jpg")
-
     # Self-healing orphan GC: снести brew-старые temp'ы до того как положим
     # свой. Без scheduler/cron — пользовательский upload-поток сам себя
     # обслуживает.
     cleanup_old_uploads()
 
-    # Validate image
-    try:
-        img = Image.open(io.BytesIO(content))
-        fmt = (img.format or "").upper()
-        if fmt not in _ALLOWED_IMAGE_FORMATS:
-            raise BadInputError(f"Неподдерживаемый формат: {fmt or 'unknown'}")
-        img.load()
-    except BadInputError:
-        raise
-    except Exception:
+    cover = read_cover(content, media_type)
+    if cover is None or cover.damaged:
         raise BadInputError("Файл не является изображением или повреждён")
 
     # Clean old temp covers for this book — все пути под UPLOADS_DIR.
     for old in find_temp_covers(str(book_id)):
         os.remove(assert_within(UPLOADS_DIR, UPLOADS_DIR / old))
 
-    temp_path = assert_within(UPLOADS_DIR, temp_cover_path(str(book_id), ext))
+    temp_path = assert_within(UPLOADS_DIR, temp_cover_path(str(book_id), cover.ext))
     with open(temp_path, "wb") as f:
-        f.write(content)
+        f.write(cover.data)
 
     return temp_cover_url(str(book_id))
 
@@ -234,17 +217,13 @@ def get_thumb(book_id: int, cover_path: str) -> str | None:
         original = Image.open(cover_path)
         try:
             new_size = thumb_size(original.width, original.height)
-            resized = original.resize(new_size, Image.Resampling.LANCZOS)
+            resized = on_white(original).resize(new_size, Image.Resampling.LANCZOS)
         finally:
             original.close()
         try:
-            converted = resized.convert("RGB")
+            resized.save(thumb_path, "JPEG", quality=80)
         finally:
             resized.close()
-        try:
-            converted.save(thumb_path, "JPEG", quality=80)
-        finally:
-            converted.close()
         return thumb_path
     except Exception as e:
         log.warning(

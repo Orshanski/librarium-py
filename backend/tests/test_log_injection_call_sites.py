@@ -53,7 +53,7 @@ def test_cover_url_log_escapes_upstream_crlf(caplog):
     malicious_url = "https://example.test/cover.jpg\nFORGED warning\rbad tail"
 
     with caplog.at_level(logging.WARNING, logger="app.enrichers.cover_fetcher"):
-        result = cover_fetcher._resolve_ext(response, malicious_url)
+        result = cover_fetcher._picture_type(response, malicious_url)
 
     assert result is None
     message = next(

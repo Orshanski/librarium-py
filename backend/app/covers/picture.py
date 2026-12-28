@@ -2,6 +2,7 @@
 import base64
 import logging
 from collections.abc import Callable
+from dataclasses import dataclass
 from io import BytesIO
 
 import resvg_py
@@ -23,39 +24,81 @@ MEDIA_TYPE_TO_EXT = {
     media_type: ext for ext, media_type in COVER_MEDIA_TYPES.items() if ext != "jpeg"
 } | {"image/jpg": "jpg"}
 _SVG_HEIGHT = 2868
+# Прочие виды не открываются: ради EPS, например, Pillow запускает Ghostscript.
+_READ_FORMATS = ("JPEG", "PNG", "GIF", "WEBP", "BMP", "TIFF")
+Image.MAX_IMAGE_PIXELS = 25_000_000
 
 LinkedFile = Callable[[str], bytes | None]
 """Файл книги по адресу, записанному внутри рисунка."""
 
 
-def stored_cover(data: bytes, media_type: str, linked: LinkedFile) -> tuple[bytes | None, str | None]:
-    """Обложка и расширение, с которыми она хранится; `media_type` — вид, объявленный книгой."""
+@dataclass(frozen=True)
+class CoverPicture:
+    """Картинка в виде, который показывает любой браузер."""
+    data: bytes
+    ext: str
+    damaged: bool = False
+    """Прочиталась не вся."""
+
+
+def read_cover(data: bytes, media_type: str, linked: LinkedFile = lambda _address: None) -> CoverPicture | None:
+    """Обложка, какой она хранится; `media_type` — объявленный вид. None — картинка обложкой быть не может."""
     if media_type == SVG_MEDIA_TYPE or b"<svg" in data[:1024]:
         drawn = _rasterize(data, linked)
-        return (drawn, "jpg") if drawn else (None, None)
-    return _shown_everywhere(data) or (None, None)
+        return CoverPicture(drawn, "jpg") if drawn else None
+    return _shown_everywhere(data)
 
 
-def _shown_everywhere(data: bytes) -> tuple[bytes, str] | None:
-    """Картинка в виде, который показывает любой браузер, и её расширение; None — не распознана."""
+def stored_cover(
+    data: bytes, media_type: str, linked: LinkedFile = lambda _address: None,
+) -> tuple[bytes | None, str | None]:
+    """Обложка, найденная в книге или в сети, и её расширение; повреждённая годится."""
+    cover = read_cover(data, media_type, linked)
+    return (cover.data, cover.ext) if cover else (None, None)
+
+
+def _shown_everywhere(data: bytes) -> CoverPicture | None:
+    # На испорченных данных Pillow бросает разные ошибки, не только OSError.
     try:
-        with Image.open(BytesIO(data)) as image:
+        with Image.open(BytesIO(data), formats=_READ_FORMATS) as image:
             # MPO — JPEG с дополнительными кадрами, так пишут некоторые камеры.
             ext = "jpg" if image.format == "MPO" else MEDIA_TYPE_TO_EXT.get(image.get_format_mimetype() or "")
-        return (data, ext) if ext else (to_jpeg(data), "jpg")
-    except (OSError, Image.DecompressionBombError) as e:
+            if ext is None:
+                return CoverPicture(_jpeg(image), "jpg")
+            return CoverPicture(data, ext, damaged=not _reads_whole(image))
+    except Exception as e:
         log.warning("Cannot read cover picture: %s", safe_log(e))
         return None
+
+
+def _reads_whole(image: Image.Image) -> bool:
+    try:
+        image.load()
+    except Exception as e:
+        log.warning("Cover picture is damaged: %s", safe_log(e))
+        return False
+    return True
+
+
+def on_white(image: Image.Image) -> Image.Image:
+    """Картинка без прозрачности: под прозрачным — белое."""
+    if not image.has_transparency_data:
+        return image.convert("RGB")
+    picture = image.convert("RGBA")
+    return Image.alpha_composite(Image.new("RGBA", picture.size, "white"), picture).convert("RGB")
 
 
 def to_jpeg(image_bytes: bytes) -> bytes:
     """Convert image bytes to JPEG. If already JPEG, return as-is."""
     if image_bytes[:2] == b"\xff\xd8":
         return image_bytes
-    img = Image.open(BytesIO(image_bytes))
-    img = img.convert("RGB")
+    with Image.open(BytesIO(image_bytes), formats=_READ_FORMATS) as image:
+        return _jpeg(image)
+
+
+def _jpeg(image: Image.Image) -> bytes:
     buf = BytesIO()
-    img.save(buf, format="JPEG", quality=85)
+    on_white(image).save(buf, format="JPEG", quality=85)
     return buf.getvalue()
 
 
@@ -84,5 +127,5 @@ def _inline_pictures(root: etree._Element, linked: LinkedFile) -> None:
             if shown is None:
                 del image.attrib[key]
                 continue
-            data, ext = shown
-            image.set(key, f"data:{COVER_MEDIA_TYPES[ext]};base64,{base64.b64encode(data).decode('ascii')}")
+            encoded = base64.b64encode(shown.data).decode("ascii")
+            image.set(key, f"data:{COVER_MEDIA_TYPES[shown.ext]};base64,{encoded}")

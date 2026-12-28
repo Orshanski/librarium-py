@@ -10,7 +10,6 @@ from ..database import db_session
 from ..dtos import OkResponse
 from ..dtos.covers import CoverUploadResponse
 from ..exceptions import BadInputError
-from ..fs_utils import safe_extension
 from ..services import cover_service
 from ._file_responses import cover_response
 from ._validators import TempIdStr
@@ -37,8 +36,6 @@ async def upload_cover(
     db: Annotated[sqlite3.Connection, Depends(db_session)],
     file: Annotated[UploadFile, File()],
 ) -> CoverUploadResponse:
-    ext = safe_extension(file.filename or "cover.jpg", cover_service.COVER_MEDIA_TYPES, default="jpg")
-
     file.file.seek(0, 2)
     size = file.file.tell()
     file.file.seek(0)
@@ -46,7 +43,7 @@ async def upload_cover(
         raise BadInputError("Файл обложки слишком большой")
 
     content = await file.read()
-    temp_url = cover_service.upload_temp(db, book_id, content, ext)
+    temp_url = cover_service.upload_temp(db, book_id, content, file.content_type or "")
     return CoverUploadResponse(tempCoverUrl=temp_url)
 
 

@@ -1,9 +1,10 @@
 import logging
 from unittest.mock import MagicMock, patch
 from app.enrichers.cover_fetcher import fetch_cover
+from tests._helpers.images import make_jpeg, make_png
 
 
-def _mock_stream_response(status_code=200, content_type="image/jpeg", content=b"\xff\xd8\xff\xe0fake", content_length=None, is_redirect=False, location=""):
+def _mock_stream_response(status_code=200, content_type="image/jpeg", content=make_jpeg(), content_length=None, is_redirect=False, location=""):
     """Build a mock context manager returning a response-like object for httpx.stream."""
     resp = MagicMock()
     resp.status_code = status_code
@@ -38,7 +39,7 @@ def test_fetch_cover_jpeg_success():
 
 
 def test_fetch_cover_png_success():
-    png_bytes = b"\x89PNG\r\n\x1a\n" + b"fake"
+    png_bytes = make_png()
     with patch("app.enrichers.cover_fetcher.is_safe_url", return_value=True), \
          patch("app.enrichers.cover_fetcher.httpx.stream") as mock_stream:
         mock_stream.return_value = _mock_stream_response(content_type="image/png", content=png_bytes)
@@ -173,7 +174,7 @@ def test_fetch_cover_redirect_without_location_returns_none():
 # ---------------------------------------------------------------------------
 
 def test_fetch_cover_malformed_content_length_falls_through():
-    body = b"\xff\xd8\xff\xe0fake"
+    body = make_jpeg()
     resp = MagicMock()
     resp.is_redirect = False
     resp.headers = {
@@ -199,7 +200,7 @@ def test_fetch_cover_malformed_content_length_falls_through():
 # ---------------------------------------------------------------------------
 
 def test_fetch_cover_content_type_with_charset_success():
-    body = b"\xff\xd8\xff\xe0fake"
+    body = make_jpeg()
     resp = MagicMock()
     resp.is_redirect = False
     resp.headers = {
@@ -225,7 +226,7 @@ def test_fetch_cover_content_type_with_charset_success():
 # ---------------------------------------------------------------------------
 
 def test_fetch_cover_relative_redirect_resolves():
-    body = b"\xff\xd8\xff\xe0fake"
+    body = make_jpeg()
     responses = [
         _mock_stream_response(is_redirect=True, location="/cover.jpg"),
         _mock_stream_response(content_type="image/jpeg", content=body),

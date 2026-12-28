@@ -2,7 +2,7 @@ import logging
 
 import httpx
 
-from ..covers.picture import MEDIA_TYPE_TO_EXT
+from ..covers.picture import stored_cover
 from ..ssrf import is_safe_url
 from ..logging_utils import safe as safe_log
 
@@ -46,22 +46,19 @@ def _check_size_header(response: httpx.Response, url: str) -> bool:
     return True
 
 
-def _resolve_ext(response: httpx.Response, url: str) -> str | None:
-    """Map Content-Type header to a file extension via MEDIA_TYPE_TO_EXT.
-
-    Returns the extension string, or None if content-type is absent or unsupported.
-    """
+def _picture_type(response: httpx.Response, url: str) -> str | None:
+    """Content-Type ответа; None — его нет или это не картинка."""
     content_type = response.headers.get("content-type", "").split(";")[0].strip().lower()
     if not content_type:
         log.warning("Missing content-type header for %s", safe_log(str(url)))
         return None
-    ext = MEDIA_TYPE_TO_EXT.get(content_type)
-    if not ext:
+    if not content_type.startswith("image/"):
         log.warning(
             "Unsupported content-type for %s: %s",
             safe_log(str(url)), safe_log(str(content_type)),
         )
-    return ext
+        return None
+    return content_type
 
 
 def _stream_with_cap(response: httpx.Response, url: str) -> bytes | None:
@@ -89,9 +86,9 @@ def _attempt(current_url: str) -> tuple[str | None, tuple[bytes, str] | None]:
     Returns:
         (next_url, None) — redirect to next_url (caller does continue); next_url may be
             None if Location header is missing, which caller treats as fail.
-        (None, (body, ext)) — success
+        (None, (cover, ext)) — success
         (None, None) — any fail (HTTP error, missing/bad Content-Length, unsupported
-            content-type, stream cap exceeded, or exception)
+            content-type, stream cap exceeded, not a picture, or exception)
     """
     try:
         with httpx.stream("GET", current_url, timeout=TIMEOUT_SEC, follow_redirects=False) as response:
@@ -104,15 +101,16 @@ def _attempt(current_url: str) -> tuple[str | None, tuple[bytes, str] | None]:
             if not _check_size_header(response, current_url):
                 return (None, None)
 
-            ext = _resolve_ext(response, current_url)
-            if ext is None:
+            media_type = _picture_type(response, current_url)
+            if media_type is None:
                 return (None, None)
 
             body = _stream_with_cap(response, current_url)
             if body is None:
                 return (None, None)
 
-            return (None, (body, ext))
+            cover, ext = stored_cover(body, media_type)
+            return (None, (cover, ext) if cover and ext else None)
     except Exception as e:
         log.warning(
             "Cover fetch failed for %s: %s",
