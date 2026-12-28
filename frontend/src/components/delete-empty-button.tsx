@@ -1,8 +1,8 @@
 import { useState } from "react";
-import { createPortal } from "react-dom";
 import { useAuth } from "../auth";
 import { useIsMobile } from "../responsive";
-import { buttonLook } from "../theme";
+import { buttonLook, headerButtonSize } from "../theme";
+import { hasNoBooks } from "../utils/has-no-books";
 import { failureText } from "../api/error-reason";
 import { deleteEmptyAuthors } from "../api/endpoints/authors";
 import { deleteEmptySeries } from "../api/endpoints/series";
@@ -33,7 +33,7 @@ export default function DeleteEmptyButton({ kind, records }: Readonly<{
   if (!isAdmin || isMobile) return null;
 
   const { deleteEmpty, whom } = KINDS[kind];
-  const empty = records.filter((record) => record.bookCount === 0);
+  const empty = records.filter((record) => hasNoBooks(record.bookCount));
 
   const handleConfirm = async (confirmed: ListedRecord[]) => {
     setShown(null);
@@ -55,22 +55,20 @@ export default function DeleteEmptyButton({ kind, records }: Readonly<{
           disabled={deleting}
           style={{
             ...buttonLook.unselected,
-            height: 28, padding: "0 12px", fontSize: 13, fontFamily: "inherit",
-            borderRadius: 16, whiteSpace: "nowrap", cursor: deleting ? "default" : "pointer",
+            ...headerButtonSize,
+            cursor: deleting ? "default" : "pointer",
           }}
         >
           Удалить пустые ({empty.length})
         </button>
       )}
-      {/* Шапка создаёт свой слой ниже боковой панели: окно внутри неё не накрыло бы панель. */}
-      {shown && createPortal(
+      {shown && (
         <ConfirmDialog
           message={`Удалить ${whom} без книг: ${shown.length}? Это действие необратимо.`}
           items={shown}
           onConfirm={() => handleConfirm(shown)}
           onCancel={() => setShown(null)}
-        />,
-        document.body,
+        />
       )}
     </>
   );

@@ -23,6 +23,14 @@ describe("окно подтверждения", () => {
     expect(list).not.toContainElement(screen.getByTestId("confirm-dialog-submit"));
   });
 
+  it("стоит вне того, кто его открыл: чужой слой не прячет под себя затемнение", () => {
+    const { container } = render(<ConfirmDialog message="Удалить?" onConfirm={vi.fn()} onCancel={vi.fn()} />);
+
+    expect(container).toBeEmptyDOMElement();
+    expect(document.body).toContainElement(screen.getByTestId("confirm-dialog-submit"));
+  });
+
+  // Ловит: 20vh всем окнам, а не только окну со списком.
   it("без списка — как было", () => {
     render(<ConfirmDialog message="Удалить?" onConfirm={vi.fn()} onCancel={vi.fn()} />);
 

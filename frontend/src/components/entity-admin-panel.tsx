@@ -3,6 +3,7 @@ import { colors, fonts } from "../theme";
 import ConfirmDialog from "./confirm-dialog";
 import { failureText } from "../api/error-reason";
 import { matchesTyped } from "../utils/matches-typed";
+import { hasNoBooks } from "../utils/has-no-books";
 import { listSeries, renameSeries, mergeSeries, deleteSeries } from "../api/endpoints/series";
 import { listAuthors, renameAuthor, mergeAuthor, deleteAuthor } from "../api/endpoints/authors";
 import { listTagOptions, renameTag, mergeTag, deleteTag } from "../api/endpoints/tags";
@@ -190,7 +191,7 @@ export default function EntityAdminPanel({
   };
 
   const handleDelete = () => {
-    if (bookCount > 0) return;
+    if (!hasNoBooks(bookCount)) return;
     setConfirmAction({
       message: `Удалить ${label} "${currentName}"? Это действие необратимо.`,
       label: "Удалить",
@@ -215,7 +216,7 @@ export default function EntityAdminPanel({
     });
   };
 
-  const canDelete = bookCount === 0;
+  const canDelete = hasNoBooks(bookCount);
 
   return (
     <div style={panelStyle}>

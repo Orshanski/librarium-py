@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { http, HttpResponse } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { screen, waitFor, within } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useAuth } from "@/auth";
 import { LOOKS, lookOf } from "@/test/looks";
@@ -109,16 +109,6 @@ describe("кнопка «Удалить пустые»", () => {
 
     expect(screen.queryByTestId("confirm-dialog-submit")).not.toBeInTheDocument();
     expect(bodies).toEqual([]);
-  });
-
-  it("окно стоит вне шапки: иначе боковая панель окажется поверх затемнения", async () => {
-    renderWithProviders(
-      <div data-testid="header"><DeleteEmptyButton kind="author" records={records} /></div>,
-    );
-    await userEvent.click(await openButton());
-
-    expect(within(screen.getByTestId("header")).queryByTestId("confirm-dialog-submit")).not.toBeInTheDocument();
-    expect(confirmButton()).toBeInTheDocument();
   });
 
   it("пока идёт удаление, кнопка неактивна", async () => {

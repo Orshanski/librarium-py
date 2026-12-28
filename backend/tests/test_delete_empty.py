@@ -72,6 +72,7 @@ def test_bad_body_is_rejected(admin_client, kind, body):
     assert admin_client.post(f"/api/{kind}/delete-empty", json=body).status_code == 422
 
 
+# Ловит: адрес пачки включён и у жанров.
 def test_tags_have_no_such_address(admin_client, db):
     tag_id = db.execute("INSERT INTO tags (name) VALUES ('Empty tag')").lastrowid
     db.commit()
@@ -120,6 +121,7 @@ def _filter_cases(db) -> list[tuple[str, dict]]:
 
 
 # На этом держится «кнопки нет при включённом фильтре»: сайт считает пустые по ответу списка.
+# Ловит: условие фильтра по жанру, языку или автору пропускает записи без книг.
 def test_filtered_lists_have_no_empty_records(admin_client, db):
     empty = {kind: _add_empty(db, kind, "Empty one") for kind in KINDS}
     # series.tagIds требует серию, у книги которой есть жанр.

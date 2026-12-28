@@ -53,7 +53,9 @@ def register_entity_crud(
     register_get: bool = True,
     register_delete_empty: bool = False,
 ) -> None:
-    """Register up to 4 shared CRUD endpoints on ``router`` (3 when ``register_get=False``).
+    """Register the shared CRUD endpoints on ``router``: up to 5.
+
+    ``register_get`` and ``register_delete_empty`` switch off or on one each.
 
     Required service functions (всегда, независимо от ``register_get``):
       - ``rename_<label>(db, id, name) → bool``

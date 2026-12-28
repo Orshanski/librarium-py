@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../../auth";
-import { colors, fonts, layout } from "../../theme";
+import { colors, fonts, headerButtonSize, layout } from "../../theme";
 import SmartFilterBar from "../smart-filter-bar";
 import SortSelect from "../sort-select";
 import { PageHeaderProps } from "../page-header.types";
@@ -161,17 +161,12 @@ export default function DesktopPageHeader({
             <Link
               to="/upload"
               style={{
-                height: 28,
-                padding: "0 12px",
-                fontSize: 13,
-                fontFamily: "inherit",
-                borderRadius: 16,
+                ...headerButtonSize,
                 border: `1px solid ${colors.accent}`,
                 backgroundColor: colors.accent,
                 color: colors.sidebar,
                 textDecoration: "none",
                 fontWeight: 600,
-                whiteSpace: "nowrap",
                 display: "inline-flex",
                 alignItems: "center",
                 boxSizing: "border-box",

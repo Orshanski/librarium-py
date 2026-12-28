@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { buttonLook, colors, dialogSurface } from "../theme";
 
 export default function ConfirmDialog({
@@ -14,7 +15,8 @@ export default function ConfirmDialog({
   /** Что именно затронет действие; список прокручивается сам. */
   items?: { id: number; name: string }[];
 }>) {
-  return (
+  // В document.body: внутри чужого слоя затемнение не накрыло бы всё, что выше него.
+  return createPortal(
     <>
       <div onClick={onCancel} style={{ position: "fixed", inset: 0, backgroundColor: "rgba(0,0,0,0.6)", zIndex: 300 }} />
       <div style={{
@@ -50,6 +52,7 @@ export default function ConfirmDialog({
           </button>
         </div>
       </div>
-    </>
+    </>,
+    document.body,
   );
 }

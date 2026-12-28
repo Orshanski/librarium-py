@@ -197,6 +197,12 @@ describe("AuthorsPage", () => {
 
     renderWithProviders(<AuthorsPage />);
 
-    expect(await screen.findByRole("button", { name: "Удалить пустые (1)" })).toBeInTheDocument();
+    const button = await screen.findByRole("button", { name: "Удалить пустые (1)" });
+    // Ловит: кнопки строки шапки разошлись в размере.
+    for (const element of [button, screen.getByRole("link", { name: "Загрузить" })]) {
+      expect(element.style).toMatchObject({
+        height: "28px", padding: "0px 12px", fontSize: "13px", borderRadius: "16px", whiteSpace: "nowrap",
+      });
+    }
   });
 });

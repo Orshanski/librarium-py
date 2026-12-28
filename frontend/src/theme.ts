@@ -65,6 +65,16 @@ export const pillLook = {
   unselected: { background: "rgba(255, 255, 255, 0.06)", border: `1px solid ${colors.border}`, color: colors.textSecondary },
 };
 
+/** Размер кнопки в строке шапки страницы. */
+export const headerButtonSize = {
+  height: 28,
+  padding: "0 12px",
+  fontSize: 13,
+  fontFamily: "inherit",
+  borderRadius: 16,
+  whiteSpace: "nowrap" as const,
+};
+
 export const fonts = {
   display: "'Cormorant Garamond', Georgia, serif",
   body: "'IBM Plex Sans', -apple-system, sans-serif",
