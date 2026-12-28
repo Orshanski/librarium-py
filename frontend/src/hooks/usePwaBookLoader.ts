@@ -50,7 +50,7 @@ export function autoSaveOfflineBook(bookId: number, format: string, blob: Blob, 
   return (async () => {
     let cover: Blob;
     try {
-      cover = await getCover(bookId, true);
+      cover = await getCover(bk.coverPath);
     } catch {
       console.warn("Failed to fetch cover for offline save");
       return;

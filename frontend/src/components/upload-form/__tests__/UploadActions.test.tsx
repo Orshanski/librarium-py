@@ -46,6 +46,20 @@ describe("UploadActions", () => {
     expect(screen.getByRole("button", { name: /Сохранить всё/ })).toBeDisabled();
   });
 
+  it("недоступная кнопка выглядит одинаково при любой причине, доступная — иначе", () => {
+    const look = (props: Partial<typeof baseProps>) => {
+      const { unmount } = renderWithProviders(<UploadActions {...baseProps} readyCount={2} {...props} />);
+      const { backgroundColor, color, cursor } = screen.getByRole("button", { name: /Сохранить всё/ }).style;
+      unmount();
+      return { backgroundColor, color, cursor };
+    };
+    const disabled = look({ readyCount: 0 });
+    expect(look({ uploading: true })).toEqual(disabled);
+    expect(look({ saveDisabledExtra: true })).toEqual(disabled);
+    expect(look({}).backgroundColor).not.toBe(disabled.backgroundColor);
+    expect(look({}).cursor).toBe("pointer");
+  });
+
   it("save click → onSave", async () => {
     const onSave = vi.fn();
     renderWithProviders(<UploadActions {...baseProps} readyCount={2} onSave={onSave} />);

@@ -9,6 +9,7 @@ import { readOriginFromState } from "../components/breadcrumb-origin";
 import { colors } from "../theme";
 import type { BookDetail, BookFormat } from "../types";
 import { getBook, updateBook, type BookFileInfo, type BookIdentifier } from "@/api/endpoints/books";
+import { fullCoverUrl } from "@/api/endpoints/covers";
 import { listFilterOptions, listPublishers } from "@/api/endpoints/filters";
 import { metadataCache, useCachedResource } from "@/cache";
 import { NotFoundError } from "@/api/errors";
@@ -119,12 +120,7 @@ export default function BookEditPage() {
   const currentBook = book;
 
   const isbn = identifiers.find((i) => i.type === "isbn")?.value || null;
-  // Detail/edit pages render the full-resolution cover (?full=1). Backend
-  // wire coverPath is the list/card variant; override for display only.
-  const bookData: BookDetail = {
-    ...currentBook,
-    coverPath: `/api/covers/${currentBook.id}?full=1&t=${currentBook.updatedAt}`,
-  };
+  const bookData: BookDetail = { ...currentBook, coverPath: fullCoverUrl(currentBook.coverPath) };
   const editFormats: BookFormat[] = files.map((f) => ({ format: f.format, size: formatSize(f.fileSize ?? 0) }));
 
   async function handleSave(data: BookSavePayload) {

@@ -12,6 +12,7 @@ import { readOriginFromState } from "../components/breadcrumb-origin";
 import { colors, fonts } from "../theme";
 import { useIsMobile } from "../responsive";
 import { getBook } from "../api/endpoints/books";
+import { fullCoverUrl } from "../api/endpoints/covers";
 import { getSimilar } from "../api/endpoints/similar";
 import { NotFoundError } from "@/api/errors";
 import type { BookDetail } from "../types";
@@ -82,7 +83,7 @@ export default function SimilarBooksPage() {
           }}
         >
           <img
-            src={`/api/covers/${book.id}?full=1`}
+            src={fullCoverUrl(book.coverPath)}
             alt={book.title}
             style={{
               width: isMobile ? 56 : 80,

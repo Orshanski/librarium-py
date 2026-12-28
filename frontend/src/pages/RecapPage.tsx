@@ -12,6 +12,7 @@ import { readOriginFromState } from "../components/breadcrumb-origin";
 import { colors, fonts, layout } from "../theme";
 import { useIsMobile } from "../responsive";
 import { getBook } from "../api/endpoints/books";
+import { fullCoverUrl } from "../api/endpoints/covers";
 import { fetchRecap, type RecapDocument } from "../api/endpoints/recap";
 import { NotFoundError } from "@/api/errors";
 import { metadataCache, useCachedResource } from "@/cache";
@@ -320,7 +321,7 @@ export default function RecapPage() {
         }}
       >
         <img
-          src={`/api/covers/${book.id}?full=1`}
+          src={fullCoverUrl(book.coverPath)}
           alt={book.title}
           style={{
             width: isMobile ? 56 : 80,

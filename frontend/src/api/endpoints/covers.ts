@@ -1,4 +1,4 @@
-import { client, type ClientQuery } from "../client";
+import { client } from "../client";
 import type { OkResponse } from "../types";
 
 export interface CoverUploadResponse {
@@ -6,10 +6,17 @@ export interface CoverUploadResponse {
   tempCoverUrl: string;
 }
 
-export function getCover(id: number, full?: boolean, signal?: AbortSignal): Promise<Blob> {
-  const query: ClientQuery = {};
-  if (full) query.full = 1;
-  return client<Blob>("GET", `/api/covers/${id}`, { query, blob: true, signal });
+/** Обложка в полном размере; `coverPath` — адрес от сервера, метка времени в нём меняется вместе с книгой. */
+export function fullCoverUrl(coverPath: string): string {
+  if (!coverPath) return coverPath;
+  const [path, query] = coverPath.split("?");
+  const params = new URLSearchParams(query);
+  params.set("full", "1");
+  return `${path}?${params}`;
+}
+
+export function getCover(coverPath: string): Promise<Blob> {
+  return client<Blob>("GET", fullCoverUrl(coverPath), { blob: true });
 }
 
 export function uploadCover(

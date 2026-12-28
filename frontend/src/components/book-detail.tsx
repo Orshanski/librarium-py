@@ -57,7 +57,7 @@ export default function BookDetail({
         );
       },
       async () => {
-        return getCover(book.id, true);
+        return getCover(book.coverPath);
       },
     );
   }, [book, toggleOffline]);

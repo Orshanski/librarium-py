@@ -35,7 +35,8 @@ export default function UploadActions({
     );
   }
 
-  const disabled = readyCount === 0 || uploading || saving || saveDisabledExtra;
+  const nothingToSave = readyCount === 0 || uploading || saveDisabledExtra;
+  const disabled = nothingToSave || saving;
   return (
     <div style={{ display: "flex", gap: 12, marginTop: 8 }}>
       <button
@@ -44,9 +45,9 @@ export default function UploadActions({
         style={{
           padding: "10px 28px", fontSize: 14, fontFamily: "inherit", borderRadius: 6,
           border: "none",
-          backgroundColor: readyCount > 0 && !uploading ? colors.accent : colors.border,
-          color: readyCount > 0 && !uploading ? colors.sidebar : colors.textDim,
-          cursor: readyCount > 0 && !uploading && !saving ? "pointer" : "default",
+          backgroundColor: nothingToSave ? colors.border : colors.accent,
+          color: nothingToSave ? colors.textDim : colors.sidebar,
+          cursor: disabled ? "default" : "pointer",
           fontWeight: 600, opacity: saving ? 0.7 : 1,
         }}
       >

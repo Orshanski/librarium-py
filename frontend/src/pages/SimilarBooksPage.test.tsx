@@ -16,7 +16,7 @@ const mockBook = {
   tags: [],
   rating: null,
   language: "en",
-  coverPath: null,
+  coverPath: "/api/covers/42?t=7",
   description: null,
   publisher: null,
   pubDate: null,
@@ -59,6 +59,8 @@ describe("SimilarBooksPage", () => {
       expect(screen.getByText("Foundation")).toBeInTheDocument();
     });
     expect(screen.getAllByText("Dune").length).toBeGreaterThan(0);
+    // Метка времени: без неё после замены до часа видна прежняя обложка.
+    expect(screen.getByAltText("Dune")).toHaveAttribute("src", "/api/covers/42?t=7&full=1");
   });
 
   it("404 on base book: shows error UI when getBook throws NotFoundError", async () => {

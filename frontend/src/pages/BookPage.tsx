@@ -8,6 +8,7 @@ import { readOriginFromState } from "../components/breadcrumb-origin";
 import { colors } from "../theme";
 import type { Book, BookFormat } from "../types";
 import { getBook, listBooks, type BookFileInfo, type BookIdentifier } from "@/api/endpoints/books";
+import { fullCoverUrl } from "@/api/endpoints/covers";
 import { NotFoundError } from "@/api/errors";
 import { formatSize } from "@/utils/format-size";
 import { useOfflineBookIds } from "../hooks/useOfflineBookIds";
@@ -93,12 +94,7 @@ export default function BookPage() {
   }
 
   const isbn = identifiers.find((i) => i.type === "isbn")?.value || null;
-  // Backend coverPath is /api/covers/{id}?t=<updated_at>; detail page needs the
-  // full-resolution variant (?full=1). Override the wire coverPath for display.
-  const detailBook = {
-    ...book,
-    coverPath: `/api/covers/${book.id}?full=1&t=${book.updatedAt}`,
-  };
+  const detailBook = { ...book, coverPath: fullCoverUrl(book.coverPath) };
   const formats: BookFormat[] = files.map((f) => ({ format: f.format, size: formatSize(f.fileSize ?? 0) }));
 
   return (

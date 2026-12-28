@@ -127,6 +127,15 @@ describe("RecapPage", () => {
     expect(screen.getAllByTestId("recap-person")).toHaveLength(2);
   });
 
+  it("обложка берётся по адресу сервера с меткой времени", async () => {
+    server.use(
+      http.get("/api/books/42", () =>
+        HttpResponse.json({ book: { ...BOOK, coverPath: "/api/covers/42?t=7" }, files: [], identifiers: [] })),
+    );
+    renderPage();
+    expect(await screen.findByAltText("Черная Призма")).toHaveAttribute("src", "/api/covers/42?t=7&full=1");
+  });
+
   it("сообщает, что рекапа нет, если книга без него", async () => {
     server.use(
       http.get("/api/books/42", () =>
