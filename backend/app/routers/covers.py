@@ -9,7 +9,7 @@ from ..config import MAX_COVER_SIZE
 from ..database import db_session
 from ..dtos import OkResponse
 from ..dtos.covers import CoverUploadResponse
-from ..exceptions import BadInputError
+from ..file_size import too_large
 from ..services import cover_service
 from ._file_responses import cover_response
 from ._validators import TempIdStr
@@ -40,7 +40,7 @@ async def upload_cover(
     size = file.file.tell()
     file.file.seek(0)
     if size > MAX_COVER_SIZE:
-        raise BadInputError("Файл обложки слишком большой")
+        raise too_large("Файл обложки", size, MAX_COVER_SIZE)
 
     content = await file.read()
     temp_url = cover_service.upload_temp(db, book_id, content, file.content_type or "")

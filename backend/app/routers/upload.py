@@ -4,8 +4,8 @@ import sqlite3
 
 from fastapi import APIRouter, Depends, File, UploadFile
 
+from .. import config
 from ..auth import CurrentUser, require_admin
-from ..config import MAX_BOOK_SIZE
 from ..database import db_session
 from ..dtos import OkResponse
 from ..dtos.upload import (
@@ -13,6 +13,7 @@ from ..dtos.upload import (
 )
 from ..events import EventScope, publish_domain_event_after_commit
 from ..exceptions import BadInputError
+from ..file_size import too_large
 from ..logging_utils import safe as safe_log
 from ..services import book_service
 from ..services.book_file_writer import BOOK_EXTENSIONS
@@ -41,8 +42,8 @@ async def upload_file(
     file.file.seek(0, 2)
     size = file.file.tell()
     file.file.seek(0)
-    if size > MAX_BOOK_SIZE:
-        raise BadInputError(f"Файл слишком большой (макс. {MAX_BOOK_SIZE // 1024 // 1024} МБ)")
+    if size > config.MAX_BOOK_SIZE:
+        raise too_large("Файл", size, config.MAX_BOOK_SIZE)
 
     content = await file.read()
     result = await upload_and_parse(db, content, filename)

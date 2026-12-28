@@ -12,7 +12,7 @@ through this helper instead of a bare ``zf.read``.
 import zipfile
 
 from . import config
-from .exceptions import BadInputError
+from .file_size import too_large
 
 
 def safe_zip_read(zf: zipfile.ZipFile, name: str, max_size: int | None = None) -> bytes:
@@ -28,8 +28,5 @@ def safe_zip_read(zf: zipfile.ZipFile, name: str, max_size: int | None = None) -
         max_size = config.MAX_BOOK_SIZE
     info = zf.getinfo(name)
     if info.file_size > max_size:
-        raise BadInputError(
-            f"Запись в архиве слишком большая: {name} "
-            f"({info.file_size} байт, макс. {max_size})"
-        )
+        raise too_large(f"Файл в архиве {name}", info.file_size, max_size)
     return zf.read(name)

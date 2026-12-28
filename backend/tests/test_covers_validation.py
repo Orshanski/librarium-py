@@ -152,12 +152,12 @@ class TestCoverEdgeCases:
         assert resp.status_code == 422
 
     def test_oversized_cover_rejected(self, admin_client):
-        with patch("app.routers.covers.MAX_COVER_SIZE", 100):
+        with patch("app.routers.covers.MAX_COVER_SIZE", 2048):
             resp = admin_client.post(
                 "/api/books/2/cover",
-                files={"file": ("big.jpg", make_jpeg(200, 200), "image/jpeg")},
+                files={"file": ("big.jpg", b"x" * 5120, "image/jpeg")},
             )
-        assert_error(resp, 400)
+        assert_error(resp, 400, message_matches="Файл обложки слишком большой: 5 КБ, можно не больше 2 КБ")
 
     def test_upload_replaces_previous_temp(self, admin_client):
         first_jpeg = make_jpeg(color="red")

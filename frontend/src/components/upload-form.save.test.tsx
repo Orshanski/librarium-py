@@ -187,7 +187,7 @@ describe("Файл не загрузился", () => {
 
   it("файл больше предела, названного сервером, не отправляется", async () => {
     const sent = await uploadBigFile({ ...ACCOUNT, maxUploadSize: 50 * 1048576 });
-    expect(await screen.findByText("Файл слишком большой: 60.4 MB, можно не больше 50.0 MB")).toBeInTheDocument();
+    expect(await screen.findByText("Файл слишком большой: 60.4 МБ, можно не больше 50.0 МБ")).toBeInTheDocument();
     expect(sent()).toBe(false);
   });
 

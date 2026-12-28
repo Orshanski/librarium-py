@@ -126,7 +126,7 @@ async function readBlobWithProgress(
       onProgress(Math.round((received / total) * 100), received);
     } else {
       // Unknown total — emit percent = -1 as the "no Content-Length" sentinel;
-      // callers render `bytes` directly in MB instead of a percentage.
+      // callers render `bytes` instead of a percentage.
       onProgress(-1, received);
     }
   }
