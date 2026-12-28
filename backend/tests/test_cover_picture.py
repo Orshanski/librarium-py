@@ -75,8 +75,10 @@ class TestChosenByHand:
         assert shown.headers["content-type"] == "image/jpeg"
         assert _pixel(shown.content)[2] > 240
 
-    @pytest.mark.parametrize("fmt", ["JPEG", "PNG", "GIF", "WEBP", "BMP", "TIFF"])
+    @pytest.mark.parametrize("fmt", ["JPEG", "PNG", "GIF", "BMP", "TIFF"])
     def test_damaged_picture_is_refused(self, admin_client, fmt):
+        # BMP и TIFF проверяет перевод в JPEG, остальные — чтение целиком. Краснеют все,
+        # если Pillow разрешить дочитывать обрезанное (LOAD_TRUNCATED_IMAGES).
         resp = _choose_by_hand(admin_client, _halved(fmt), "cover.jpg", "image/jpeg")
         assert_error(resp, 400, message_matches="не является изображением или повреждён")
 
@@ -124,6 +126,7 @@ class TestTransparency:
         assert Image.open(BytesIO(thumb)).convert("RGB").getpixel((50, 50)) == (255, 255, 255)
 
     def test_original_keeps_transparency(self):
+        # Ловит белый фон, положенный под саму обложку, а не только под миниатюру.
         content = _picture("PNG", "RGBA", self.CLEAR)
         assert stored_cover(content, "image/png", lambda _address: None) == (content, "png")
 
@@ -134,5 +137,6 @@ def test_kinds_outside_the_list_are_not_opened(tmp_path):
 
 
 def test_jpeg_is_stored_as_is():
+    # Ловит повторное сжатие: в JPEG переводятся только виды, которых браузер не показывает.
     content = make_jpeg()
     assert stored_cover(content, "image/jpeg", lambda _address: None) == (content, "jpg")

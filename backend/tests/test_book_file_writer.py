@@ -39,6 +39,7 @@ class TestTakenFormats:
     BOOKS = [TempBook("a.fb2", "fb2"), TempBook("a.epub", "epub")]
 
     def test_only_formats_of_the_book(self, db):
+        # Ловит ответ «заняты все присланные», когда у книги занят только один.
         assert taken_formats(db, 1, self.BOOKS) == ["FB2"]
 
     def test_format_being_deleted_is_free(self, db):
