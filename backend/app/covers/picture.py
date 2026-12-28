@@ -41,6 +41,12 @@ class CoverPicture:
     """Прочиталась не вся."""
 
 
+def picture_type(content_type: str | None) -> str | None:
+    """Вид картинки по заголовку Content-Type; None — заголовка нет или прислана не картинка."""
+    media_type = (content_type or "").split(";")[0].strip().lower()
+    return media_type if media_type.startswith("image/") else None
+
+
 def read_cover(data: bytes, media_type: str, linked: LinkedFile = lambda _address: None) -> CoverPicture | None:
     """Обложка, какой она хранится; `media_type` — объявленный вид. None — картинка обложкой быть не может."""
     if media_type == SVG_MEDIA_TYPE or b"<svg" in data[:1024]:

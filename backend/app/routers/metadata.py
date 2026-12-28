@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import Response
 
 from ..auth import CurrentUser, get_current_user
+from ..covers.picture import picture_type
 from ..dtos.metadata import MetadataResultDict, MetadataSearchResponse
 from ..exceptions import BadInputError, ForbiddenError, UpstreamError
 from ..providers import search_metadata
@@ -77,10 +78,10 @@ def _fetch_cover_content(url: str) -> Response:
 
         if resp.status_code != 200:
             raise _UpstreamStatusForward(resp.status_code)
-        content_type = resp.headers.get("Content-Type", "image/jpeg").split(";")[0].strip()
-        if not content_type.startswith("image/"):
+        media_type = picture_type(resp.headers.get("Content-Type"))
+        if media_type is None:
             raise BadInputError("Response is not an image")
-        return Response(content=resp.content, media_type=content_type)
+        return Response(content=resp.content, media_type=media_type)
 
     raise UpstreamError("Too many redirects")
 

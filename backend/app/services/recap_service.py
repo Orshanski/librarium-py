@@ -8,6 +8,7 @@ from ..config import LIBRARY_DIR, MAX_RECAP_SIZE
 from ..dal import books as books_dal
 from ..dtos.recap import RECAP_FORMAT_VERSION
 from ..exceptions import BadInputError
+from ..file_size import too_large
 
 RECAP_FILENAME = "recap.json"
 _TEMP_PREFIX = "recap.tmp."
@@ -43,8 +44,9 @@ def save_recap(db: sqlite3.Connection, book_id: int, document: dict) -> None:
     books_dal.require_book(db, book_id)
 
     body = json.dumps(document, ensure_ascii=False)
-    if len(body.encode("utf-8")) > MAX_RECAP_SIZE:
-        raise BadInputError("Документ рекапа слишком большой")
+    size = len(body.encode("utf-8"))
+    if size > MAX_RECAP_SIZE:
+        raise too_large("Документ рекапа", size, MAX_RECAP_SIZE)
 
     book_dir = _book_dir(book_id)
     os.makedirs(book_dir, exist_ok=True)

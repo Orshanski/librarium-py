@@ -102,6 +102,22 @@ class TestCoverProxy:
 
     @patch("app.routers.metadata.is_safe_url", return_value=True)
     @patch("app.routers.metadata.requests.get")
+    def test_missing_content_type_rejected(self, mock_get, mock_safe, reader_client):
+        mock_get.return_value = FakeResponse(content=b"?", url="https://cv5.litres.ru/img")
+        assert_error(reader_client.get("/api/metadata/cover-proxy",
+                                       params={"url": "https://cv5.litres.ru/img"}), 400)
+
+    @patch("app.routers.metadata.is_safe_url", return_value=True)
+    @patch("app.routers.metadata.requests.get")
+    def test_content_type_case_does_not_matter(self, mock_get, mock_safe, reader_client):
+        mock_get.return_value = FakeResponse(
+            content=b"?", headers={"Content-Type": "Image/JPEG; charset=binary"}, url="https://cv5.litres.ru/img",
+        )
+        resp = reader_client.get("/api/metadata/cover-proxy", params={"url": "https://cv5.litres.ru/img"})
+        assert (resp.status_code, resp.headers["content-type"]) == (200, "image/jpeg")
+
+    @patch("app.routers.metadata.is_safe_url", return_value=True)
+    @patch("app.routers.metadata.requests.get")
     def test_network_error_returns_502(self, mock_get, mock_safe, reader_client):
         mock_get.side_effect = ConnectionError("timeout")
         assert_error(reader_client.get("/api/metadata/cover-proxy",

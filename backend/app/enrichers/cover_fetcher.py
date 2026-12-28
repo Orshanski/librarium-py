@@ -2,7 +2,7 @@ import logging
 
 import httpx
 
-from ..covers.picture import stored_cover
+from ..covers.picture import picture_type, stored_cover
 from ..ssrf import is_safe_url
 from ..logging_utils import safe as safe_log
 
@@ -48,17 +48,13 @@ def _check_size_header(response: httpx.Response, url: str) -> bool:
 
 def _picture_type(response: httpx.Response, url: str) -> str | None:
     """Content-Type ответа; None — его нет или это не картинка."""
-    content_type = response.headers.get("content-type", "").split(";")[0].strip().lower()
-    if not content_type:
+    header = response.headers.get("content-type")
+    media_type = picture_type(header)
+    if not header:
         log.warning("Missing content-type header for %s", safe_log(str(url)))
-        return None
-    if not content_type.startswith("image/"):
-        log.warning(
-            "Unsupported content-type for %s: %s",
-            safe_log(str(url)), safe_log(str(content_type)),
-        )
-        return None
-    return content_type
+    elif media_type is None:
+        log.warning("Unsupported content-type for %s: %s", safe_log(str(url)), safe_log(str(header)))
+    return media_type
 
 
 def _stream_with_cap(response: httpx.Response, url: str) -> bytes | None:
