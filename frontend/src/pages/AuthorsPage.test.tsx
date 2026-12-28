@@ -182,4 +182,21 @@ describe("AuthorsPage", () => {
       await waitFor(() => expect(urls[urls.length - 1]).toBe(""));
     });
   });
+
+  it("кнопка «Удалить пустые» считает авторов без книг из списка", async () => {
+    server.use(
+      http.get("/api/authors", () =>
+        HttpResponse.json({
+          authors: [
+            { id: 1, name: "Frank Herbert", bookCount: 6, tags: [] },
+            { id: 2, name: "Кенин", bookCount: 0, tags: [] },
+          ],
+        }),
+      ),
+    );
+
+    renderWithProviders(<AuthorsPage />);
+
+    expect(await screen.findByRole("button", { name: "Удалить пустые (1)" })).toBeInTheDocument();
+  });
 });

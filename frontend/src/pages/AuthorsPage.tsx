@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { Link, useLocation } from "react-router-dom";
 
 import PageHeader from "../components/page-header";
+import DeleteEmptyButton from "../components/delete-empty-button";
 import LoadFailureNotice from "../components/load-failure-notice";
 import { useFilterParams } from "../hooks/useFilterParams";
 import { pluralizeBooks } from "../utils/pluralize";
@@ -51,6 +52,7 @@ export default function AuthorsPage() {
         onSelectionChange={onSelectionChange}
         onClearAll={clearAllFilters}
         showUpload
+        actionSlot={<DeleteEmptyButton kind="author" records={authors} />}
       />
 
       {loading && (

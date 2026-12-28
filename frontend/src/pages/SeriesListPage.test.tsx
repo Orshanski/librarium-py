@@ -118,4 +118,24 @@ describe("SeriesListPage", () => {
     expect(screen.getByTestId("loc").textContent).toBe("/series");
     await waitFor(() => expect(urls[urls.length - 1]).toBe(""));
   });
+
+  it("окно «Удалить пустые» перечисляет серии в порядке страницы", async () => {
+    server.use(
+      http.get("/api/series", () =>
+        HttpResponse.json({
+          series: [
+            { id: 1, name: "Торин", authors: [], bookCount: 0 },
+            { id: 2, name: "Архив", authors: [], bookCount: 3 },
+            { id: 3, name: "Великие романы", authors: [], bookCount: 0 },
+          ],
+        }),
+      ),
+    );
+
+    renderWithProviders(<SeriesListPage />);
+    await userEvent.click(await screen.findByRole("button", { name: "Удалить пустые (2)" }));
+
+    const list = screen.getByTestId("confirm-dialog-items");
+    expect([...list.children].map((row) => row.textContent)).toEqual(["Великие романы", "Торин"]);
+  });
 });

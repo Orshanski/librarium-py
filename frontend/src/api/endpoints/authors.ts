@@ -47,3 +47,7 @@ export function mergeAuthor(id: number, sourceId: number): Promise<OkResponse> {
 export function deleteAuthor(id: number): Promise<OkResponse> {
   return client<OkResponse>("DELETE", `/api/authors/${id}`);
 }
+
+export function deleteEmptyAuthors(ids: number[]): Promise<OkResponse> {
+  return client<OkResponse>("POST", "/api/authors/delete-empty", { body: { ids } });
+}

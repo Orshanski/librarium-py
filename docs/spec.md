@@ -192,11 +192,13 @@ Cover replace goes through `POST /api/books/{id}/cover`, which returns `coverTem
 | PUT | /api/authors/{id} | admin | Update author name/sort_name |
 | POST | /api/authors/{id}/merge | admin | Merge author into another |
 | DELETE | /api/authors/{id} | admin | Delete author (if no books) |
+| POST | /api/authors/delete-empty | admin | Delete the listed authors (`ids`) that have no books; the others are kept |
 | GET | /api/series | yes | List with book counts, filters; includes series without books (`bookCount=0`, `authors=[]`) |
 | GET | /api/series/{id} | yes | Detail + ordered books |
 | PUT | /api/series/{id} | admin | Update series name/sort_name |
 | POST | /api/series/{id}/merge | admin | Merge series into another |
 | DELETE | /api/series/{id} | admin | Delete series (if no books) |
+| POST | /api/series/delete-empty | admin | Delete the listed series (`ids`) that have no books; the others are kept |
 | GET | /api/tags/cloud | yes | Tag cloud with book counts; includes tags without books (`bookCount=0`) |
 | GET | /api/tags/{id} | yes | Detail + books with filters |
 | PUT | /api/tags/{id} | admin | Rename tag |
@@ -204,6 +206,8 @@ Cover replace goes through `POST /api/books/{id}/cover`, which returns `coverTem
 | DELETE | /api/tags/{id} | admin | Delete tag (if no books) |
 
 Authors, series, and tags are library-scoped metadata directories, not only projections of currently attached books. Manually-created empty entities remain visible in the top-level directory views and tag cloud with `bookCount=0`. Book-backed filters still narrow through `books b`; empty entities only survive the user hidden-book scope via the explicit `b.id IS NULL OR ...` guard in `build_book_where`.
+
+The desktop author and series lists show an admin the button «Удалить пустые (N)», where N counts the listed records without books. It opens a confirmation with their names and deletes exactly those. A filtered list holds no empty records, so the button is absent while any filter is on.
 
 ### Shelves
 

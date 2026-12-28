@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { Link, useLocation } from "react-router-dom";
 
 import PageHeader from "../components/page-header";
+import DeleteEmptyButton from "../components/delete-empty-button";
 import LoadFailureNotice from "../components/load-failure-notice";
 import { useFilterParams } from "../hooks/useFilterParams";
 import { selectedToApiParams } from "../api/filter-params";
@@ -55,6 +56,7 @@ export default function SeriesListPage() {
         onSelectionChange={onSelectionChange}
         onClearAll={clearAllFilters}
         showUpload
+        actionSlot={<DeleteEmptyButton kind="series" records={sorted} />}
       />
 
       {loading && (
