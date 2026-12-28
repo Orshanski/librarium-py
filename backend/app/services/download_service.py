@@ -1,13 +1,10 @@
 """Book file download — resolve path with traversal guard."""
 import sqlite3
 from dataclasses import dataclass
-from pathlib import Path
 
-from ..config import DB_PATH_PREFIX, LIBRARY_DIR
 from ..dal import books as dal
 from ..exceptions import NotFoundError
-
-_FILE_NOT_FOUND = "Файл книги не найден"
+from .book_folder import stored_path
 
 _MEDIA_TYPES = {
     "FB2": "application/x-fictionbook+xml",
@@ -51,26 +48,12 @@ def resolve_download(db: sqlite3.Connection, book_id: int, fmt: str) -> Download
     if not target:
         raise NotFoundError("У книги нет файла этого формата")
 
-    # file_path в DB — путь вида "data/library/{book_id}/{filename}"
-    # (см. config.db_path_for). Берём часть внутри library и склеиваем с
-    # LIBRARY_DIR — так путь работает одинаково в prod и в тестах, где
-    # DATA_DIR смонтирован под другим именем.
-    try:
-        rel_in_library = Path(target["file_path"]).relative_to(DB_PATH_PREFIX)
-    except ValueError:
-        raise NotFoundError(_FILE_NOT_FOUND)
-    candidate = LIBRARY_DIR / rel_in_library
-
-    try:
-        resolved = candidate.resolve()
-        resolved.relative_to(LIBRARY_DIR.resolve())
-    except (ValueError, OSError):
-        raise NotFoundError(_FILE_NOT_FOUND)
-    if not resolved.is_file():
-        raise NotFoundError(_FILE_NOT_FOUND)
+    path = stored_path(target["file_path"])
+    if path is None:
+        raise NotFoundError("Файл книги не найден")
 
     return DownloadTarget(
-        path=str(resolved),
+        path=path,
         filename=f"{book['title']}.{fmt.lower()}",
         media_type=media_type_for(fmt),
     )

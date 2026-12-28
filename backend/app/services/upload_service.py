@@ -1,14 +1,13 @@
 import asyncio
+import io
 import logging
 import os
 import sqlite3
 import uuid
 import zipfile
-from contextlib import ExitStack
 from dataclasses import dataclass
-from pathlib import Path
 
-from ..config import LIBRARY_DIR, UPLOADS_DIR
+from ..book_formats import BOOK_EXTENSIONS
 from ..dtos.books import BookCreateData, DuplicateHit, DuplicateHitItem
 from ..dtos.upload import CreateBookMetadataIn, CreateBookMetadataOut, UploadParseResponse
 from ..exceptions import BadInputError
@@ -21,18 +20,14 @@ from ..dal.books import (
 )
 from . import cover_service
 from .book_file_writer import (
-    BOOK_EXTENSIONS, TempBook, forget_temp_after_commit, formats_taken_error, place_books, require_stored,
-    taken_formats, temp_books,
+    forget_temp_after_commit, formats_taken_error, place_books, taken_formats, temp_books,
 )
+from .book_folder import change_folder
 from .book_item_builder import cover_url
 from .entity_resolver import resolve_authors, resolve_tags, resolve_series
-from .temp_cleanup import cleanup_old_uploads, find_temp_covers, temp_cover_path
+from .temp_cleanup import cleanup_old_uploads, delete_temp_files, save_temp_book, save_temp_cover, temp_cover
 
 log = logging.getLogger("librarium.services.upload")
-
-
-def _temp_book_path(temp_id: str, ext: str) -> str:
-    return str(UPLOADS_DIR / f"{temp_id}.{ext}")
 
 
 def _is_macos_junk(name: str) -> bool:
@@ -40,16 +35,13 @@ def _is_macos_junk(name: str) -> bool:
     return name.startswith("__MACOSX/") or os.path.basename(name).startswith("._")
 
 
-def _extract_from_zip(content: bytes, temp_id: str) -> tuple[bytes, str, str]:
+def _extract_from_zip(content: bytes) -> tuple[bytes, str, str]:
     """Extract single book file from ZIP. Returns (content, ext, filename_hint).
 
-    Raises ValueError with user-facing error message on failure.
+    Raises BadInputError with user-facing error message on failure.
     """
-    zip_path = str(UPLOADS_DIR / f"{temp_id}.zip")
-    with open(zip_path, "wb") as f:
-        f.write(content)
     try:
-        with open_zip(zip_path) as zf:
+        with open_zip(io.BytesIO(content)) as zf:
             book_files = [
                 n for n in zf.namelist()
                 if not _is_macos_junk(n) and n.rsplit(".", 1)[-1].lower() in BOOK_EXTENSIONS
@@ -64,43 +56,7 @@ def _extract_from_zip(content: bytes, temp_id: str) -> tuple[bytes, str, str]:
             extracted = safe_zip_read(zf, book_name)
     except zipfile.BadZipFile:
         raise BadInputError("Повреждённый ZIP")
-    finally:
-        if os.path.exists(zip_path):
-            os.remove(zip_path)
     return extracted, ext, filename_hint
-
-
-async def _save_temp_book(content: bytes, temp_id: str, ext: str, temp_artifacts: list[str]) -> str:
-    """Write book bytes to a temp file and register it in artifacts. Returns book_path."""
-    book_path = _temp_book_path(temp_id, ext)
-    await asyncio.to_thread(Path(book_path).write_bytes, content)
-    temp_artifacts.append(book_path)
-    return book_path
-
-
-async def _save_cover_if_present(
-    meta: ParsedMetadata, temp_id: str, temp_artifacts: list[str]
-) -> str | None:
-    """Write cover bytes to a temp file if present. Returns cover URL or None."""
-    if meta.cover is None:
-        return None
-    cover_path = temp_cover_path(temp_id, meta.cover.ext)
-    await asyncio.to_thread(Path(cover_path).write_bytes, meta.cover.data)
-    temp_artifacts.append(cover_path)
-    return cover_service.temp_cover_url(temp_id)
-
-
-def _cleanup_temp_artifacts(temp_artifacts: list[str]) -> None:
-    """Remove temp files created during this upload attempt."""
-    for path in temp_artifacts:
-        try:
-            if os.path.exists(path):
-                os.remove(path)
-        except OSError as e:
-            log.warning(
-                "Failed to remove temp artifact %s: %s",
-                safe_log(str(path)), safe_log(e),
-            )
 
 
 def _build_upload_response(
@@ -153,59 +109,48 @@ async def upload_and_parse(db: sqlite3.Connection, content: bytes, filename: str
     ext = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
     temp_id = str(uuid.uuid4())[:8]
     filename_hint = filename
-    temp_artifacts: list[str] = []
 
     # Self-healing orphan GC: снести старые temp'ы до того как положим свои.
     cleanup_old_uploads()
 
     try:
-        # ZIP extraction (sync helper uses open()+zipfile — run off event loop)
         if ext == "zip":
-            content, ext, filename_hint = await asyncio.to_thread(_extract_from_zip, content, temp_id)
+            content, ext, filename_hint = await asyncio.to_thread(_extract_from_zip, content)
 
-        book_path = await _save_temp_book(content, temp_id, ext, temp_artifacts)
+        book_path = await asyncio.to_thread(save_temp_book, temp_id, ext, content)
 
         # Parse + enrich (in thread pool to avoid blocking event loop)
         meta = await asyncio.to_thread(parse_book, book_path, ext)
         meta = await asyncio.to_thread(enrich_metadata, meta, ext, filename_hint, book_path)
         meta.genres = resolve_genres(db, meta.genres)
 
-        temp_cover_url = await _save_cover_if_present(meta, temp_id, temp_artifacts)
+        temp_cover_url = None
+        if meta.cover is not None:
+            await asyncio.to_thread(save_temp_cover, temp_id, meta.cover)
+            temp_cover_url = cover_service.temp_cover_url(temp_id)
         duplicate = _check_duplicate(db, meta.title, meta.authors)
         response = _build_upload_response(meta, temp_id, ext, temp_cover_url, duplicate)
 
     except Exception:
-        _cleanup_temp_artifacts(temp_artifacts)
+        try:
+            delete_temp_files(temp_id)
+        except OSError as e:
+            log.warning("Failed to remove temp files %s: %s", str(temp_id), safe_log(e))
         raise
 
     return response
 
 
-def _temp_cover(temp_id: str) -> str:
-    return require_stored(next(iter(find_temp_covers(temp_id)), None))
-
-
-def _place_files(
-    db: sqlite3.Connection, book_id: int, books: list[TempBook], temp_cover: str | None, stack: ExitStack,
-) -> None:
-    place_books(db, book_id, books, stack)
-    if temp_cover:
-        stack.enter_context(cover_service.first_cover(db, book_id, temp_cover))
-
-
 def create_book(
     db: sqlite3.Connection, temp_ids: list[str], cover_temp_id: str | None, metadata: CreateBookMetadataIn,
 ) -> int:
-    """Create book from uploaded temp files: все файлы, обложка и сведения или ничего.
-
-    Returns book_id.
-    """
+    """Create book from uploaded temp files: все файлы, обложка и сведения или ничего."""
     title = metadata.title.strip()
     if not title:
         raise BadInputError("У книги нет названия")
 
     books = temp_books(temp_ids)
-    temp_cover = _temp_cover(cover_temp_id) if cover_temp_id else None
+    cover = temp_cover(cover_temp_id) if cover_temp_id else None
 
     series_number = None
     if metadata.series_number:
@@ -231,20 +176,12 @@ def create_book(
     }
     book_id = dal_create_book(db, create_data)
 
-    book_dir = LIBRARY_DIR / str(book_id)
-    try:
-        with ExitStack() as stack:
-            _place_files(db, book_id, books, temp_cover, stack)
-            if metadata.isbn:
-                add_book_identifier(db, book_id, "isbn", metadata.isbn)
-    except Exception:
-        # ExitStack rolled back the copies → book_dir is empty. Remove it, otherwise
-        # library/ accumulates orphan dirs from failed create_book attempts: DAL
-        # rollback releases the book_id for the next create, but the empty dir
-        # stays around forever.
-        if book_dir.is_dir() and not any(book_dir.iterdir()):
-            book_dir.rmdir()
-        raise
+    with change_folder(db, book_id) as folder:
+        place_books(db, folder, books)
+        if cover:
+            cover_service.put_cover(db, folder, cover)
+        if metadata.isbn:
+            add_book_identifier(db, book_id, "isbn", metadata.isbn)
 
     forget_temp_after_commit(db, temp_ids)
     return book_id
@@ -269,12 +206,14 @@ def add_formats(
     if not new_books:
         raise formats_taken_error(skipped)
 
-    temp_cover = _temp_cover(cover_temp_id) if cover_temp_id and not has_cover else None
-    with ExitStack() as stack:
-        _place_files(db, book_id, new_books, temp_cover, stack)
+    cover = temp_cover(cover_temp_id) if cover_temp_id and not has_cover else None
+    with change_folder(db, book_id) as folder:
+        place_books(db, folder, new_books)
+        if cover:
+            cover_service.put_cover(db, folder, cover)
 
     forget_temp_after_commit(db, temp_ids)
-    return AddedFormats([book.format for book in new_books], skipped, cover_added=temp_cover is not None)
+    return AddedFormats([book.format for book in new_books], skipped, cover_added=cover is not None)
 
 
 def _check_duplicate(db: sqlite3.Connection, title: str, authors: list[str]) -> DuplicateHit | None:

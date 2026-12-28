@@ -3,68 +3,23 @@
 Порядок у всех один: `temp_books` находит файлы, `place_books` копирует их, `forget_temp_after_commit`
 удаляет временные, когда книга записана.
 """
-import os
+import shutil
 import sqlite3
 from collections.abc import Iterable
-from contextlib import ExitStack
-from dataclasses import dataclass
 
-from ..config import LIBRARY_DIR, UPLOADS_DIR, db_path_for
 from ..dal import books as dal
 from ..database import add_after_commit_hook
-from ..exceptions import BadInputError, ConflictError
-from ..fs_utils import assert_within, copy_with_rollback
+from ..exceptions import ConflictError
 from ..pdf_linearize import linearize_pdf_in_place
-from .temp_cleanup import cleanup_temp_session, find_temp_file
-
-BOOK_EXTENSIONS = {"fb2", "epub", "pdf"}
-
-
-def safe_book_ext(ext: str) -> str:
-    """Расширение из списка поддерживаемых: оно попадает в путь, и любая другая строка вывела бы за папку книги."""
-    ext_lc = (ext or "").lower()
-    if ext_lc not in BOOK_EXTENSIONS:
-        raise BadInputError(f"Unsupported book extension: {ext!r}")
-    return ext_lc
-
-
-def book_dir_and_dst(book_id: int, ext: str) -> tuple[str, str]:
-    """Построить путь к book_dir + dst-файлу `book.{ext}`. Создать book_dir.
-
-    Возвращает `(book_dir, dst)`. Каталог может существовать — `exist_ok=True`.
-    """
-    ext_lc = safe_book_ext(ext)
-    book_dir = str(LIBRARY_DIR / str(book_id))
-    os.makedirs(book_dir, exist_ok=True)
-    dst = os.path.join(book_dir, f"book.{ext_lc}")
-    return book_dir, dst
-
-
-@dataclass(frozen=True)
-class TempBook:
-    """Загруженный файл книги, ещё не попавший в неё."""
-    path: str
-    ext: str
-
-    @property
-    def format(self) -> str:
-        return self.ext.upper()
-
-
-def require_stored(temp_file: str | None) -> str:
-    if temp_file is None:
-        raise BadInputError("Файл больше не хранится на сервере, загрузите его заново")
-    return temp_file
+from .book_folder import FolderChange
+from .temp_cleanup import TempBook, delete_temp_files, temp_book
 
 
 def temp_books(temp_ids: list[str]) -> list[TempBook]:
     """Загруженные файлы по их номерам; в одну книгу — не больше одного файла каждого формата."""
     if len(set(temp_ids)) != len(temp_ids):
         raise ConflictError("Один и тот же файл выбран несколько раз")
-    books: list[TempBook] = []
-    for temp_id in temp_ids:
-        name = require_stored(find_temp_file(temp_id))
-        books.append(TempBook(assert_within(UPLOADS_DIR, UPLOADS_DIR / name), name.rsplit(".", 1)[-1].lower()))
+    books = [temp_book(temp_id) for temp_id in temp_ids]
     formats = [book.format for book in books]
     repeated = next((fmt for fmt in formats if formats.count(fmt) > 1), None)
     if repeated:
@@ -85,38 +40,22 @@ def formats_taken_error(formats: list[str]) -> ConflictError:
     return ConflictError(f"{label} {', '.join(formats)} уже есть")
 
 
-def place_books(db: sqlite3.Connection, book_id: int, books: list[TempBook], stack: ExitStack) -> None:
-    """Скопировать файлы в книгу; откат копий — на `stack`. Временные файлы остаются: они нужны для повтора."""
+def place_books(db: sqlite3.Connection, folder: FolderChange, books: list[TempBook]) -> None:
+    """Скопировать файлы в книгу. Временные остаются: они нужны для повтора."""
     for book in books:
-        dst = assert_within(LIBRARY_DIR, book_dir_and_dst(book_id, book.ext)[1])
-        stack.enter_context(copy_with_rollback(book.path, dst))
-        register_and_linearize(db, book_id, dst, book.ext)
+        def write(target: str, source: TempBook = book) -> None:
+            shutil.copyfile(source.path, target)
+            if source.ext == "pdf":
+                linearize_pdf_in_place(target)
+
+        stored = folder.put_book(book.ext, write)
+        dal.add_book_file(db, folder.book_id, book.format, stored.db_path, stored.size)
 
 
 def forget_temp_after_commit(db: sqlite3.Connection, temp_ids: list[str]) -> None:
     def forget() -> None:
         for temp_id in temp_ids:
-            cleanup_temp_session(temp_id)
+            delete_temp_files(temp_id)
 
     if not add_after_commit_hook(db, forget):
         forget()
-
-
-def register_and_linearize(
-    db: sqlite3.Connection, book_id: int, dst: str, ext: str
-) -> int:
-    """Linearize если PDF, зарегистрировать в DAL, вернуть размер.
-
-    Size измеряется ПОСЛЕ linearize — linearize_pdf_in_place меняет размер PDF,
-    caller'у нужно актуальное значение. `os.path.getsize` делается всегда,
-    даже для non-PDF — caller получает size из единого источника и не
-    дублирует `len(content)` или `os.stat` на своей стороне.
-
-    Без FS rollback: caller управляет откатом через fs_utils.move_with_rollback
-    или write_with_rollback — при DAL-failure rollback сработает автоматически.
-    """
-    if ext == "pdf":
-        linearize_pdf_in_place(dst)
-    file_size = os.path.getsize(dst)
-    dal.add_book_file(db, book_id, ext.upper(), db_path_for(book_id, f"book.{ext}"), file_size)
-    return file_size

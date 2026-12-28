@@ -1,17 +1,18 @@
-"""Lookup и чистка temp-артефактов по temp_id.
+"""Загруженные файлы, ещё не попавшие в книгу: где лежат, как называются, когда удаляются.
 
-Leaf-модуль: импортирует только stdlib + app.config. upload_service и
-routers/upload.py импортируют отсюда find_temp_file / find_temp_covers /
-cleanup_temp_session. Плюс lazy orphan-GC `cleanup_old_uploads`, который
-зовут upload-пути в начале своей работы (self-healing без scheduler/cron).
+Обложка, выбранная в правке, хранится под номером своей книги.
 """
 import logging
 import os
-import re
 import time
 from contextlib import suppress
+from dataclasses import dataclass
 
+from ..book_formats import BOOK_EXTENSIONS
 from ..config import UPLOADS_DIR
+from ..covers.picture import COVER_MEDIA_TYPES, CoverPicture
+from ..exceptions import BadInputError
+from ..fs_utils import assert_within
 
 log = logging.getLogger("librarium.services.temp_cleanup")
 
@@ -22,40 +23,79 @@ log = logging.getLogger("librarium.services.temp_cleanup")
 _GRACE_SECONDS = 3600
 
 
-def find_temp_file(temp_id: str) -> str | None:
-    """Найти temp-файл по точному совпадению: `{temp_id}.{ext}`."""
-    pattern = re.compile(rf"^{re.escape(temp_id)}\.(\w+)$")
-    for f in os.listdir(str(UPLOADS_DIR)):
-        if pattern.match(f):
-            return f
+@dataclass(frozen=True)
+class TempBook:
+    path: str
+    ext: str
+
+    @property
+    def format(self) -> str:
+        return self.ext.upper()
+
+
+@dataclass(frozen=True)
+class TempCover:
+    path: str
+    ext: str
+
+
+def _book_path(temp_id: str, ext: str) -> str:
+    return assert_within(UPLOADS_DIR, UPLOADS_DIR / f"{temp_id}.{ext}")
+
+
+def _cover_path(temp_id: str, ext: str) -> str:
+    return assert_within(UPLOADS_DIR, UPLOADS_DIR / f"{temp_id}-cover.{ext}")
+
+
+def save_temp_book(temp_id: str, ext: str, content: bytes) -> str:
+    path = _book_path(temp_id, ext)
+    with open(path, "wb") as f:
+        f.write(content)
+    return path
+
+
+def save_temp_cover(temp_id: str, cover: CoverPicture) -> None:
+    """Сохранить обложку вместо прежней с тем же номером."""
+    delete_temp_cover(temp_id)
+    with open(_cover_path(temp_id, cover.ext), "wb") as f:
+        f.write(cover.data)
+
+
+def temp_book(temp_id: str) -> TempBook:
+    for ext in BOOK_EXTENSIONS:
+        path = _book_path(temp_id, ext)
+        if os.path.isfile(path):
+            return TempBook(path, ext)
+    raise BadInputError("Файл больше не хранится на сервере, загрузите его заново")
+
+
+def find_temp_cover(temp_id: str) -> TempCover | None:
+    for ext in COVER_MEDIA_TYPES:
+        path = _cover_path(temp_id, ext)
+        if os.path.isfile(path):
+            return TempCover(path, ext)
     return None
 
 
-def temp_cover_path(temp_id: str, ext: str) -> str:
-    return str(UPLOADS_DIR / f"{temp_id}-cover.{ext}")
+def temp_cover(temp_id: str) -> TempCover:
+    cover = find_temp_cover(temp_id)
+    if cover is None:
+        raise BadInputError("Новая обложка больше не хранится на сервере, выберите её заново")
+    return cover
 
 
-def find_temp_covers(temp_id: str) -> list[str]:
-    """Найти temp-cover файлы: `{temp_id}-cover.{ext}`."""
-    pattern = re.compile(rf"^{re.escape(temp_id)}-cover\.(\w+)$")
-    return [f for f in os.listdir(str(UPLOADS_DIR)) if pattern.match(f)]
-
-
-def cleanup_temp_session(temp_id: str) -> None:
-    """Удалить все temp-артефакты сессии: `{temp_id}.{ext}` + `{temp_id}-cover.{ext}`.
-
-    Идемпотентна: повторный вызов на уже очищенной сессии — no-op. Не
-    потокобезопасна в смысле коллизии temp_id (8-char uuid, практически
-    невозможно). `suppress(FileNotFoundError)` защищает от race между
-    `find_*` и `os.remove`.
-    """
-    book_file = find_temp_file(temp_id)
-    if book_file:
+def delete_temp_files(temp_id: str) -> None:
+    """Удалить книгу и обложку с этим номером; уже удалённое — не ошибка."""
+    for ext in BOOK_EXTENSIONS:
         with suppress(FileNotFoundError):
-            os.remove(str(UPLOADS_DIR / book_file))
-    for f in find_temp_covers(temp_id):
+            os.remove(_book_path(temp_id, ext))
+    delete_temp_cover(temp_id)
+
+
+def delete_temp_cover(temp_id: str) -> None:
+    for ext in COVER_MEDIA_TYPES:
         with suppress(FileNotFoundError):
-            os.remove(str(UPLOADS_DIR / f))
+            os.remove(_cover_path(temp_id, ext))
 
 
 def cleanup_old_uploads() -> int:

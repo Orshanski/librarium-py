@@ -12,6 +12,7 @@ through this helper instead of a bare ``zf.read``.
 import zipfile
 import zlib
 from pathlib import Path
+from typing import IO
 
 from . import config
 from .file_size import too_large
@@ -22,10 +23,10 @@ from .file_size import too_large
 _UNREADABLE = (zlib.error, EOFError, RuntimeError, ValueError)
 
 
-def open_zip(path: str | Path) -> zipfile.ZipFile:
+def open_zip(archive: str | Path | IO[bytes]) -> zipfile.ZipFile:
     """Открыть архив; нечитаемый — ``zipfile.BadZipFile``."""
     try:
-        return zipfile.ZipFile(path)
+        return zipfile.ZipFile(archive)
     except _UNREADABLE as e:
         raise zipfile.BadZipFile(f"Cannot open archive: {e}") from e
 

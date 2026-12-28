@@ -176,7 +176,7 @@ class TestBookServiceUpdateBook:
             ).fetchall()]
             assert "EPUB" in formats
         finally:
-            # Cleanup: если тест упал до `cleanup_temp_session`, убрать temp руками.
+            # Cleanup: если тест упал до удаления временных файлов, убрать temp руками.
             if temp_path.exists():
                 temp_path.unlink()
 
@@ -186,16 +186,6 @@ class TestBookServiceUpdateBook:
             "SELECT format FROM book_files WHERE book_id=1"
         ).fetchall()]
         assert "FB2" not in formats
-
-    def test_update_rejects_restore_path_outside_library(self, tmp_path):
-        outside_bak = tmp_path / "book.fb2.bak"
-        outside_bak.write_bytes(b"not a library backup")
-
-        with pytest.raises(BadInputError, match="Path escapes allowed root"):
-            with book_service._restored_on_failure(  # pyright: ignore[reportPrivateUsage]
-                [(str(tmp_path / "book.fb2"), str(outside_bak))],
-            ):
-                raise OSError("disk full")
 
     def test_update_commit_cover_without_pending_raises(self, db):
         with pytest.raises(BadInputError, match="Новая обложка больше не хранится"):

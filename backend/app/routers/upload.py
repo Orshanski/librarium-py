@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, File, UploadFile
 
 from .. import config
 from ..auth import CurrentUser, require_admin
+from ..book_formats import BOOK_EXTENSIONS
 from ..database import db_session
 from ..dtos import OkResponse
 from ..dtos.upload import (
@@ -16,8 +17,7 @@ from ..exceptions import BadInputError
 from ..file_size import too_large
 from ..logging_utils import safe as safe_log
 from ..services import book_service
-from ..services.book_file_writer import BOOK_EXTENSIONS
-from ..services.temp_cleanup import cleanup_temp_session
+from ..services.temp_cleanup import delete_temp_files
 from ..services.upload_service import upload_and_parse, create_book, add_formats
 from ._validators import TempIdStr
 
@@ -60,7 +60,7 @@ def cleanup_temp(
     temp_id: TempIdStr,
     user: Annotated[CurrentUser, Depends(require_admin)],
 ):
-    cleanup_temp_session(temp_id)
+    delete_temp_files(temp_id)
     return OkResponse()
 
 
@@ -68,7 +68,8 @@ def cleanup_temp(
 def create_book_from_upload(
     body: CreateBookBody,
     user: Annotated[CurrentUser, Depends(require_admin)],
-    db: Annotated[sqlite3.Connection, Depends(db_session)],
+    # scope="function": запись в базу — до ответа, иначе об отказе записи человек не узнает.
+    db: Annotated[sqlite3.Connection, Depends(db_session, scope="function")],
 ):
     book_id = create_book(db, body.temp_ids, body.cover_temp_id, body.metadata)
     publish_domain_event_after_commit(
@@ -86,7 +87,7 @@ def add_format_endpoint(
     book_id: int,
     body: UploadedFilesBody,
     user: Annotated[CurrentUser, Depends(require_admin)],
-    db: Annotated[sqlite3.Connection, Depends(db_session)],
+    db: Annotated[sqlite3.Connection, Depends(db_session, scope="function")],
 ):
     result = add_formats(db, book_id, body.temp_ids, body.cover_temp_id)
     publish_domain_event_after_commit(

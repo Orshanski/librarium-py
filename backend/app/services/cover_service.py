@@ -1,31 +1,26 @@
 import logging
 import os
+import shutil
 import sqlite3
-from collections.abc import Generator
-from contextlib import contextmanager
+from functools import partial
 from pathlib import Path
 
 from PIL import Image
 
-from ..config import LIBRARY_DIR, UPLOADS_DIR, db_path_for
-from ..cover_embedder import embed_cover
-from ..covers.picture import COVER_MEDIA_TYPES, on_white, read_cover
-from ..dal.books import require_book, update_cover_path
+from ..cover_embedder import EMBEDDERS
+from ..covers.picture import COVER_MEDIA_TYPES, on_white, read_cover, to_jpeg
+from ..dal.books import (
+    get_book_files, get_cover_path as dal_cover_path, require_book, update_book_file_size, update_cover_path,
+)
 from ..exceptions import BadInputError, NotFoundError
-from ..fs_utils import assert_within, copy_with_rollback, move_with_rollback, safe_extension
 from ..logging_utils import safe as safe_log
 from . import thumb
-from .temp_cleanup import cleanup_old_uploads, find_temp_covers, temp_cover_path
+from .book_folder import FolderChange, stored_path
+from .temp_cleanup import TempCover, cleanup_old_uploads, delete_temp_cover, find_temp_cover, save_temp_cover
 
 log = logging.getLogger("librarium.services.covers")
 
 _THUMB_HEIGHT = 300
-
-# Legitimate best-effort failure modes для embed_cover: FS I/O и негодный файл
-# книги (BadInputError: повреждён или FB2 без <title-info>). Программные баги
-# (AttributeError, TypeError, чистый ValueError из-под нашего кода) НЕ
-# маскируются — падают наверх.
-_EMBED_BEST_EFFORT_EXCEPTIONS = (OSError, BadInputError)
 
 
 def upload_temp(db: sqlite3.Connection, book_id: int, content: bytes, media_type: str) -> str:
@@ -47,15 +42,7 @@ def upload_temp(db: sqlite3.Connection, book_id: int, content: bytes, media_type
     cover = read_cover(content, media_type)
     if cover is None or cover.damaged:
         raise BadInputError("Файл не является изображением или повреждён")
-
-    # Clean old temp covers for this book — все пути под UPLOADS_DIR.
-    for old in find_temp_covers(str(book_id)):
-        os.remove(assert_within(UPLOADS_DIR, UPLOADS_DIR / old))
-
-    temp_path = assert_within(UPLOADS_DIR, temp_cover_path(str(book_id), cover.ext))
-    with open(temp_path, "wb") as f:
-        f.write(cover.data)
-
+    save_temp_cover(str(book_id), cover)
     return temp_cover_url(str(book_id))
 
 
@@ -63,113 +50,38 @@ def temp_cover_url(temp_id: str) -> str:
     return f"/api/uploads/cover/{temp_id}"
 
 
-def has_temp_cover(book_id: int) -> bool:
-    return bool(find_temp_covers(str(book_id)))
+def put_cover(db: sqlite3.Connection, folder: FolderChange, cover: TempCover) -> None:
+    """Сделать `cover` обложкой книги в библиотеке; файлы книги остаются прежними."""
+    stored = folder.put_cover(cover.ext, lambda target: shutil.copyfile(cover.path, target))
+    update_cover_path(db, folder.book_id, stored.db_path)
+    folder.at_end(lambda: thumb.invalidate(folder.book_id))
 
 
-def _backup_existing(old_path: str) -> str:
-    """Переименовать существующую обложку в .bak, вернуть путь bak."""
-    # Это снимает проблему с одноименным overwrite'ом: `shutil.move` в
-    # move_with_rollback без backup'а перетёр бы старый файл, а при
-    # последующем exception (e.g. DB-failure) `os.remove(dst)` удалил бы
-    # перетёртое содержимое целиком, оставив книгу без файла обложки.
-    # `find_cover` игнорирует *.bak, так что промежуточное состояние
-    # снаружи не видно.
-    old_bak = f"{old_path}.bak"
-    os.rename(old_path, old_bak)
-    return old_bak
+def replace_cover(db: sqlite3.Connection, folder: FolderChange, cover: TempCover) -> None:
+    """Заменить обложку книги, в том числе внутри её файлов; негодный файл остаётся прежним."""
+    put_cover(db, folder, cover)
+    jpeg = to_jpeg(Path(cover.path).read_bytes())
+    for file in get_book_files(db, folder.book_id):
+        ext = file["format"].lower()
+        embed = EMBEDDERS.get(ext)
+        if embed is None:
+            continue
+        try:
+            stored = folder.put_book(ext, partial(embed, folder.book_path(ext), jpeg))
+        except (OSError, BadInputError) as e:
+            log.warning("Failed to embed cover into %s of book=%d: %s", str(ext), int(folder.book_id), safe_log(e))
+            continue
+        # Файл переписан — размер в карточке должен совпадать с тем, что отдаёт скачивание.
+        update_book_file_size(db, file["id"], stored.size)
 
 
-def _restore_from_backup(dst: str, old_bak: str, old_path: str) -> None:
-    """Откатить частичный commit: удалить dst (если успел создаться) и вернуть .bak на место."""
-    # move_with_rollback уже удалил dst если успел его создать; но если
-    # shutil.move упал при overwrite — dst может частично существовать.
-    if os.path.exists(old_bak):
-        if os.path.exists(dst):
-            os.remove(dst)
-        os.rename(old_bak, old_path)
-
-
-def _try_embed(db: sqlite3.Connection, book_id: int, cover_path: str) -> None:
-    """Встроить обложку в файлы книги (best-effort, не роняет commit при легитимных FS/zip/xml ошибках)."""
-    # Embed cover into book files (best-effort).
-    # Catch только легитимные failure modes (см. _EMBED_BEST_EFFORT_EXCEPTIONS).
-    # Программные баги (AttributeError, TypeError и т.д.) пропускаем наверх —
-    # основной commit уже прошёл, но внезапная AttributeError должна падать в
-    # логи stack-trace'ом, не тихо warning'ом.
-    try:
-        embed_cover(db, book_id, Path(cover_path).read_bytes())
-    except _EMBED_BEST_EFFORT_EXCEPTIONS as e:
-        log.warning("Failed to embed cover into book files: %s", safe_log(e))
-
-
-def replace_cover(db: sqlite3.Connection, book_id: int) -> bool:
-    """Move temp cover to library, update DB, invalidate thumb, embed into book files.
-
-    Returns True if a cover was committed, False if no temp cover found.
-    """
-    book_dir = str(LIBRARY_DIR / str(book_id))
-    os.makedirs(book_dir, exist_ok=True)
-
-    temp_file = next(iter(find_temp_covers(str(book_id))), None)
-    if not temp_file:
-        return False
-
-    # Defense-in-depth: ext-whitelist даже на temp_file, который сам прошёл
-    # валидацию в upload_temp — если UPLOADS_DIR будет скомпрометирован любым
-    # другим путём, glob может вернуть имя с traversal-ext.
-    ext = safe_extension(temp_file, COVER_MEDIA_TYPES, default="jpg")
-    src = assert_within(UPLOADS_DIR, UPLOADS_DIR / temp_file)
-    dst = assert_within(LIBRARY_DIR, os.path.join(book_dir, f"cover.{ext}"))
-    old = find_cover(book_dir)
-    old_path = assert_within(LIBRARY_DIR, os.path.join(book_dir, old)) if old else None
-
-    old_bak = _backup_existing(old_path) if old_path is not None else None
-
-    try:
-        with move_with_rollback(src, dst):
-            update_cover_path(db, book_id, db_path_for(book_id, f"cover.{ext}"))
-    except Exception:
-        if old_bak is not None and old_path is not None:
-            _restore_from_backup(dst, old_bak, old_path)
-        raise
-
-    # Success: старая обложка (теперь в bak) больше не нужна — удаляем.
-    if old_bak:
-        os.remove(old_bak)
-
-    thumb.invalidate(book_id)
-    _try_embed(db, book_id, dst)
-
-    return True
-
-
-@contextmanager
-def first_cover(db: sqlite3.Connection, book_id: int, temp_file: str) -> Generator[None]:
-    """Дать книге без обложки временную обложку `temp_file`; при exception внутри with-блока убрать её."""
-    ext = safe_extension(temp_file, COVER_MEDIA_TYPES)
-    src = assert_within(UPLOADS_DIR, UPLOADS_DIR / temp_file)
-    dst = assert_within(LIBRARY_DIR, LIBRARY_DIR / str(book_id) / f"cover.{ext}")
-    with copy_with_rollback(src, dst):
-        update_cover_path(db, book_id, db_path_for(book_id, f"cover.{ext}"))
-        thumb.invalidate(book_id)
-        yield
-
-
-def find_cover(book_dir: str) -> str | None:
-    """Find cover file in book directory, excluding backups."""
-    if not os.path.isdir(book_dir):
-        return None
-    return next((f for f in os.listdir(book_dir) if f.startswith("cover.") and "bak" not in f), None)
-
-
-def get_cover_path(book_id: int) -> str:
+def get_cover_path(db: sqlite3.Connection, book_id: int) -> str:
     """Resolve full cover path for a book. Raises NotFoundError if no cover exists."""
-    book_dir = str(LIBRARY_DIR / str(book_id))
-    cover = find_cover(book_dir)
-    if not cover:
+    db_path = dal_cover_path(db, book_id)
+    path = stored_path(db_path) if db_path else None
+    if path is None:
         raise NotFoundError("Cover not found")
-    return os.path.join(book_dir, cover)
+    return path
 
 
 def thumb_size(width: int, height: int) -> tuple[int, int]:
@@ -178,13 +90,17 @@ def thumb_size(width: int, height: int) -> tuple[int, int]:
     return int(width * ratio), _THUMB_HEIGHT
 
 
-def cover_size(book_id: int) -> tuple[int, int] | None:
-    """Размер файла обложки по его заголовку; None, если файла нет или он не читается."""
+def cover_size(db_path: str) -> tuple[int, int] | None:
+    """Размер обложки `books.cover_path` по заголовку файла; None, если файла нет или он не читается."""
+    path = stored_path(db_path)
+    if path is None:
+        log.warning("Cover file is missing: %s", safe_log(db_path))
+        return None
     try:
-        with Image.open(get_cover_path(book_id)) as img:
+        with Image.open(path) as img:
             return img.size
-    except (NotFoundError, OSError, Image.DecompressionBombError) as e:
-        log.warning("Failed to read cover size for book=%d: %s", int(book_id), safe_log(e))
+    except (OSError, Image.DecompressionBombError) as e:
+        log.warning("Failed to read cover size of %s: %s", safe_log(db_path), safe_log(e))
         return None
 
 
@@ -219,13 +135,13 @@ def get_thumb(book_id: int, cover_path: str) -> str | None:
 
 def get_temp_cover_path(temp_id: str) -> str:
     """Resolve temp cover path by temp_id. Raises NotFoundError if absent."""
-    for f in find_temp_covers(temp_id):
-        return str(UPLOADS_DIR / f)
-    raise NotFoundError("Temp cover not found")
+    cover = find_temp_cover(temp_id)
+    if cover is None:
+        raise NotFoundError("Temp cover not found")
+    return cover.path
 
 
 def discard_temp(db: sqlite3.Connection, book_id: int) -> None:
     """Remove any temp cover files for a book. Raises NotFoundError if book doesn't exist."""
     require_book(db, book_id)
-    for f in find_temp_covers(str(book_id)):
-        os.remove(assert_within(UPLOADS_DIR, UPLOADS_DIR / f))
+    delete_temp_cover(str(book_id))

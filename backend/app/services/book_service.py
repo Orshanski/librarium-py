@@ -1,31 +1,25 @@
-import contextlib
 import logging
-import os
-import shutil
 import sqlite3
-from collections.abc import Generator, Sequence
+from collections.abc import Sequence
 from typing import Any, cast
 
-from ..config import LIBRARY_DIR
 from ..dal import books as dal
 from ..dtos.books import (
     BookDetailResponse, BookFileLookup, BookListResponse, BookUpdateData, UpdateBookBody,
 )
 from ..events import EventScope, publish_domain_event_after_commit
-from ..exceptions import BadInputError
 from ..logging_utils import safe as safe_log
 from . import cover_service, filters_service, recap_service, thumb
 from ..dtos.book_card import BookCardItem
 from .book_file_writer import (
-    forget_temp_after_commit, formats_taken_error, place_books, safe_book_ext, taken_formats, temp_books,
+    forget_temp_after_commit, formats_taken_error, place_books, taken_formats, temp_books,
 )
+from .book_folder import change_folder, delete_folder
 from .book_item_builder import row_to_book_card_item, row_to_book_detail_item
 from .entity_resolver import resolve_authors, resolve_series, resolve_tags
+from .temp_cleanup import temp_cover
 
 log = logging.getLogger("librarium.services.books")
-
-_LIBRARY_ROOT = os.path.realpath(str(LIBRARY_DIR))
-_LIBRARY_ROOT_PREFIX = _LIBRARY_ROOT + os.sep
 
 _BOOK_UPDATE_EVENT_FIELDS = {
     "title": "title",
@@ -183,17 +177,10 @@ def delete_book(db: sqlite3.Connection, book_id: int) -> None:
     Intentionally FS-first: if FS fails, DB is untouched and state is consistent.
     If DB fails after FS (extremely unlikely with SQLite CASCADE),
     orphan files remain but user can retry.
-    DB-first and FSTransaction approaches were tried and reverted — they create
-    false transactional guarantees that break at the db_session commit boundary.
     """
     dal.require_book(db, book_id)
 
-    book_dir = os.path.normpath(os.path.join(_LIBRARY_ROOT, str(int(book_id))))
-    if not book_dir.startswith(_LIBRARY_ROOT_PREFIX):
-        raise BadInputError(f"Path escapes allowed root: {book_dir}")
-    if os.path.isdir(book_dir):
-        shutil.rmtree(book_dir)
-
+    delete_folder(book_id)
     dal.delete_book(db, book_id)
 
     # Thumb is cache — best-effort, after the critical path
@@ -243,55 +230,6 @@ def _resolve_delete_formats(
             continue
         resolved.append((fmt_code, row))
     return resolved
-
-
-def _apply_delete_formats(
-    db: sqlite3.Connection,
-    book_id: int,
-    resolved_deletes: list[tuple[str, BookFileLookup]],
-) -> list[tuple[str, str]]:
-    """Backup-then-delete: FS-файлы → .bak (для возможного restore), DB-row удаляется.
-
-    Возвращает список (original_path, bak_path) для последующего restore/finalize.
-    """
-    backed_up: list[tuple[str, str]] = []
-    for fmt_code, row in resolved_deletes:
-        # Defense-in-depth: fmt_code came through DAL-existence filter, но если
-        # в book_files.format когда-то проникнет кривое значение (через bug
-        # вверх по pipeline), путь поедет за пределы LIBRARY_DIR. Whitelist
-        # ловит это до os.rename.
-        ext_safe = safe_book_ext(fmt_code)
-        file_path = os.path.normpath(
-            os.path.join(_LIBRARY_ROOT, str(int(book_id)), f"book.{ext_safe}")
-        )
-        if not file_path.startswith(_LIBRARY_ROOT_PREFIX):
-            raise BadInputError(f"Path escapes allowed root: {file_path}")
-        if os.path.isfile(file_path):
-            bak_path = os.path.normpath(f"{file_path}.bak")
-            if not bak_path.startswith(_LIBRARY_ROOT_PREFIX):
-                raise BadInputError(f"Path escapes allowed root: {bak_path}")
-            os.rename(file_path, bak_path)
-            backed_up.append((file_path, bak_path))
-        dal.delete_book_file(db, row["id"])
-    return backed_up
-
-
-@contextlib.contextmanager
-def _restored_on_failure(backed_up_paths: list[tuple[str, str]]) -> Generator[None]:
-    """При exception внутри with-блока вернуть на место файлы, отложенные `_apply_delete_formats`."""
-    try:
-        yield
-    except Exception:
-        for orig_path, bak_path in backed_up_paths:
-            safe_orig_path = os.path.normpath(orig_path)
-            if not safe_orig_path.startswith(_LIBRARY_ROOT_PREFIX):
-                raise BadInputError(f"Path escapes allowed root: {orig_path}")
-            safe_bak_path = os.path.normpath(bak_path)
-            if not safe_bak_path.startswith(_LIBRARY_ROOT_PREFIX):
-                raise BadInputError(f"Path escapes allowed root: {bak_path}")
-            with contextlib.suppress(FileNotFoundError):
-                os.rename(safe_bak_path, safe_orig_path)
-        raise
 
 
 def _resolve_metadata_refs(db: sqlite3.Connection, data: BookUpdateData) -> None:
@@ -358,48 +296,29 @@ def update_book(
     taken = taken_formats(db, book_id, new_books, freed=delete_formats)
     if taken:
         raise formats_taken_error(taken)
-    if body.commit_cover and not cover_service.has_temp_cover(book_id):
-        raise BadInputError("Новая обложка больше не хранится на сервере, выберите её заново")
+    new_cover = temp_cover(str(book_id)) if body.commit_cover else None
     resolved_deletes = _resolve_delete_formats(db, book_id, delete_formats)
     _resolve_metadata_refs(db, data)
     metadata_changed_fields = _metadata_changed_fields(body, data, current_detail)
 
-    # Шаг 2-3: delete (backup-then-delete) → add (copy/register/linearize).
-    # При сбое add — restore .bak из шага 2.
-    backed_up_paths = _apply_delete_formats(db, book_id, resolved_deletes)
-    with _restored_on_failure(backed_up_paths), contextlib.ExitStack() as stack:
-        place_books(db, book_id, new_books, stack)
+    # Шаг 2: файлы, обложка и сведения.
+    with change_folder(db, book_id) as folder:
+        for fmt_code, row in resolved_deletes:
+            folder.remove_book(fmt_code.lower())
+            dal.delete_book_file(db, row["id"])
+        place_books(db, folder, new_books)
+        if new_cover:
+            cover_service.replace_cover(db, folder, new_cover)
+        # Всегда: updated_at меняется и при правке одних файлов.
+        dal.update_book(db, book_id, data)
 
-    # Шаг 4: commitCover.
-    cover_changed = False
-    if body.commit_cover:
-        cover_changed = cover_service.replace_cover(db, book_id)
-    if body.commit_cover and not cover_changed:
-        # Pending-cover исчез между check и commit (race с cleanup_old_uploads —
-        # grace 3600 s, практически невозможно).
-        log.warning(
-            "commitCover: pending cover vanished between check and commit, book=%d",
-            int(book_id),
-        )
-
-    # Шаг 5: metadata — всегда (updated_at bump при file-only тоже).
-    dal.update_book(db, book_id, data)
-
-    # Шаг 5b: финальное удаление backed-up .bak (replace-flow успешно завершён).
-    for _, bak_path in backed_up_paths:
-        safe_bak_path = os.path.normpath(bak_path)
-        if not safe_bak_path.startswith(_LIBRARY_ROOT_PREFIX):
-            raise BadInputError(f"Path escapes allowed root: {bak_path}")
-        with contextlib.suppress(FileNotFoundError):
-            os.remove(safe_bak_path)
-
-    # Шаг 6: cleanup temp-буфера после успеха.
-    forget_temp_after_commit(db, add_formats)
+    # Шаг 3: временные файлы больше не нужны.
+    forget_temp_after_commit(db, [*add_formats, str(book_id)] if new_cover else add_formats)
 
     changed_fields = _changed_book_fields(
         metadata_changed_fields,
         files_changed=bool(new_books or resolved_deletes),
-        cover_changed=cover_changed,
+        cover_changed=new_cover is not None,
     )
     if changed_fields:
         # Снимок нужен только событию — строится по факту публикации.

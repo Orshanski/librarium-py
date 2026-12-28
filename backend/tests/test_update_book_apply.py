@@ -295,7 +295,7 @@ def test_update_book_copyfile_fail_rollback(admin_client):
             raise OSError("disk full")
         return original_copyfile(src, dst, *a, **kw)
 
-    with patch("app.services.book_service.shutil.copyfile", side_effect=flaky_copyfile):
+    with patch("shutil.copyfile", side_effect=flaky_copyfile):
         resp = no_raise.put("/api/books/1", json={"addFormats": [t1, t2]})
     assert_error(resp, 500)
 
@@ -309,7 +309,7 @@ def test_update_book_copyfile_fail_rollback(admin_client):
 
 
 def test_update_book_dal_add_fail_rollback(admin_client):
-    """Mock dal.add_book_file внутри register_and_linearize → copied_dsts откатились."""
+    """Mock dal.add_book_file → скопированный файл убран, временный остался."""
     test_data = os.environ["DATA_DIR"]
     temp_id = _upload_temp(admin_client, "minimal.epub")
 
@@ -326,77 +326,6 @@ def test_update_book_dal_add_fail_rollback(admin_client):
 
     assert not os.path.isfile(os.path.join(test_data, "library", "1", "book.epub"))
     assert os.path.exists(os.path.join(test_data, "uploads", f"{temp_id}.epub"))
-
-
-def test_update_book_dal_update_fail_in_metadata_stage(admin_client):
-    """Mock dal.update_book → FS уже применён (файлы), DAL metadata откачена.
-
-    Документирует trade-off spec §8: частичное состояние recoverable через повтор Save.
-    """
-    test_data = os.environ["DATA_DIR"]
-    temp_id = _upload_temp(admin_client, "minimal.epub")
-
-    # Snapshot title до запроса — для точного ассерта, что metadata откачена.
-    db = connect_test_db()
-    try:
-        original_title = db.execute("SELECT title FROM books WHERE id=1").fetchone()[0]
-    finally:
-        db.close()
-
-    from app.main import app
-    no_raise = TestClient(app, raise_server_exceptions=False, cookies=admin_client.cookies)
-    no_raise.headers.update({"X-Requested-With": "XMLHttpRequest"})
-
-    with patch(
-        "app.services.book_service.dal.update_book",
-        side_effect=RuntimeError("simulated metadata fail"),
-    ):
-        resp = no_raise.put(
-            "/api/books/1",
-            json={"addFormats": [temp_id], "title": "should not apply"},
-        )
-    assert_error(resp, 500)
-
-    # FS-часть уже применена — файл остался на диске (spec §8 trade-off).
-    assert os.path.isfile(os.path.join(test_data, "library", "1", "book.epub"))
-
-    # metadata откачена через db_session rollback.
-    db = connect_test_db()
-    try:
-        title = db.execute("SELECT title FROM books WHERE id=1").fetchone()[0]
-    finally:
-        db.close()
-    assert title == original_title
-
-
-def test_update_book_cover_commit_rollback(admin_client):
-    """Mock update_cover_path → backup восстанавливается через _restore_from_backup."""
-    test_data = os.environ["DATA_DIR"]
-    book_dir = os.path.join(test_data, "library", "2")
-    old_cover = next(
-        f for f in os.listdir(book_dir)
-        if f.startswith("cover.") and "bak" not in f
-    )
-    with open(os.path.join(book_dir, old_cover), "rb") as f:
-        old_content = f.read()
-
-    with open(FIXTURES / "../test_cover.png", "rb") as f:
-        admin_client.post("/api/books/2/cover", files={"file": ("new.png", f, "image/png")})
-
-    from app.main import app
-    no_raise = TestClient(app, raise_server_exceptions=False, cookies=admin_client.cookies)
-    no_raise.headers.update({"X-Requested-With": "XMLHttpRequest"})
-
-    with patch(
-        "app.services.cover_service.update_cover_path",
-        side_effect=RuntimeError("simulated db failure"),
-    ):
-        resp = no_raise.put("/api/books/2", json={"commitCover": True})
-    assert_error(resp, 500)
-
-    with open(os.path.join(book_dir, old_cover), "rb") as f:
-        assert f.read() == old_content
-    assert not os.path.exists(os.path.join(book_dir, "cover.jpg.bak"))
 
 
 # ---------------------------------------------------------------------------
@@ -444,7 +373,7 @@ def test_update_book_replace_format_add_fail_restores_original(admin_client):
 
     # Mock copyfile → падение на add-этапе. delete-этап (renames в .bak) уже завершится.
     with patch(
-        "app.services.book_service.shutil.copyfile",
+        "shutil.copyfile",
         side_effect=OSError("disk full"),
     ):
         resp = no_raise.put(
@@ -495,7 +424,7 @@ def test_failure_in_the_middle_of_replacing_can_be_repeated(admin_client):
     copyfile = shutil.copyfile
 
     def no_space_for_epub(src, dst):
-        if str(dst).endswith(".epub"):
+        if ".epub" in Path(dst).name:
             raise OSError("disk full")
         return copyfile(src, dst)
 

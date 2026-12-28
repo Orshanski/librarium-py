@@ -5,10 +5,10 @@ from io import BytesIO
 import pytest
 from PIL import Image
 
-from app.cover_embedder import embed_cover_epub, embed_cover_fb2
 from app.covers.picture import CoverPicture
 from app.parsers import parse_book
 from tests._helpers.books import make_epub, make_fb2, page
+from tests._helpers.embedding import embed_cover_epub, embed_cover_fb2
 from tests._helpers.images import make_jpeg
 
 RED = make_jpeg(color="red")

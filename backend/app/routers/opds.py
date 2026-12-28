@@ -154,6 +154,6 @@ def download(book_id: int, format: str, user: User, db: Db) -> FileResponse:
 
 
 @router.get("/covers/{book_id}")
-def cover(book_id: int, user: User, full: int = 0) -> FileResponse:
+def cover(book_id: int, user: User, db: Db, full: int = 0) -> FileResponse:
     # Адрес обложки в ленте несёт версию (?t=), замена обложки его меняет — хранить можно без срока
-    return cover_response(book_id, full=bool(full), cache_control="public, max-age=31536000, immutable")
+    return cover_response(db, book_id, full=bool(full), cache_control="public, max-age=31536000, immutable")

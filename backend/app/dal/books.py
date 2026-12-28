@@ -285,6 +285,12 @@ def update_book_file_size(db: sqlite3.Connection, file_id: int, file_size: int) 
     queries.update_book_file_size(db, id=file_id, file_size=file_size)
 
 
+def get_cover_path(db: sqlite3.Connection, book_id: int) -> str | None:
+    """None — у книги нет обложки или нет самой книги."""
+    row = queries.get_cover_path(db, id=book_id)
+    return row["cover_path"] if row else None
+
+
 def update_cover_path(db: sqlite3.Connection, book_id: int, cover_path: str) -> None:
     queries.update_cover_path(db, id=book_id, cover_path=cover_path)
 

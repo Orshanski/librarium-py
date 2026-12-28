@@ -52,7 +52,8 @@ def update_book(
     book_id: int,
     body: UpdateBookBody,
     user: Annotated[CurrentUser, Depends(require_admin)],
-    db: Annotated[sqlite3.Connection, Depends(db_session)],
+    # scope="function": запись в базу — до ответа, иначе об отказе записи человек не узнает.
+    db: Annotated[sqlite3.Connection, Depends(db_session, scope="function")],
 ):
     # Снимок детали строится в сервисе для события; клиенту тело не нужно —
     # применение приходит серверным SSE-событием.

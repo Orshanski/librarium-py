@@ -24,7 +24,7 @@ def test_create_book_rollback_on_copy_failure(admin_client):
                           cookies=admin_client.cookies)
     no_raise.headers.update({"X-Requested-With": "XMLHttpRequest"})
 
-    with patch("app.fs_utils.shutil.copyfile",
+    with patch("shutil.copyfile",
                side_effect=OSError("disk full")):
         resp = no_raise.post("/api/books/create", json={
             "tempIds": [temp_id],

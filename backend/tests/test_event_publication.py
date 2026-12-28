@@ -470,19 +470,6 @@ def test_update_book_commit_cover_publishes_cover_path_changed_field(
     assert captured_domain_events[0]["event"]["payload"]["changedFields"] == ["coverPath"]
 
 
-def test_update_book_commit_cover_race_does_not_publish_cover_path(
-    admin_client,
-    captured_domain_events,
-    monkeypatch,
-):
-    monkeypatch.setattr("app.services.book_service.cover_service.has_temp_cover", lambda _book_id: True)
-    monkeypatch.setattr("app.services.book_service.cover_service.replace_cover", lambda _db, _book_id: False)
-
-    assert_ok(admin_client.put("/api/books/2", json={"commitCover": True}))
-
-    assert captured_domain_events == []
-
-
 def test_add_format_publishes_files_change(admin_client, captured_domain_events):
     temp_id = _upload_temp(admin_client, "minimal.epub")
 

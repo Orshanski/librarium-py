@@ -26,7 +26,7 @@ def get_cover(
     db: Annotated[sqlite3.Connection, Depends(db_session)],
     full: int = 0,
 ):
-    return cover_response(book_id, full=bool(full))
+    return cover_response(db, book_id,full=bool(full))
 
 
 @router.post("/api/books/{book_id}/cover")

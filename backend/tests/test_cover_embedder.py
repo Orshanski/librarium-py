@@ -10,7 +10,8 @@ import pytest
 from lxml import etree
 from PIL import Image
 
-from app.cover_embedder import embed_cover_epub, embed_cover_fb2, to_jpeg
+from app.covers.picture import to_jpeg
+from tests._helpers.embedding import embed_cover_epub, embed_cover_fb2
 from tests._helpers.images import make_jpeg
 
 FIXTURES = Path(__file__).parent / "fixtures" / "books"
@@ -265,40 +266,6 @@ class TestConvertToJpeg:
         jpeg_bytes = make_jpeg(color="blue")
         result = to_jpeg(jpeg_bytes)
         assert result is jpeg_bytes
-
-
-# --- embed_cover orchestrator tests ---
-
-
-class TestEmbedCover:
-    """Task 6: embed_cover orchestrator."""
-
-    def test_embed_cover_fb2(self, admin_client, db):
-        from app.config import LIBRARY_DIR
-
-        # Book 1 has FB2 file (minimal.fb2 → book.fb2).
-        cover_bytes = make_jpeg(color="purple")
-
-        from app.cover_embedder import embed_cover
-        embed_cover(db, 1, cover_bytes)
-
-        # Extract cover from the FB2 file and verify
-        fb2_path = LIBRARY_DIR / "1" / "book.fb2"
-        extracted = _extract_cover_from_fb2(fb2_path)
-        assert extracted == cover_bytes
-
-    def test_rejects_path_escaping_library(self, db, monkeypatch):
-        """CodeQL py/path-injection barrier: путь вне LIBRARY_DIR → BadInputError до FS-доступа."""
-        from app import cover_embedder as ce
-        from app.exceptions import BadInputError
-
-        # Barrier сравнивает построенный путь с _LIBRARY_ROOT_PREFIX. Подменяем
-        # префикс на несуществующий — реальный путь книги его не начинает, значит
-        # barrier обязан сработать до exists().
-        monkeypatch.setattr(ce, "_LIBRARY_ROOT_PREFIX", "/nonexistent/library/root/")
-
-        with pytest.raises(BadInputError, match="Path escapes allowed root"):
-            ce.embed_cover(db, 1, make_jpeg())
 
 
 # --- Integration tests ---
