@@ -1,5 +1,5 @@
 import { applyCoverFit, centerCover, placeCoverSpacer } from './cover-fit.js'
-import { fitToScreen } from './image-size.js'
+import { fitToScreen, ownLimit } from './image-size.js'
 import { PageStyles } from './page-styles.js'
 import { isImageInTitleKeepTogether } from './title-image-fit.js'
 
@@ -280,8 +280,11 @@ class View {
                 this.render(layout)
                 this.#observer.observe(doc.body)
                 // a lazy image gets its dimensions only now
-                doc.addEventListener('load', () => this.#column
-                    ? this.fitCover() : this.render(this.#layout), true)
+                doc.addEventListener('load', ({ target }) => {
+                    if (target.localName !== 'img') return
+                    if (this.#column) this.fitCover()
+                    else this.render(this.#layout)
+                }, true)
 
                 // the resize observer above doesn't work in Firefox
                 // (see https://bugzilla.mozilla.org/show_bug.cgi?id=1832939)
@@ -366,25 +369,18 @@ class View {
         const vertical = this.#vertical
         const doc = this.document
         if (!doc?.body) return
+        const [block, inline, screen] = vertical
+            ? ['max-width', 'max-height', maxImageWidth]
+            : ['max-height', 'max-width', maxImageHeight]
         for (const el of doc.body.querySelectorAll('img, svg, video')) {
-            if (this.#column) this.#styles.set(el, vertical
-                ? { 'max-width': `${maxImageWidth}px` }
-                : { 'max-height': `${maxImageHeight}px` })
-            // preserve max size if they are already set
-            const { maxHeight, maxWidth } = doc.defaultView.getComputedStyle(el)
-            const [block, inline] = vertical ? ['max-width', 'max-height'] : ['max-height', 'max-width']
-            const [ownBlock, inlineLimit] = vertical ? [maxWidth, maxHeight] : [maxHeight, maxWidth]
-            const ownInline = inlineLimit !== 'none' && inlineLimit !== '0px' ? inlineLimit : '100%'
+            const book = doc.defaultView.getComputedStyle(el)
+            const bookInline = book.getPropertyValue(inline)
+            const limits = this.#column
+                ? { block: `${screen}px`, inline: ownLimit(bookInline) ?? '100%' }
+                : fitToScreen(el, { vertical, bookBlock: book.getPropertyValue(block), bookInline, screen })
             const keptImage = !vertical && el.tagName.toLowerCase() === 'img'
                 && isImageInTitleKeepTogether(el)
-            if (this.#column) this.#styles.set(el, { [inline]: ownInline })
-            else {
-                const limits = fitToScreen(el, {
-                    vertical, ownBlock, ownInline,
-                    screen: vertical ? maxImageWidth : maxImageHeight,
-                })
-                this.#styles.set(el, { [block]: limits.block, [inline]: limits.inline })
-            }
+            this.#styles.set(el, { [block]: limits.block, [inline]: limits.inline })
             this.#styles.set(el, {
                 'object-fit': 'contain',
                 'page-break-inside': 'avoid',
@@ -583,7 +579,12 @@ export class Paginator extends HTMLElement {
         :host([flow="scrolled"]) #container {
             grid-column: 1 / -1;
             grid-row: 1 / -1;
-            overflow: auto;
+            /* Never a bar across the scrolling direction: right after switching from pages the
+               content is still as wide as all of them, and Safari keeps the room for the bars. */
+            overflow: hidden auto;
+        }
+        :host([flow="scrolled"]) .vertical #container {
+            overflow: auto hidden;
         }
         #header {
             grid-column: 3 / 4;

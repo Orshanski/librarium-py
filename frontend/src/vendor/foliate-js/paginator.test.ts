@@ -591,6 +591,8 @@ describe("после переключения раздел выглядит ка
       "380px","min(100%, 900px, 380px)"],
     ["предел издателя в процентах высоты", '<img width="100" height="100" style="max-height: 50%"/>',
       "380px", "min(100%, 380px)"],
+    ["нулевой предел издателя не считается", '<img width="100" height="100" style="max-width: 0px; max-height: 0px"/>',
+      "380px", "min(100%, 380px)"],
     ["svg вокруг большой картинки", `${SVG} viewBox="0 0 500 1000"><image/></svg>`, "380px", "min(100%, 190px)"],
     ["svg вокруг маленькой картинки", `${SVG} viewBox="0 0 50 100"><image/></svg>`, "380px", "min(100%, 50px)"],
     ["svg с рисунком", `${SVG} viewBox="0 0 24 24"><path/></svg>`, "380px", "min(100%, 380px)"],
@@ -624,6 +626,17 @@ describe("после переключения раздел выглядит ка
     img.setAttribute("height", "1000");
     img.dispatchEvent(new Event("load"));
     expect(img.style.maxWidth).toBe("min(100%, 190px)");
+  });
+
+  it("«Скролл»: загрузка стилей главу заново не раскладывает", async () => {
+    const paginator = await open("scrolled", "<style></style><img/>");
+    const doc = paginator.getContents()[0].doc as Document;
+    const img = doc.querySelector("img")!;
+    // Новая раскладка увидела бы размер и поставила предел по нему.
+    img.setAttribute("width", "500");
+    img.setAttribute("height", "1000");
+    doc.querySelector("body style")!.dispatchEvent(new Event("load"));
+    expect(img.style.maxWidth).toBe("min(100%)");
   });
 
   it.each([
