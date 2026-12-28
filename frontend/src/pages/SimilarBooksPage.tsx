@@ -1,7 +1,8 @@
 import { useState, useEffect } from "react";
-import { useParams, useLocation, Link } from "react-router-dom";
+import { useParams, useLocation } from "react-router-dom";
 
 import PageHeader from "../components/page-header";
+import BookContextHeader from "../components/book-context-header";
 import BookCard from "../components/book-card";
 import BookGrid from "../components/book-grid";
 import { SimilarBook } from "../components/similar-books.types";
@@ -9,10 +10,9 @@ import { toChipRating } from "../components/book-card-tokens";
 import { useBookCardWidth } from "../components/use-book-card-width";
 import type { BookContextOrigin } from "../components/breadcrumb-origin";
 import { readOriginFromState } from "../components/breadcrumb-origin";
-import { colors, fonts } from "../theme";
+import { colors } from "../theme";
 import { useIsMobile } from "../responsive";
 import { getBook } from "../api/endpoints/books";
-import { fullCoverUrl } from "../api/endpoints/covers";
 import { getSimilar } from "../api/endpoints/similar";
 import { loadById } from "@/cache";
 import { failureText } from "@/api/error-reason";
@@ -76,57 +76,15 @@ export default function SimilarBooksPage() {
       />
 
       {book && (
-        <div
-          style={{
-            display: "flex",
-            gap: isMobile ? 12 : 20,
-            alignItems: "flex-start",
-            marginBottom: isMobile ? 20 : 32,
-            paddingBottom: isMobile ? 16 : 28,
-            borderBottom: `1px solid ${colors.border}`,
-          }}
+        <BookContextHeader
+          title="Похожие книги"
+          book={book}
+          note="Подборка на основе рекомендаций Litres. По клику откроется страница книги на litres.ru"
         >
-          {book.coverPath && (
-            <img
-              src={fullCoverUrl(book.coverPath) ?? undefined}
-              alt={book.title}
-              style={{
-                width: isMobile ? 56 : 80,
-                borderRadius: 4,
-                border: "1px solid rgba(255,255,255,0.12)",
-                flexShrink: 0,
-              }}
-            />
-          )}
-          <div style={{ minWidth: 0 }}>
-            <h1
-              style={{
-                fontFamily: fonts.display,
-                fontSize: isMobile ? 20 : 26,
-                fontWeight: 600,
-                lineHeight: 1.2,
-                marginBottom: 4,
-              }}
-            >
-              Похожие книги
-            </h1>
-            <div style={{ fontSize: isMobile ? 12 : 14, color: colors.textSecondary, marginBottom: 12 }}>
-              по книге{" "}
-              <Link to={`/book/${id}`} style={{ color: colors.text, textDecoration: "none", fontWeight: 500 }}>
-                {book.title}
-              </Link>
-              {book.authors && book.authors.length > 0 && (
-                <span> — {book.authors.map((a) => a.name).join(", ")}</span>
-              )}
-            </div>
-            <div style={{ fontSize: isMobile ? 11 : 14, color: colors.textDim, lineHeight: 1.5 }}>
-              Подборка на основе рекомендаций Litres. По клику откроется страница книги на litres.ru
-            </div>
-            <div style={{ fontSize: isMobile ? 10 : 11, color: colors.textDim, opacity: 0.6, marginTop: 8 }}>
-              Данные: litres.ru
-            </div>
+          <div style={{ fontSize: isMobile ? 10 : 11, color: colors.textDim, opacity: 0.6, marginTop: 8 }}>
+            Данные: litres.ru
           </div>
-        </div>
+        </BookContextHeader>
       )}
 
       {loading && (

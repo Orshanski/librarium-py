@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { useParams, useLocation, Link } from "react-router-dom";
+import { useParams, useLocation } from "react-router-dom";
 
+import BookContextHeader from "../components/book-context-header";
 import PageHeader from "../components/page-header";
 import LoadFailureNotice from "../components/load-failure-notice";
 import RecapDocumentView, {
@@ -9,10 +10,9 @@ import RecapDocumentView, {
   recapSectionAnchorId,
 } from "../components/recap-document";
 import { readOriginFromState } from "../components/breadcrumb-origin";
-import { colors, fonts, layout } from "../theme";
+import { colors, layout } from "../theme";
 import { useIsMobile } from "../responsive";
 import { getBook } from "../api/endpoints/books";
-import { fullCoverUrl } from "../api/endpoints/covers";
 import { fetchRecap, type RecapDocument } from "../api/endpoints/recap";
 import { loadById, metadataCache, useCachedResource } from "@/cache";
 
@@ -314,54 +314,7 @@ export default function RecapPage() {
     <>
       <PageHeader title="О чём книга" breadcrumb={crumb} />
 
-      <div
-        style={{
-          display: "flex",
-          gap: isMobile ? 12 : 20,
-          alignItems: "flex-start",
-          marginBottom: isMobile ? 20 : 32,
-          paddingBottom: isMobile ? 16 : 28,
-          borderBottom: `1px solid ${colors.border}`,
-        }}
-      >
-        {book.coverPath && (
-          <img
-            src={fullCoverUrl(book.coverPath) ?? undefined}
-            alt={book.title}
-            style={{
-              width: isMobile ? 56 : 80,
-              borderRadius: 4,
-              border: "1px solid rgba(255,255,255,0.12)",
-              flexShrink: 0,
-            }}
-          />
-        )}
-        <div style={{ minWidth: 0 }}>
-          <h1
-            style={{
-              fontFamily: fonts.display,
-              fontSize: isMobile ? 20 : 26,
-              fontWeight: 600,
-              lineHeight: 1.2,
-              marginBottom: 4,
-            }}
-          >
-            О чём книга
-          </h1>
-          <div style={{ fontSize: isMobile ? 12 : 14, color: colors.textSecondary, marginBottom: 12 }}>
-            по книге{" "}
-            <Link to={`/book/${id}`} style={{ color: colors.text, textDecoration: "none", fontWeight: 500 }}>
-              {book.title}
-            </Link>
-            {book.authors && book.authors.length > 0 && (
-              <span> — {book.authors.map((a) => a.name).join(", ")}</span>
-            )}
-          </div>
-          <div style={{ fontSize: isMobile ? 11 : 14, color: colors.textDim, lineHeight: 1.5 }}>
-            Пересказ всей книги, включая финал
-          </div>
-        </div>
-      </div>
+      <BookContextHeader title="О чём книга" book={book} note="Пересказ всей книги, включая финал" />
 
       {!recapPath && (
         <div style={{ textAlign: "center", padding: 48, color: colors.textDim }}>Рекап не найден</div>
