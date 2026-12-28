@@ -579,13 +579,82 @@ describe("после переключения раздел выглядит ка
     expect(img.style.maxWidth).toBe("30%");
   });
 
+  // Окно 600×400, поле 10: предел высоты картинки 380.
+  const SVG = '<svg width="100%" height="100%"';
+  it.each([
+    ["вдвое выше своей ширины", '<img width="500" height="1000"/>', "380px", "min(100%, 190px)"],
+    ["растянута издателем", '<img width="100" height="200" style="width: 100%"/>', "380px", "min(100%, 190px)"],
+    ["размер неизвестен", "<img/>", "380px", "min(100%)"],
+    ["предел издателя меньше", '<img width="100" height="100" style="max-width: 40%; max-height: 90px"/>',
+      "90px", "min(100%, 40%, 90px)"],
+    ["предел издателя больше", '<img width="100" height="100" style="max-width: 900px; max-height: 900px"/>',
+      "380px","min(100%, 900px, 380px)"],
+    ["предел издателя в процентах высоты", '<img width="100" height="100" style="max-height: 50%"/>',
+      "380px", "min(100%, 380px)"],
+    ["нулевой предел издателя не считается", '<img width="100" height="100" style="max-width: 0px; max-height: 0px"/>',
+      "380px", "min(100%, 380px)"],
+    ["svg вокруг большой картинки", `${SVG} viewBox="0 0 500 1000"><image/></svg>`, "380px", "min(100%, 190px)"],
+    ["svg вокруг маленькой картинки", `${SVG} viewBox="0 0 50 100"><image/></svg>`, "380px", "min(100%, 50px)"],
+    ["svg с рисунком", `${SVG} viewBox="0 0 24 24"><path/></svg>`, "380px", "min(100%, 380px)"],
+    ["svg без viewBox", '<svg width="500" height="1000"><path/></svg>', "380px", "min(100%)"],
+    ["video", '<video width="1000" height="500"></video>', "380px", "min(100%, 760px)"],
+  ])("«Скролл», картинка помещается на экран: %s", async (_, html, maxHeight, maxWidth) => {
+    const paginator = await open("scrolled", html);
+    const el = (paginator.getContents()[0].doc as Document).querySelector<HTMLElement>("body > *")!;
+    expect([el.style.maxHeight, el.style.maxWidth]).toEqual([maxHeight, maxWidth]);
+  });
+
+  it("«Скролл», вертикальное письмо: предел экрана — по ширине", async () => {
+    const paginator = await open("scrolled",
+      '<style>body { writing-mode: vertical-rl }</style><img width="1000" height="500"/>');
+    const { style } = (paginator.getContents()[0].doc as Document).querySelector("img")!;
+    expect([style.maxWidth, style.maxHeight]).toEqual(["580px", "min(100%, 290px)"]);
+  });
+
+  it("«Скролл»: пределы следуют за полем при новой раскладке", async () => {
+    const paginator = await open("scrolled", PAGES["картинка в тексте"]);
+    paginator.setAttribute("margin", "50px");
+    layout.relayout();
+    const { style } = (paginator.getContents()[0].doc as Document).querySelector("img")!;
+    expect([style.maxHeight, style.maxWidth]).toEqual(["300px", "min(100%, 300px)"]);
+  });
+
+  it("«Скролл»: картинка догрузилась и получила предел ширины", async () => {
+    const paginator = await open("scrolled", "<p>текст</p><img/>");
+    const img = (paginator.getContents()[0].doc as Document).querySelector("img")!;
+    img.setAttribute("width", "500");
+    img.setAttribute("height", "1000");
+    img.dispatchEvent(new Event("load"));
+    expect(img.style.maxWidth).toBe("min(100%, 190px)");
+  });
+
+  it("«Скролл»: загрузка стилей главу заново не раскладывает", async () => {
+    const paginator = await open("scrolled", "<style></style><img/>");
+    const doc = paginator.getContents()[0].doc as Document;
+    const img = doc.querySelector("img")!;
+    // Новая раскладка увидела бы размер и поставила предел по нему.
+    img.setAttribute("width", "500");
+    img.setAttribute("height", "1000");
+    doc.querySelector("body style")!.dispatchEvent(new Event("load"));
+    expect(img.style.maxWidth).toBe("min(100%)");
+  });
+
+  it.each([
+    ["FB2 и собранная", `<section class="cover-page">${IMG}/></section>`, "img"],
+    ["svg издателя", `<div class="cover-page">${SVG} viewBox="0 0 50 100"><image/></svg></div>`, "svg"],
+  ])("«Скролл», обложка по центру колонки: %s", async (_, html, selector) => {
+    const paginator = await open("scrolled", html);
+    const { style } = (paginator.getContents()[0].doc as Document).querySelector<HTMLElement>(selector)!;
+    expect([style.display, style.getPropertyValue("margin-inline"), style.width]).toEqual(["block", "auto", ""]);
+  });
+
   // Страница 600×400, поле 10, две колонки: предел картинки 380, связки 400.
   const LIMITS = ["width", "height", "margin-top", "max-height"];
   it.each([
-    ["обложка", "img", ["268px", "268px", "66px", "380px"], 1],
-    ["картинка в тексте", "img", ["", "", "", "380px"], 0],
-    ["картинка под заголовком", ".keep-together", ["", "", "", "400px"], 0],
-  ] as const)("%s: размеры от страницы есть только в «Страницах»", async (name, selector, limits, spacers) => {
+    ["обложка", "img", ["268px", "268px", "66px", "380px"], 1, "380px"],
+    ["картинка в тексте", "img", ["", "", "", "380px"], 0, "380px"],
+    ["картинка под заголовком", ".keep-together", ["", "", "", "400px"], 0, ""],
+  ] as const)("%s: в «Скролле» от страницы остаётся только предел высоты картинки", async (name, selector, limits, spacers, scrolledLimit) => {
     const paginator = await open("scrolled", PAGES[name]);
     const { doc } = paginator.getContents()[0] as { doc: Document };
     const { style } = doc.querySelector<HTMLElement>(selector)!;
@@ -594,7 +663,7 @@ describe("после переключения раздел выглядит ка
       spacers: doc.querySelectorAll(".foliate-cover-left-spacer").length,
       page: doc.documentElement.style.width,
     });
-    const inScroll = { limits: ["", "", "", ""], spacers: 0, page: "auto" };
+    const inScroll = { limits: ["", "", "", scrolledLimit], spacers: 0, page: "auto" };
 
     expect(seen()).toEqual(inScroll);
     paginator.setAttribute("flow", "paginated");

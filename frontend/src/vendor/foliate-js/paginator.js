@@ -1,4 +1,5 @@
-import { applyCoverFit, placeCoverSpacer } from './cover-fit.js'
+import { applyCoverFit, centerCover, placeCoverSpacer } from './cover-fit.js'
+import { fitToScreen, ownLimit } from './image-size.js'
 import { PageStyles } from './page-styles.js'
 import { isImageInTitleKeepTogether } from './title-image-fit.js'
 
@@ -278,8 +279,12 @@ class View {
                 this.#iframe.style.display = 'block'
                 this.render(layout)
                 this.#observer.observe(doc.body)
-                // a lazy cover image gets its dimensions only now
-                doc.addEventListener('load', () => this.fitCover(), true)
+                // a lazy image gets its dimensions only now
+                doc.addEventListener('load', ({ target }) => {
+                    if (target.localName !== 'img') return
+                    if (this.#column) this.fitCover()
+                    else this.render(this.#layout)
+                }, true)
 
                 // the resize observer above doesn't work in Firefox
                 // (see https://bugzilla.mozilla.org/show_bug.cgi?id=1832939)
@@ -364,18 +369,19 @@ class View {
         const vertical = this.#vertical
         const doc = this.document
         if (!doc?.body) return
+        const [block, inline, screen] = vertical
+            ? ['max-width', 'max-height', maxImageWidth]
+            : ['max-height', 'max-width', maxImageHeight]
         for (const el of doc.body.querySelectorAll('img, svg, video')) {
-            if (this.#column) this.#styles.set(el, vertical
-                ? { 'max-width': `${maxImageWidth}px` }
-                : { 'max-height': `${maxImageHeight}px` })
-            // preserve max size if they are already set
-            const { maxHeight, maxWidth } = doc.defaultView.getComputedStyle(el)
+            const book = doc.defaultView.getComputedStyle(el)
+            const bookInline = book.getPropertyValue(inline)
+            const limits = this.#column
+                ? { block: `${screen}px`, inline: ownLimit(bookInline) ?? '100%' }
+                : fitToScreen(el, { vertical, bookBlock: book.getPropertyValue(block), bookInline, screen })
             const keptImage = !vertical && el.tagName.toLowerCase() === 'img'
                 && isImageInTitleKeepTogether(el)
+            this.#styles.set(el, { [block]: limits.block, [inline]: limits.inline })
             this.#styles.set(el, {
-                ...(vertical
-                    ? { 'max-height': maxHeight !== 'none' && maxHeight !== '0px' ? maxHeight : '100%' }
-                    : { 'max-width': maxWidth !== 'none' && maxWidth !== '0px' ? maxWidth : '100%' }),
                 'object-fit': 'contain',
                 'page-break-inside': 'avoid',
                 'break-inside': 'avoid',
@@ -412,7 +418,8 @@ class View {
     }
     fitCover() {
         if (this.#destroyed || !this.#layout?.isCover) return
-        applyCoverFit(this.document, this.#layout, this.#styles)
+        if (this.#column) applyCoverFit(this.document, this.#layout, this.#styles)
+        else centerCover(this.document, this.#styles)
     }
     expand() {
         if (this.#destroyed || !this.#layout) return
@@ -572,7 +579,12 @@ export class Paginator extends HTMLElement {
         :host([flow="scrolled"]) #container {
             grid-column: 1 / -1;
             grid-row: 1 / -1;
-            overflow: auto;
+            /* Never a bar across the scrolling direction: right after switching from pages the
+               content is still as wide as all of them, and Safari keeps the room for the bars. */
+            overflow: hidden auto;
+        }
+        :host([flow="scrolled"]) .vertical #container {
+            overflow: auto hidden;
         }
         #header {
             grid-column: 3 / 4;
@@ -781,6 +793,7 @@ export class Paginator extends HTMLElement {
 
         const flow = this.getAttribute('flow')
         const isCover = this.sections?.[this.#index]?.isCover === true
+        const [maxImageWidth, maxImageHeight] = [width, height].map(side => Math.max(0, side - margin * 2))
         if (flow === 'scrolled') {
             // FIXME: vertical-rl only, not -lr
             this.setAttribute('dir', vertical ? 'rtl' : 'ltr')
@@ -792,7 +805,7 @@ export class Paginator extends HTMLElement {
             this.#header.replaceChildren()
             this.#footer.replaceChildren()
 
-            return { flow, margin, gap, columnWidth, isCover }
+            return { flow, margin, gap, columnWidth, maxImageWidth, maxImageHeight, isCover }
         }
 
         const divisor = Math.min(maxColumnCount, Math.ceil(size / maxInlineSize))
@@ -816,7 +829,6 @@ export class Paginator extends HTMLElement {
         this.#header.replaceChildren(...heads)
         this.#footer.replaceChildren(...feet)
 
-        const [maxImageWidth, maxImageHeight] = [width, height].map(side => Math.max(0, side - margin * 2))
         return { height, width, margin, gap, columnWidth, columns: divisor,
             maxImageWidth, maxImageHeight, isCover }
     }
