@@ -12,6 +12,7 @@ import { useReaderSettings } from "../../hooks/useReaderSettings";
 import { useReaderPosition } from "../../hooks/useReaderPosition";
 import { useBookLoader } from "../../hooks/useBookLoader";
 import { usePwaBookLoader } from "../../hooks/usePwaBookLoader";
+import { useOpenFailure } from "../../hooks/useOpenFailure";
 import { useReaderSessionFlag } from "../../hooks/useReaderSessionFlag";
 import { useIsPwa } from "../../hooks/useIsPwa";
 import { getDeviceName } from "../../utils/device-info";
@@ -54,6 +55,8 @@ export default function DesktopPdfReaderPage() {
   const { bookBlob, bookTitle, loading, loadProgress, error } = usePdfBookLoaderSwitch(isPwa, {
     bookId: id, format, deviceName, onLocalDataLoaded, onSyncNeeded,
   });
+
+  const { openError, handleOpenFailed } = useOpenFailure(bookBlob);
 
   useReaderSessionFlag();
 
@@ -103,7 +106,7 @@ export default function DesktopPdfReaderPage() {
   }, [bookReady, resumePosition, clearResumePosition]);
 
   if (loading && !bookBlob) return <ReaderLoadingScreen loadProgress={loadProgress} />;
-  if (error || !bookBlob) return <ReaderErrorScreen error={error} onBack={() => exitReader(navigate)} />;
+  if (error || openError || !bookBlob) return <ReaderErrorScreen error={error ?? openError}onBack={() => exitReader(navigate)} />;
 
   return (
     <div ref={containerRef} style={{ position: "relative", height: "100dvh", paddingTop: "env(safe-area-inset-top)", paddingBottom: "env(safe-area-inset-bottom)", backgroundColor: "#2a2a2a" }}>
@@ -143,7 +146,7 @@ export default function DesktopPdfReaderPage() {
           initialPage={typeof initialPosition === "number" ? initialPosition : undefined}
           pdfTapZones={settings.pdfTapZones}
           onCenterTap={() => setToolbarVisible((v) => !v)}
-          callbacks={{ onRelocate: handleRelocate, onLoad: handleLoad }}
+          callbacks={{ onRelocate: handleRelocate, onLoad: handleLoad, onOpenFailed: handleOpenFailed }}
         />
       </div>
     </div>

@@ -19,7 +19,7 @@ export default function AuthorPage() {
     books,
     loading,
     notFound,
-    loadFailed,
+    loadError,
     crumb,
     pathnameWithSearch,
     parentOriginForBookLink,
@@ -30,7 +30,7 @@ export default function AuthorPage() {
   const [showAdmin, setShowAdmin] = useState(false);
 
   // См. TagPage: загрузка кончилась, данных нет — 404 или сбой запроса.
-  if (notFound || (!loading && !loadFailed && !author)) {
+  if (notFound || (!loading && !loadError && !author)) {
     return (
       <>
         <PageHeader title="Автор не найден" breadcrumb={crumb} />
@@ -67,7 +67,7 @@ export default function AuthorPage() {
   return (
     <>
       <PageHeader
-        title={author?.name ?? (loadFailed ? "Не удалось загрузить" : "...")}
+        title={author?.name ?? (loadError ? "Не удалось загрузить" : "...")}
         titleSlot={adminButton}
         infoSlot={infoSlot}
         breadcrumb={crumb}
@@ -94,7 +94,7 @@ export default function AuthorPage() {
 
       {/* Сообщение в теле, а не вместо страницы: шапка остаётся, чтобы уйти было куда (крошка) и
           страница не подменялась целиком. */}
-      {loadFailed && <LoadFailureNotice />}
+      {loadError && <LoadFailureNotice error={loadError} />}
 
       {author && (
         <AuthorDetail

@@ -63,7 +63,7 @@ describe("AuthorsPage", () => {
       { timeout: 3000 }
     );
 
-    expect(screen.queryByText("Авторы не найдены")).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("Не удалось загрузить. Ошибка на сервере");
   });
 
   it("uses cached authors data on remount without refetch", async () => {

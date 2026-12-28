@@ -238,6 +238,24 @@ describe("useEbookReaderInstance", () => {
       unmount();
     });
 
+    it("файл не открылся — сообщает странице, но не после закрытия читалки", async () => {
+      const broken = new Error("File type not supported");
+      const { openSpy } = stubOpen();
+      openSpy.mockRejectedValue(broken);
+      const onOpenFailed = vi.fn();
+      const viewRef: RefObject<ReaderViewElement | null> = { current: null };
+      const show = () => render(<TestHost blob={new Blob([""])} viewRef={viewRef} callbacks={{ onOpenFailed }} />);
+
+      const { unmount } = show();
+      await waitFor(() => expect(onOpenFailed).toHaveBeenCalledWith(broken));
+      unmount();
+
+      onOpenFailed.mockClear();
+      show().unmount();
+      await act(async () => {});
+      expect(onOpenFailed).not.toHaveBeenCalled();
+    });
+
     // Зелёный и до правки; ловит неполную версию, сделавшую пишущим и переход к известной позиции.
     it("с сохранённой позицией открытие её не перезаписывает", async () => {
       const { goToSpy } = stubOpen();

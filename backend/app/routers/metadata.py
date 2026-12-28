@@ -39,5 +39,5 @@ def cover_proxy(user: Annotated[CurrentUser, Depends(get_current_user)], url: st
     try:
         content, media_type = download_cover(url, ALLOWED_COVER_DOMAINS)
     except UpstreamStatusError as e:
-        raise HTTPException(status_code=e.status_code, detail="Upstream error")
+        raise HTTPException(status_code=e.status_code, detail=str(e))
     return Response(content=content, media_type=media_type)

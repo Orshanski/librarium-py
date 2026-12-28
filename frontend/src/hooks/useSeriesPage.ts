@@ -26,7 +26,7 @@ export interface UseSeriesPageResult {
   books: Book[];
   loading: boolean;
   notFound: boolean;
-  loadFailed: boolean;
+  loadError: Error | undefined;
   crumb: SeriesCrumb;
   pathnameWithSearch: string;
   parentOriginForBookLink: ListOrigin | undefined;
@@ -75,7 +75,7 @@ export function useSeriesPage(): UseSeriesPageResult {
   const notFound = seriesResource.error instanceof NotFoundError || isInvalidId;
   // Сбой запроса — это НЕ «нет такого»: сервер моргнул или пропала сеть.
   // Сообщать «не найдено» в этом случае значит вводить читателя в заблуждение.
-  const loadFailed = seriesResource.error !== undefined && !notFound;
+  const loadError = notFound ? undefined : seriesResource.error;
 
   useScrollRestore(!loading, scrollContext);
 
@@ -112,7 +112,7 @@ export function useSeriesPage(): UseSeriesPageResult {
     books,
     loading,
     notFound,
-    loadFailed,
+    loadError,
     crumb,
     pathnameWithSearch,
     parentOriginForBookLink,

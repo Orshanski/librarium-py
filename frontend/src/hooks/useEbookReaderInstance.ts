@@ -155,7 +155,10 @@ export function useEbookReaderInstance(params: UseEbookReaderInstanceParams): vo
           footer.startCharCount(book.sections, () => disposed);
         }
       })
-      .catch((err: Error) => console.error("Failed to open book:", err));
+      .catch((err: Error) => {
+        console.error("Failed to open book:", err);
+        if (!disposed) callbacksRef.current?.onOpenFailed?.(err);
+      });
 
     return () => {
       disposed = true;

@@ -23,6 +23,7 @@ COVER_MEDIA_TYPES = {
 MEDIA_TYPE_TO_EXT = {
     media_type: ext for ext, media_type in COVER_MEDIA_TYPES.items() if ext != "jpeg"
 } | {"image/jpg": "jpg"}
+NOT_A_PICTURE = "Файл не является изображением или повреждён"
 _SVG_HEIGHT = 2868
 # Прочие виды не открываются: ради EPS, например, Pillow запускает Ghostscript.
 _READ_FORMATS = ("JPEG", "PNG", "GIF", "WEBP", "BMP", "TIFF")

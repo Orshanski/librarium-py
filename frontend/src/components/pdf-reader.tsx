@@ -48,6 +48,8 @@ export interface PdfReaderCallbacks {
     goToPage: (index: number) => void;
     getToc: () => unknown;
   }) => void;
+  /** Fires instead of onLoad when the file could not be opened. */
+  onOpenFailed?: (err: unknown) => void;
 }
 
 interface PdfReaderProps {
@@ -339,7 +341,10 @@ export default function PdfReader({ bookBlob, initialPage, pdfTapZones, onCenter
         const target = typeof initialPage === "number" && initialPage >= 0 ? initialPage : 0;
         await view.goTo(target);
       })
-      .catch((err: Error) => console.error("Failed to open PDF:", err));
+      .catch((err: Error) => {
+        console.error("Failed to open PDF:", err);
+        if (!disposed && !loadedOnce) callbacksRef.current?.onOpenFailed?.(err);
+      });
 
     return () => {
       disposed = true;

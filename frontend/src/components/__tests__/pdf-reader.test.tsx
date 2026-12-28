@@ -337,6 +337,46 @@ function dispatchRelocate(view: HTMLElement, sectionCurrent: number, total = 122
   }));
 }
 
+describe("PdfReader — файл не открылся", () => {
+  function open(onOpenFailed: (err: unknown) => void) {
+    const element = document.createElement("foliate-view") as StubbedView & { open: ReturnType<typeof vi.fn> };
+    element.open = vi.fn().mockRejectedValue(new Error("Invalid PDF structure"));
+    const original = document.createElement.bind(document);
+    vi.spyOn(document, "createElement").mockImplementation(((tag: string) => (
+      tag === "foliate-view" ? element : original(tag)
+    )) as typeof document.createElement);
+    const rendered = render(
+      <PdfReader
+        bookBlob={new Blob(["broken"])} pdfTapZones={DEFAULT_PDF_TAP_ZONES} callbacks={{ onOpenFailed }}
+      />,
+    );
+    vi.restoreAllMocks();
+    return { element, ...rendered };
+  }
+
+  it("сообщает странице", async () => {
+    const onOpenFailed = vi.fn();
+    open(onOpenFailed);
+    await waitFor(() => expect(onOpenFailed).toHaveBeenCalledTimes(1));
+  });
+
+  // Два следующих зелёные и до правки; ловят сообщение без проверки, что книга ещё открывается.
+  it("молчит, если страница уже показана", async () => {
+    const onOpenFailed = vi.fn();
+    const { element } = open(onOpenFailed);
+    element.dispatchEvent(new CustomEvent("load", { detail: {} }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(onOpenFailed).not.toHaveBeenCalled();
+  });
+
+  it("молчит, если читалку закрыли", async () => {
+    const onOpenFailed = vi.fn();
+    open(onOpenFailed).unmount();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(onOpenFailed).not.toHaveBeenCalled();
+  });
+});
+
 describe("PdfReader page index — reported outward vs accepted inward", () => {
   beforeEach(() => { vi.clearAllMocks(); });
 

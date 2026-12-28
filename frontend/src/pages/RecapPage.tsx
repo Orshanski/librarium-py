@@ -171,7 +171,7 @@ export default function RecapPage() {
 
   const [doc, setDoc] = useState<RecapDocument | null>(null);
   const [docLoading, setDocLoading] = useState(true);
-  const [docError, setDocError] = useState(false);
+  const [docError, setDocError] = useState<unknown>(undefined);
   const [tab, setTab] = useState<Tab>("recap");
   const [activeIndex, setActiveIndex] = useState(0);
 
@@ -187,7 +187,7 @@ export default function RecapPage() {
     }
     const controller = new AbortController();
     setDocLoading(true);
-    setDocError(false);
+    setDocError(undefined);
     fetchRecap(recapPath, controller.signal)
       .then((data) => {
         if (controller.signal.aborted) return;
@@ -200,7 +200,7 @@ export default function RecapPage() {
       })
       .catch((err: unknown) => {
         if (err instanceof Error && err.name === "AbortError") return;
-        setDocError(true);
+        setDocError(err);
         setDocLoading(false);
       });
     return () => controller.abort();
@@ -290,6 +290,15 @@ export default function RecapPage() {
     );
   }
 
+  if (bookResource.error && !(bookResource.error instanceof NotFoundError)) {
+    return (
+      <>
+        <PageHeader title="Не удалось загрузить" breadcrumb={crumb} />
+        <LoadFailureNotice error={bookResource.error} />
+      </>
+    );
+  }
+
   if (!book) {
     return (
       <>
@@ -365,9 +374,9 @@ export default function RecapPage() {
         <div style={{ textAlign: "center", padding: 48, color: colors.textDim }}>Загрузка...</div>
       )}
 
-      {recapPath && !docLoading && docError && <LoadFailureNotice />}
+      {recapPath && !docLoading && docError !== undefined && <LoadFailureNotice error={docError} />}
 
-      {recapPath && !docLoading && !docError && doc && (
+      {recapPath && !docLoading && docError === undefined && doc && (
         <>
           <div
             ref={stickyRef}

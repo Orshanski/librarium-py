@@ -22,7 +22,7 @@ export default function ShelfPage() {
     books,
     loading,
     notFound,
-    loadFailed,
+    loadError,
     isReadingNow,
     progressByBookId,
     sort,
@@ -40,7 +40,7 @@ export default function ShelfPage() {
 
   // Загрузка кончилась, а полки нет — 404 или сбой запроса. Раньше здесь возвращался
   // null, то есть пустой экран без объяснения; теперь читатель видит, что случилось.
-  if (notFound || (!loading && !loadFailed && !shelf)) {
+  if (notFound || (!loading && !loadError && !shelf)) {
     return (
       <>
         <PageHeader title="Полка не найдена" />
@@ -56,7 +56,7 @@ export default function ShelfPage() {
           ответа нельзя — показали бы чужие восемь вариантов, которые потом исчезнут,
           а клик увёл бы на несуществующую сортировку. */}
       <PageHeader
-        title={shelf?.name ?? (loadFailed ? "Не удалось загрузить" : "...")}
+        title={shelf?.name ?? (loadError ? "Не удалось загрузить" : "...")}
         sortOptions={shelf ? options : undefined}
         sortValue={shelf && options ? sort : undefined}
         onSortChange={shelf && options ? onSortChange : undefined}
@@ -88,7 +88,7 @@ export default function ShelfPage() {
 
       {/* Сообщение в теле, а не вместо страницы: шапка остаётся, чтобы уйти было куда (крошка) и
           страница не подменялась целиком. */}
-      {loadFailed && <LoadFailureNotice />}
+      {loadError && <LoadFailureNotice error={loadError} />}
 
       {shelf && (
         <BookGrid>
@@ -119,7 +119,7 @@ export default function ShelfPage() {
         </BookGrid>
       )}
 
-      {!loading && !loadFailed && books.length === 0 && (
+      {!loading && !loadError && books.length === 0 && (
         <div style={{ textAlign: "center", padding: 48, color: colors.textDim }}>На полке нет книг</div>
       )}
 

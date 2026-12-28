@@ -35,7 +35,7 @@ export interface UseAuthorPageResult {
   books: Book[];
   loading: boolean;
   notFound: boolean;
-  loadFailed: boolean;
+  loadError: Error | undefined;
   crumb: AuthorCrumb;
   pathnameWithSearch: string;
   parentOriginForBookLink: ListOrigin | undefined;
@@ -96,7 +96,7 @@ export function useAuthorPage(): UseAuthorPageResult {
   const notFound = authorResource.error instanceof NotFoundError || isInvalidId;
   // Сбой запроса — это НЕ «нет такого»: сервер моргнул или пропала сеть.
   // Сообщать «не найдено» в этом случае значит вводить читателя в заблуждение.
-  const loadFailed = authorResource.error !== undefined && !notFound;
+  const loadError = notFound ? undefined : authorResource.error;
 
   useScrollRestore(!loading, scrollContext);
 
@@ -135,7 +135,7 @@ export function useAuthorPage(): UseAuthorPageResult {
     books,
     loading,
     notFound,
-    loadFailed,
+    loadError,
     crumb,
     pathnameWithSearch,
     parentOriginForBookLink,

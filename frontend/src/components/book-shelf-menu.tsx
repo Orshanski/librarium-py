@@ -7,6 +7,7 @@ import {
   removeBookFromShelf,
   type Shelf,
 } from "@/api/endpoints/shelves";
+import { failureText } from "@/api/error-reason";
 import BookActionButton from "./book-action-button";
 import ShelfDropdownMenu from "./shelf-dropdown-menu";
 
@@ -52,7 +53,7 @@ export default function BookShelfMenu({ bookId, compact }: Readonly<BookShelfMen
         .map((shelf) => shelf.id);
       setSelectedIds(new Set(onShelves));
     } catch (err) {
-      console.warn("Failed to load shelf list:", err);
+      if (loadRequestId.current === requestId) alert(failureText("Не удалось загрузить полки", err));
     }
   }
 
@@ -76,7 +77,7 @@ export default function BookShelfMenu({ bookId, compact }: Readonly<BookShelfMen
     try {
       if (wasOnShelf) await removeBookFromShelf(shelfId, bookId);
       else await addBookToShelf(shelfId, bookId);
-    } catch {
+    } catch (err) {
       if (mutationRequestIds.current.get(shelfId) === mutationId) {
         setSelectedIds((prev) => {
           const next = new Set(prev);
@@ -84,6 +85,7 @@ export default function BookShelfMenu({ bookId, compact }: Readonly<BookShelfMen
           else next.delete(shelfId);
           return next;
         });
+        alert(failureText(wasOnShelf ? "Не удалось убрать книгу с полки" : "Не удалось добавить книгу на полку", err));
       }
     } finally {
       if (mutationRequestIds.current.get(shelfId) === mutationId) {

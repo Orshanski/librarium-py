@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { Link, useLocation } from "react-router-dom";
 
 import PageHeader from "../components/page-header";
+import LoadFailureNotice from "../components/load-failure-notice";
 import { useFilterParams } from "../hooks/useFilterParams";
 import { pluralizeBooks } from "../utils/pluralize";
 import { colors } from "../theme";
@@ -97,7 +98,9 @@ export default function AuthorsPage() {
         })}
       </div>
 
-      {!loading && authors.length === 0 && (
+      {authorsResource.error && <LoadFailureNotice error={authorsResource.error} />}
+
+      {!loading && !authorsResource.error && authors.length === 0 && (
         <div style={{ textAlign: "center", padding: 48, color: colors.textDim }}>Авторы не найдены</div>
       )}
     </>

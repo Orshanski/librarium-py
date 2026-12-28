@@ -46,7 +46,7 @@ export default function DesktopReaderPage() {
           gap="3%"
           margin="48px"
           onCenterTap={r.toggleToolbar}
-          callbacks={{ onRelocate: r.handleRelocate, onReady: r.handleReady, onSavePosition: r.handleSavePosition }}
+          callbacks={{ onRelocate: r.handleRelocate, onReady: r.handleReady, onOpenFailed: r.handleOpenFailed,onSavePosition: r.handleSavePosition }}
         />
       </div>
     </div>

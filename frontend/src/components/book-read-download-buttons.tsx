@@ -1,4 +1,5 @@
 import { downloadBook } from "@/api/endpoints/books";
+import { failureText } from "@/api/error-reason";
 import { isIOS, isStandalone } from "../utils/device-info";
 import { setReadingFlag } from "../utils/readerFlag";
 import BookActionButton from "./book-action-button";
@@ -69,16 +70,20 @@ export default function BookReadDownloadButtons({
   if (formats.length === 0) return null;
 
   async function handleDownload(format: string): Promise<void> {
-    const blob = await downloadBook(bookId, format);
-    const filename = buildDownloadFilename(bookTitle, format);
-    const file = new File([blob], filename, { type: blob.type || "application/octet-stream" });
-    // Share нужен только в iOS-standalone PWA, где WebView игнорирует
-    // <a download> и навигирует на бинарь, заперая пользователя (баг an73).
-    // Везде ещё — обычная blob-загрузка через anchor.
-    if (isIOS() && isStandalone()) {
-      if (await shareFileIfSupported(file)) return;
+    try {
+      const blob = await downloadBook(bookId, format);
+      const filename = buildDownloadFilename(bookTitle, format);
+      const file = new File([blob], filename, { type: blob.type || "application/octet-stream" });
+      // Share нужен только в iOS-standalone PWA, где WebView игнорирует
+      // <a download> и навигирует на бинарь, заперая пользователя (баг an73).
+      // Везде ещё — обычная blob-загрузка через anchor.
+      if (isIOS() && isStandalone()) {
+        if (await shareFileIfSupported(file)) return;
+      }
+      saveBlobWithAnchor(file, filename);
+    } catch (err) {
+      alert(failureText("Не удалось скачать книгу", err));
     }
-    saveBlobWithAnchor(file, filename);
   }
 
   return (

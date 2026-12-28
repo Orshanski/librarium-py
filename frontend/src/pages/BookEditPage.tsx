@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { useParams, useNavigate, useLocation } from "react-router-dom";
 
 import PageHeader from "../components/page-header";
+import LoadFailureNotice from "../components/load-failure-notice";
 import BookEditForm from "../components/book-edit-form";
 import { BookEditOptions, BookSavePayload } from "../components/book-edit-form.types";
 import type { BookContextOrigin, ListOrigin } from "../components/breadcrumb-origin";
@@ -105,6 +106,15 @@ export default function BookEditPage() {
       <>
         <PageHeader title="Загрузка..." breadcrumb={crumb} />
         <div style={{ textAlign: "center", padding: 48, color: colors.textDim }}>Загрузка...</div>
+      </>
+    );
+  }
+
+  if (bookResource.error && !(bookResource.error instanceof NotFoundError)) {
+    return (
+      <>
+        <PageHeader title="Не удалось загрузить" breadcrumb={crumb} />
+        <LoadFailureNotice error={bookResource.error} />
       </>
     );
   }

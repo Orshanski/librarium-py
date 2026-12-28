@@ -205,7 +205,7 @@ describe("book-edit-form — metadata", () => {
     await openMetadataSearchAndApplyResult(user, "Книга с ошибкой обложки");
 
     await waitFor(() => {
-      expect(alertSpy).toHaveBeenCalledWith("Не удалось загрузить обложку из метаданных");
+      expect(alertSpy).toHaveBeenCalledWith("Не удалось загрузить обложку из метаданных. Ошибка на сервере");
     });
 
     alertSpy.mockRestore();

@@ -7,6 +7,7 @@ import { useIsMobile } from "../responsive";
 import BookCard from "./book-card";
 import { bookToBookCardCommonProps } from "./book-card-tokens";
 import BookGrid from "./book-grid";
+import LoadFailureNotice from "./load-failure-notice";
 import { useBookCardWidth } from "./use-book-card-width";
 
 const DEFAULT_READER_FORMAT = "epub";
@@ -25,6 +26,8 @@ interface OfflineBooksData {
   /** Формат последнего чтения по книге — из локальной позиции. */
   lastFormatMap: Map<number, string>;
   loading: boolean;
+  /** Почему книги не прочитались с устройства; undefined — сбоя нет. */
+  error: unknown;
 }
 
 export function useOfflineBooks(): OfflineBooksData {
@@ -32,6 +35,7 @@ export function useOfflineBooks(): OfflineBooksData {
   const [progressMap, setProgressMap] = useState<Map<number, number>>(new Map());
   const [lastFormatMap, setLastFormatMap] = useState<Map<number, string>>(new Map());
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<unknown>(undefined);
 
   useEffect(() => {
     let cancelled = false;
@@ -46,10 +50,10 @@ export function useOfflineBooks(): OfflineBooksData {
         setProgressMap(percents);
         setLastFormatMap(lastFormats);
       } catch (err) {
-        // IndexedDB unavailability or storage corruption: render empty offline shell
-        // rather than crashing the whole app. Per-book progress errors are handled
-        // separately in loadProgressMap.
+        // IndexedDB unavailability or storage corruption. Per-book progress errors are handled
+        // separately in loadPositions.
         console.warn("OfflineShell: failed to load offline books:", err);
+        if (!cancelled) setError(err);
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -57,7 +61,7 @@ export function useOfflineBooks(): OfflineBooksData {
     return () => { cancelled = true; };
   }, []);
 
-  return { books, progressMap, lastFormatMap, loading };
+  return { books, progressMap, lastFormatMap, loading, error };
 }
 
 /** Из локальной позиции каждой книги: процент прочитанного и формат последнего чтения. */
@@ -79,7 +83,7 @@ async function loadPositions(
 }
 
 export default function OfflineShell() {
-  const { books, progressMap, lastFormatMap, loading } = useOfflineBooks();
+  const { books, progressMap, lastFormatMap, loading, error } = useOfflineBooks();
   const isMobile = useIsMobile();
 
   if (loading) return <LoadingScreen />;
@@ -88,7 +92,7 @@ export default function OfflineShell() {
     <div style={{ minHeight: "100vh", backgroundColor: colors.bg, paddingTop: "env(safe-area-inset-top)", paddingBottom: "env(safe-area-inset-bottom)" }}>
       <Header isMobile={isMobile} />
       {books.length === 0
-        ? <EmptyState isMobile={isMobile} />
+        ? error === undefined ? <EmptyState isMobile={isMobile} /> : <LoadFailureNotice error={error} />
         : <BooksGrid books={books} progressMap={progressMap} lastFormatMap={lastFormatMap} isMobile={isMobile} />
       }
     </div>

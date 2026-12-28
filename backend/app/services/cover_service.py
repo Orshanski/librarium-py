@@ -8,7 +8,7 @@ from pathlib import Path
 from PIL import Image
 
 from ..cover_embedder import EMBEDDERS
-from ..covers.picture import on_white, read_cover, to_jpeg
+from ..covers.picture import NOT_A_PICTURE, on_white, read_cover, to_jpeg
 from ..dal.books import (
     get_book_files, get_cover_path as dal_cover_path, require_book, update_book_file, update_cover_path,
 )
@@ -41,7 +41,7 @@ def upload_temp(db: sqlite3.Connection, book_id: int, content: bytes, media_type
 
     cover = read_cover(content, media_type)
     if cover is None or cover.damaged:
-        raise BadInputError("Файл не является изображением или повреждён")
+        raise BadInputError(NOT_A_PICTURE)
     save_temp_cover(str(book_id), cover)
     return temp_cover_url(str(book_id))
 
@@ -85,7 +85,7 @@ def get_cover_path(db: sqlite3.Connection, book_id: int) -> str:
     db_path = dal_cover_path(db, book_id)
     path = stored_path(db_path) if db_path else None
     if path is None:
-        raise NotFoundError("Cover not found")
+        raise NotFoundError("Обложка не найдена")
     return path
 
 

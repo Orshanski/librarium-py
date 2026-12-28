@@ -13,7 +13,7 @@ from app.exceptions import BadInputError
 from app.parsers import parse_book
 from app.services import book_folder
 from app.services.book_folder import change_folder
-from tests._helpers import assert_ok, connect_test_db, fetch_all
+from tests._helpers import assert_not_found, assert_ok, connect_test_db, fetch_all
 from tests._helpers.images import make_jpeg, make_png
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "books"
@@ -310,4 +310,4 @@ class TestCover:
         db_test.execute("UPDATE books SET cover_path = NULL WHERE id = 2")
         db_test.commit()
         assert (LIBRARY / "2" / "cover.jpg").exists()
-        assert admin_client.get("/api/covers/2").status_code == 404
+        assert_not_found(admin_client.get("/api/covers/2"), message_matches="Обложка не найдена")

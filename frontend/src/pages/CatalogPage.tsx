@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { useSearchParams, useLocation } from "react-router-dom";
 
 import PageHeader from "../components/page-header";
+import LoadFailureNotice from "../components/load-failure-notice";
 import { useFilterParams } from "../hooks/useFilterParams";
 import BookCard from "../components/book-card";
 import { bookToBookCardCommonProps } from "../components/book-card-tokens";
@@ -40,7 +41,7 @@ export default function CatalogPage() {
     [urlKey, sort, authorIds, seriesIds, tagIds, language],
   );
 
-  const { books, loading, loadingMore, hasMore } = useCatalogList(metadataCache, {
+  const { books, loading, error, loadingMore, hasMore } = useCatalogList(metadataCache, {
     urlKey,
     sort,
     authorIds,
@@ -91,7 +92,9 @@ export default function CatalogPage() {
         </div>
       )}
 
-      {!loading && books.length === 0 && (
+      {error !== undefined && <LoadFailureNotice error={error} />}
+
+      {!loading && error === undefined && books.length === 0 && (
         <div style={{ textAlign: "center", padding: 48, color: colors.textDim }}>Ничего не найдено</div>
       )}
     </>

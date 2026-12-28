@@ -19,11 +19,13 @@ export interface EbookReaderHandle {
 
 /**
  * `onReady` fires once content is loaded and the initial navigation has completed.
+ * `onOpenFailed` fires instead of `onReady` when the file could not be opened.
  * `onRelocate` is UI-only and follows foliate location changes.
  * `onSavePosition` is persistence-only and runs after explicit navigation/pagehide.
  */
 export interface ReaderCallbacks {
   onRelocate?: (detail: ReaderRelocateDetail) => void;
   onReady?: () => void;
+  onOpenFailed?: (err: unknown) => void;
   onSavePosition?: (cfi: string, fraction: number) => void;
 }

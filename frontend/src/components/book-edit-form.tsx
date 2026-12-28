@@ -101,8 +101,7 @@ export default function BookEditForm({ book, formats: initialFormats, isbn: init
         setCoverUrl(res.tempCoverUrl);
         setCoverChanged(true);
       } catch (err) {
-        console.warn("Failed to apply cover from metadata:", err);
-        alert("Не удалось загрузить обложку из метаданных");
+        alert(failureText("Не удалось загрузить обложку из метаданных", err));
       }
     }
     setShowMetadataSearch(false);

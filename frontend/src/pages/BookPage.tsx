@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { useParams, useLocation } from "react-router-dom";
 
 import PageHeader from "../components/page-header";
+import LoadFailureNotice from "../components/load-failure-notice";
 import BookDetail from "../components/book-detail";
 import type { ListOrigin } from "../components/breadcrumb-origin";
 import { readOriginFromState } from "../components/breadcrumb-origin";
@@ -87,6 +88,15 @@ export default function BookPage() {
 
   if (loading) {
     return <StatusScreen title="..." message="Загрузка..." crumb={crumb} />;
+  }
+
+  if (bookResource.error && !notFound) {
+    return (
+      <>
+        <PageHeader title="Не удалось загрузить" breadcrumb={crumb} />
+        <LoadFailureNotice error={bookResource.error} />
+      </>
+    );
   }
 
   if (notFound || !book) {

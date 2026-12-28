@@ -23,7 +23,7 @@ export interface UseTagPageResult {
   books: Book[];
   loading: boolean;
   notFound: boolean;
-  loadFailed: boolean;
+  loadError: Error | undefined;
   pathnameWithSearch: string;
   sort: string;
   selected: SelectedFilters;
@@ -82,7 +82,7 @@ export function useTagPage(): UseTagPageResult {
   const notFound = tagResource.error instanceof NotFoundError || isInvalidId;
   // Сбой запроса — это НЕ «нет такого»: сервер моргнул или пропала сеть.
   // Сообщать «не найдено» в этом случае значит вводить читателя в заблуждение.
-  const loadFailed = tagResource.error !== undefined && !notFound;
+  const loadError = notFound ? undefined : tagResource.error;
 
   useScrollRestore(!loading, scrollContext);
 
@@ -125,7 +125,7 @@ export function useTagPage(): UseTagPageResult {
     books,
     loading,
     notFound,
-    loadFailed,
+    loadError,
     pathnameWithSearch,
     sort,
     selected,

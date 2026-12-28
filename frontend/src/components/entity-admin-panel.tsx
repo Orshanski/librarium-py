@@ -180,7 +180,7 @@ export default function EntityAdminPanel({
           }
           onMerged();
         } catch (err) {
-          console.warn("Failed to merge:", err);
+          alert(failureText("Не удалось объединить", err));
         } finally {
           setMerging(false);
         }
@@ -206,7 +206,7 @@ export default function EntityAdminPanel({
           }
           onDeleted();
         } catch (err) {
-          console.warn("Failed to delete:", err);
+          alert(failureText("Не удалось удалить", err));
         } finally {
           setDeleting(false);
         }

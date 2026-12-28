@@ -305,7 +305,8 @@ describe("SeriesPage", () => {
     );
 
     // Сообщение и в заголовке, и в теле: заголовок «...» означал бы «ещё грузится».
-    expect(await screen.findAllByText("Не удалось загрузить")).toHaveLength(2);
+    expect(await screen.findByText("Не удалось загрузить. Ошибка на сервере")).toBeInTheDocument();
+    expect(screen.getByText("Не удалось загрузить")).toBeInTheDocument();
     // «Не удалось загрузить», а не «не найдено»: сервер упал, а не сущности нет.
     expect(screen.queryByText("Серия не найдена")).toBeNull();
   });

@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useAuth } from "../auth";
 import { colors, layout } from "../theme";
 import { listShelves, createShelf as apiCreateShelf, type Shelf } from "@/api/endpoints/shelves";
+import { failureText } from "@/api/error-reason";
 import { SORT_CONFIG, shelfSortConfigKey } from "../config/sort";
 import { metadataCache, useCachedResource } from "@/cache";
 
@@ -81,7 +82,7 @@ export function SidebarContent({
       // события — принята как компромисс.
       onNavigate?.();
     } catch (err) {
-      console.warn("Failed to create shelf:", err);
+      alert(failureText("Не удалось создать полку", err));
     }
   }
 
@@ -163,7 +164,7 @@ export function SidebarContent({
                 role="alert"
                 style={{ ...linkBase, color: colors.danger, cursor: "default" }}
               >
-                Не удалось загрузить полки
+                {failureText("Не удалось загрузить полки", shelvesError)}
               </div>
             )}
             {shelves.map((shelf) => (

@@ -24,7 +24,7 @@ export default function SeriesPage() {
     books,
     loading,
     notFound,
-    loadFailed,
+    loadError,
     crumb,
     pathnameWithSearch,
     parentOriginForBookLink,
@@ -37,7 +37,7 @@ export default function SeriesPage() {
   const cardWidth = useBookCardWidth();
 
   // См. TagPage: загрузка кончилась, данных нет — 404 или сбой запроса.
-  if (notFound || (!loading && !loadFailed && !series)) {
+  if (notFound || (!loading && !loadError && !series)) {
     return (
       <>
         <PageHeader title="Серия не найдена" breadcrumb={crumb} />
@@ -73,7 +73,7 @@ export default function SeriesPage() {
   return (
     <>
       <PageHeader
-        title={series?.name ?? (loadFailed ? "Не удалось загрузить" : "...")}
+        title={series?.name ?? (loadError ? "Не удалось загрузить" : "...")}
         titleSlot={adminButton}
         breadcrumb={crumb}
         infoSlot={infoSlot}
@@ -102,7 +102,7 @@ export default function SeriesPage() {
 
       {/* Сообщение в теле, а не вместо страницы: шапка остаётся, чтобы уйти было куда (крошка) и
           страница не подменялась целиком. */}
-      {loadFailed && <LoadFailureNotice />}
+      {loadError && <LoadFailureNotice error={loadError} />}
 
       {series && (
         <BookGrid>

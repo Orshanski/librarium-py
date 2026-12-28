@@ -18,6 +18,8 @@ export type CatalogListParams = {
 export type CatalogListResult = {
   books: Book[];
   loading: boolean;
+  /** Почему список не загрузился; undefined — сбоя нет. */
+  error: unknown;
   loadingMore: boolean;
   hasMore: boolean;
   loadMore: () => void;
@@ -74,6 +76,7 @@ export function useCatalogList(
   );
 
   const [loading, setLoading] = useState<boolean>(entry === undefined);
+  const [error, setError] = useState<unknown>(undefined);
   const [loadingMore, setLoadingMore] = useState<boolean>(false);
 
   // Ключи наборов фильтров, для которых подгрузка сейчас в полёте. Раньше здесь был
@@ -106,6 +109,7 @@ export function useCatalogList(
   // they all bump it) AND the cold-mount race where entry stays undefined across an invalidate.
   // Task 7's regression pin verifies refetch-on-invalidation; Task 3's race test verifies cold-mount.
   useEffect(() => {
+    setError(undefined);
     // Nav to an already-cached key: flip loading false in case we arrived from a loading=true state.
     if (entry !== undefined) {
       setLoading(false);
@@ -131,6 +135,7 @@ export function useCatalogList(
         if (controller.signal.aborted) return;
         if (err instanceof Error && err.name === "AbortError") return;
         console.warn("Failed to load catalog:", err);
+        setError(err);
         setLoading(false);
       });
     return () => controller.abort();
@@ -233,6 +238,7 @@ export function useCatalogList(
   return {
     books: entry?.books ?? [],
     loading,
+    error,
     loadingMore,
     hasMore: entry?.hasMore ?? false,
     loadMore,

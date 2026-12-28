@@ -14,7 +14,8 @@ import { useIsMobile } from "../responsive";
 import { getBook } from "../api/endpoints/books";
 import { fullCoverUrl } from "../api/endpoints/covers";
 import { getSimilar } from "../api/endpoints/similar";
-import { NotFoundError } from "@/api/errors";
+import { failureText } from "@/api/error-reason";
+import { NotFoundError, UpstreamError } from "@/api/errors";
 import type { BookDetail } from "../types";
 
 const EXTERNAL_SOURCE_LABEL_LITRES = "litres.ru";
@@ -27,7 +28,7 @@ export default function SimilarBooksPage() {
   const [book, setBook] = useState<BookDetail | null>(null);
   const [similar, setSimilar] = useState<SimilarBook[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<unknown>(undefined);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -41,7 +42,7 @@ export default function SimilarBooksPage() {
         setBook(bookData.book);
         setSimilar(similarData.books);
         if (similarData.error === "service_unavailable") {
-          setError(true);
+          setError(new UpstreamError(502, "Сервис Litres недоступен"));
         }
         setLoading(false);
       })
@@ -50,7 +51,7 @@ export default function SimilarBooksPage() {
         if (!(err instanceof NotFoundError)) {
           console.warn("Failed to load similar books:", err);
         }
-        setError(true);
+        setError(err);
         setLoading(false);
       });
 
@@ -141,9 +142,9 @@ export default function SimilarBooksPage() {
         </div>
       )}
 
-      {!loading && error && (
+      {!loading && error !== undefined && (
         <div style={{ textAlign: "center", padding: "48px 0", color: colors.textDim, fontSize: 14 }}>
-          Не удалось загрузить рекомендации. Сервис Litres недоступен.
+          {failureText("Не удалось загрузить рекомендации", error)}
           <br />
           <button
             onClick={() => globalThis.location.reload()}
@@ -164,14 +165,14 @@ export default function SimilarBooksPage() {
         </div>
       )}
 
-      {!loading && !error && similar.length === 0 && (
+      {!loading && error === undefined && similar.length === 0 && (
         <div style={{ textAlign: "center", padding: "60px 0", color: colors.textDim, fontSize: 14 }}>
           <div style={{ fontSize: 40, marginBottom: 12, opacity: 0.4 }}>📚</div>
           Похожих книг не найдено на Litres
         </div>
       )}
 
-      {!loading && !error && similar.length > 0 && (
+      {!loading && error === undefined && similar.length > 0 && (
         <BookGrid>
           {similar.map((b) => (
             <BookCard

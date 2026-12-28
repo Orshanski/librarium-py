@@ -67,8 +67,9 @@ export default function BookDetail({
     setRating(nextRating);
     try {
       await apiSetRating(book.id, nextRating);
-    } catch {
+    } catch (err) {
       setRating(previous ?? null);
+      alert(failureText("Не удалось сохранить оценку", err));
     }
   }
 
@@ -79,8 +80,9 @@ export default function BookDetail({
     try {
       await apiSetRead(book.id, next);
       if (next) evictOffline().catch((err) => console.warn("Failed to remove offline book:", err));
-    } catch {
+    } catch (err) {
       setIsRead(previous);
+      alert(failureText("Не удалось сохранить отметку", err));
     }
   }
 

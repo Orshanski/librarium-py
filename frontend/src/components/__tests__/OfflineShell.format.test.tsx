@@ -50,6 +50,19 @@ beforeEach(() => {
   URL.revokeObjectURL = vi.fn();
 });
 
+it("хранилище не открылось — сказано это, а не «Нет сохранённых книг»", async () => {
+  mockedGetOfflineBooks.mockRejectedValue(new Error("storage is closed"));
+  render(
+    <MemoryRouter>
+      <ResponsiveProvider>
+        <OfflineShell />
+      </ResponsiveProvider>
+    </MemoryRouter>,
+  );
+  expect(await screen.findByRole("alert")).toHaveTextContent("Не удалось загрузить. Неизвестная ошибка");
+  expect(screen.queryByText(/Нет сохранённых книг/)).toBeNull();
+});
+
 describe("OfflineShell — формат для чтения (ojdx)", () => {
   it("открывает формат последнего чтения, если он скачан", async () => {
     mockedGetOfflineBooks.mockResolvedValue([offlineBook(["EPUB", "FB2"])]);
