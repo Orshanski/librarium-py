@@ -15,7 +15,7 @@ export function useReaderLifecycle(
     let cancelled = false;
     void (async () => {
       try {
-        await reader.performNavigation({ type: "goTo", target: resumePosition });
+        await reader.performNavigation({ type: "restore", target: resumePosition });
         if (!cancelled) clearResumePosition();
       } catch (err) {
         if (location.hostname === "localhost") {

@@ -495,8 +495,11 @@ export class Paginator extends HTMLElement {
     #margin = 0
     #index = -1
     #anchor = 0 // anchor view to a fraction (0-1), Range, or Element
-    #justAnchored = false
+    #reportedOffset = 0 // scroll offset at the last `relocate`
     #locked = false // while true, prevent any further navigation
+    /** @type {Promise<void> | null} the jump in progress, chapter load included */
+    #loading = null
+    #destroyed = false
     #styles
     #styleMap = new WeakMap()
     #mediaQuery = matchMedia('(prefers-color-scheme: dark)')
@@ -614,10 +617,10 @@ export class Paginator extends HTMLElement {
         this.#observer.observe(this.#container)
         this.#container.addEventListener('scroll', () => this.dispatchEvent(new Event('scroll')))
         this.#container.addEventListener('scroll', debounce(() => {
-            if (this.scrolled) {
-                if (this.#justAnchored) this.#justAnchored = false
-                else this.#afterScroll('scroll')
-            }
+            if (!this.scrolled || !this.#view) return
+            // the paginator's own moves are already reported by now
+            if (this.#container[this.scrollProp] !== this.#reportedOffset)
+                this.#afterScroll('scroll')
         }, 250))
 
         const opts = { passive: false }
@@ -732,6 +735,8 @@ export class Paginator extends HTMLElement {
             onExpand: () => this.#scrollToAnchor(this.#anchor),
         })
         this.#container.append(this.#view.element)
+        // replacing the content makes the browser reset the scroll offset
+        this.#reportedOffset = this.#container[this.scrollProp]
         return this.#view
     }
     #beforeRender({ vertical, rtl, background }) {
@@ -845,7 +850,10 @@ export class Paginator extends HTMLElement {
         return this.start + this.size
     }
     get page() {
-        return Math.floor(((this.start + this.end) / 2) / this.size)
+        return this.#pageAt(this.start)
+    }
+    #pageAt(offset) {
+        return Math.round(Math.abs(offset) / this.size)
     }
     get pages() {
         return Math.round(this.viewSize / this.size)
@@ -864,7 +872,7 @@ export class Paginator extends HTMLElement {
     snap(vx, vy) {
         const velocity = this.#vertical ? vy : vx
         const [offset, a, b] = this.#scrollBounds
-        const { start, end, pages, size } = this
+        const { start, end, size } = this
         const min = Math.abs(offset) - a
         const max = Math.abs(offset) + b
         const d = velocity * (this.#rtl ? -size : size)
@@ -872,12 +880,9 @@ export class Paginator extends HTMLElement {
             Math.max(min, Math.min(max, (start + end) / 2
                 + (isNaN(d) ? 0 : d))) / size)
 
-        this.#scrollToPage(page, 'snap').then(() => {
-            const dir = page <= 0 ? -1 : page >= pages - 1 ? 1 : null
-            if (dir) return this.#goTo({
-                index: this.#adjacentIndex(dir),
-                anchor: dir < 0 ? () => 1 : () => 0,
-            })
+        const returned = page === this.#pageAt(this.#reportedOffset)
+        this.#turnToPage(page, returned ? 'anchor' : 'snap').then(dir => {
+            if (dir) return this.#goToAdjacent(dir)
         })
     }
     #onTouchStart(e) {
@@ -952,6 +957,7 @@ export class Paginator extends HTMLElement {
                     : null
         }
         this.#touchState = {
+            view: this.#loading ? null : this.#view,
             x: touch?.screenX, y: touch?.screenY,
             // Immutable origin for tap-detection: #onTouchMove mutates x/y
             // to the latest move point, so origin* is needed for total
@@ -961,6 +967,10 @@ export class Paginator extends HTMLElement {
             t: e.timeStamp,
             vx: 0, vy: 0,
         }
+    }
+    // A swipe turns only the chapter it started on, and only while it's in place
+    #canSwipe({ view }) {
+        return !this.#loading && view && view === this.#view
     }
     #onTouchMove(e) {
         const state = this.#touchState
@@ -982,7 +992,7 @@ export class Paginator extends HTMLElement {
         state.vx = dx / dt
         state.vy = dy / dt
         this.#touchScrolled = true
-        this.scrollBy(dx, dy)
+        if (this.#canSwipe(state)) this.scrollBy(dx, dy)
     }
     #onTouchCancel() {
         // OS intercepted the gesture (e.g. iOS home swipe). Mark cancelled
@@ -1053,15 +1063,14 @@ export class Paginator extends HTMLElement {
         this.#touchScrolled = false
         if (this.scrolled) return
 
-        const { vx, vy } = this.#touchState
         this.#touchState = null
 
         // XXX: Firefox seems to report scale as 1... sometimes...?
         // at this point I'm basically throwing `requestAnimationFrame` at
         // anything that doesn't work
         requestAnimationFrame(() => {
-            if (globalThis.visualViewport.scale === 1)
-                this.snap(vx, vy)
+            if (globalThis.visualViewport.scale === 1 && this.#canSwipe(state))
+                this.snap(state.vx, state.vy)
         })
     }
     // allows one to process rects as if they were LTR and horizontal
@@ -1100,7 +1109,7 @@ export class Paginator extends HTMLElement {
         }
         // FIXME: vertical-rl only, not -lr
         if (this.scrolled && this.#vertical) offset = -offset
-        if ((reason === 'snap' || smooth) && this.hasAttribute('animated')) return animate(
+        if (smooth && this.hasAttribute('animated')) return animate(
             element[scrollProp], offset, 300, easeOutQuad,
             x => element[scrollProp] = x,
         ).then(() => {
@@ -1116,6 +1125,13 @@ export class Paginator extends HTMLElement {
     async #scrollToPage(page, reason, smooth) {
         const offset = this.size * (this.#rtl ? -page : page)
         return this.#scrollTo(offset, reason, smooth)
+    }
+    // The first and last pages are blank and only passed on the way to the
+    // adjacent section: returns its direction, or null within the section
+    async #turnToPage(page, reason) {
+        const dir = page <= 0 ? -1 : page >= this.pages - 1 ? 1 : null
+        await this.#scrollToPage(page, dir ? 'edge' : reason, true)
+        return dir
     }
     async scrollToAnchor(anchor, select) {
         return this.#scrollToAnchor(anchor, select ? 'selection' : 'navigation')
@@ -1157,7 +1173,7 @@ export class Paginator extends HTMLElement {
         // don't set new anchor if relocation was to scroll to anchor
         if (reason !== 'selection' && reason !== 'navigation' && reason !== 'anchor')
             this.#anchor = range
-        else this.#justAnchored = true
+        this.#reportedOffset = this.#container[this.scrollProp]
 
         const index = this.#index
         const detail = { reason, range, index }
@@ -1172,6 +1188,7 @@ export class Paginator extends HTMLElement {
     }
     async #display(promise) {
         const { index, src, anchor, onLoad, select } = await promise
+        if (this.#destroyed) return
         this.#index = index
         const hasFocus = this.#view?.document?.hasFocus()
         if (src) {
@@ -1188,6 +1205,7 @@ export class Paginator extends HTMLElement {
             }
             const beforeRender = this.#beforeRender.bind(this)
             await view.load(src, afterLoad, beforeRender)
+            if (this.#destroyed) return
             this.dispatchEvent(new CustomEvent('create-overlayer', {
                 detail: {
                     doc: view.document, index,
@@ -1203,7 +1221,16 @@ export class Paginator extends HTMLElement {
     #canGoToIndex(index) {
         return index >= 0 && index <= this.sections.length - 1
     }
-    async #goTo({ index, anchor, select}) {
+    // One jump at a time: a view replaced while loading never fires `load`,
+    // and the jump waiting for it would never end
+    async #goTo(target) {
+        while (this.#loading) await this.#loading
+        if (this.#destroyed) return
+        const jump = this.#jumpTo(target)
+        this.#loading = jump.catch(() => {}).then(() => { this.#loading = null })
+        await jump
+    }
+    async #jumpTo({ index, anchor, select }) {
         if (index === this.#index) await this.#display({ index, anchor, select })
         else {
             const oldIndex = this.#index
@@ -1228,26 +1255,17 @@ export class Paginator extends HTMLElement {
     }
     #scrollPrev(distance) {
         if (!this.#view) return true
-        if (this.scrolled) {
-            if (this.start > 0) return this.#scrollTo(
-                Math.max(0, this.start - (distance ?? this.size)), null, true)
-            return true
-        }
+        if (this.scrolled && this.start > 0) return this.#scrollTo(
+            Math.max(0, this.start - (distance ?? this.size)), 'page', true)
         if (this.atStart) return
-        const page = this.page - 1
-        return this.#scrollToPage(page, 'page', true).then(() => page <= 0)
+        return this.scrolled || this.#turnToPage(this.page - 1, 'page')
     }
     #scrollNext(distance) {
         if (!this.#view) return true
-        if (this.scrolled) {
-            if (this.viewSize - this.end > 2) return this.#scrollTo(
-                Math.min(this.viewSize, distance ? this.start + distance : this.end), null, true)
-            return true
-        }
+        if (this.scrolled && this.viewSize - this.end > 2) return this.#scrollTo(
+            Math.min(this.viewSize, distance ? this.start + distance : this.end), 'page', true)
         if (this.atEnd) return
-        const page = this.page + 1
-        const pages = this.pages
-        return this.#scrollToPage(page, 'page', true).then(() => page >= pages - 1)
+        return this.scrolled || this.#turnToPage(this.page + 1, 'page')
     }
     get atStart() {
         return this.#adjacentIndex(-1) == null && this.page <= 1
@@ -1259,17 +1277,23 @@ export class Paginator extends HTMLElement {
         for (let index = this.#index + dir; this.#canGoToIndex(index); index += dir)
             if (this.sections[index]?.linear !== 'no') return index
     }
+    #goToAdjacent(dir) {
+        return this.#goTo({
+            index: this.#adjacentIndex(dir),
+            anchor: dir < 0 ? () => 1 : () => 0,
+        })
+    }
     async #turnPage(dir, distance) {
         if (this.#locked) return
         this.#locked = true
-        const prev = dir === -1
-        const shouldGo = await (prev ? this.#scrollPrev(distance) : this.#scrollNext(distance))
-        if (shouldGo) await this.#goTo({
-            index: this.#adjacentIndex(dir),
-            anchor: prev ? () => 1 : () => 0,
-        })
-        if (shouldGo || !this.hasAttribute('animated')) await wait(100)
-        this.#locked = false
+        try {
+            while (this.#loading) await this.#loading
+            const shouldGo = await (dir < 0 ? this.#scrollPrev(distance) : this.#scrollNext(distance))
+            if (shouldGo) await this.#goToAdjacent(dir)
+            if (shouldGo || !this.hasAttribute('animated')) await wait(100)
+        } finally {
+            this.#locked = false
+        }
     }
     prev(distance) {
         return this.#turnPage(-1, distance)
@@ -1324,6 +1348,7 @@ export class Paginator extends HTMLElement {
         this.#view.document.defaultView.focus()
     }
     destroy() {
+        this.#destroyed = true
         this.#observer.unobserve(this)
         this.#view?.destroy()
         this.#view = null

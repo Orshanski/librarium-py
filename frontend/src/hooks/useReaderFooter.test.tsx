@@ -2,23 +2,8 @@
 import { describe, expect, it } from "vitest";
 import { renderHook } from "@testing-library/react";
 import { useRef } from "react";
-import { DEFAULT_DESKTOP_TAP_ZONES } from "../constants/reader-defaults";
-import type { ReaderSettings } from "../types/reader-settings";
+import { DEFAULT_SETTINGS } from "../constants/reader-defaults";
 import { useReaderFooter } from "./useReaderFooter";
-
-function makeSettings(): ReaderSettings {
-  return {
-    fontSize: 16,
-    lineSpacing: 1.5,
-    fontFamily: "serif",
-    flow: "paginated",
-    theme: "dark",
-    hyphenate: false,
-    justify: false,
-    desktopTapZones: DEFAULT_DESKTOP_TAP_ZONES,
-    pdfTapZones: DEFAULT_DESKTOP_TAP_ZONES,
-  };
-}
 
 function makeContainer() {
   const container = document.createElement("div");
@@ -45,7 +30,7 @@ describe("useReaderFooter cover state", () => {
 
     const { result } = renderHook(() => {
       const containerRef = useRef(container);
-      const settingsRef = useRef(makeSettings());
+      const settingsRef = useRef(DEFAULT_SETTINGS);
       const configRef = useRef({ showFooter: true });
       return useReaderFooter(containerRef, settingsRef, configRef);
     });
@@ -62,7 +47,7 @@ describe("useReaderFooter cover state", () => {
 
     const { result } = renderHook(() => {
       const containerRef = useRef(container);
-      const settingsRef = useRef(makeSettings());
+      const settingsRef = useRef({ ...DEFAULT_SETTINGS, fontSize: 16, lineSpacing: 1.5 });
       const configRef = useRef({ showFooter: true });
       return useReaderFooter(containerRef, settingsRef, configRef);
     });
@@ -83,7 +68,7 @@ describe("useReaderFooter cover state", () => {
 
     const { result } = renderHook(() => {
       const containerRef = useRef(container);
-      const settingsRef = useRef(makeSettings());
+      const settingsRef = useRef(DEFAULT_SETTINGS);
       const configRef = useRef({ showFooter: true });
       return useReaderFooter(containerRef, settingsRef, configRef);
     });

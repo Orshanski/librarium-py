@@ -8,7 +8,7 @@ import { attachReaderInteraction } from "../utils/reader-interaction";
 import type { ReaderSettings } from "../types/reader-settings";
 import type { ReaderViewElement } from "../types/reader-foliate";
 import type { ReaderLoadDetail } from "../types/reader-events";
-import type { ReaderCallbacks, ReaderNavigationRequest, ReaderRelocateDetail } from "../types/reader-handle";
+import type { ReaderCallbacks, ReaderNavigationRequest, ReaderRelocateEventDetail } from "../types/reader-handle";
 import type { FootnoteState } from "./useFootnoteState";
 import type { useReaderFooter } from "./useReaderFooter";
 
@@ -78,11 +78,6 @@ export function useEbookReaderInstance(params: UseEbookReaderInstanceParams): vo
     let disposed = false;
 
     const nav = createNavigationController(view, {
-      onSavePosition: () => {
-        const loc = view.lastLocation;
-        // Обложка и титул — обычное место чтения: открытие книги оставляет след, как скачивание и снятый флаг.
-        if (loc?.cfi) callbacksRef.current?.onSavePosition?.(loc.cfi, loc.fraction ?? 0);
-      },
       onReady: () => callbacksRef.current?.onReady?.(),
       isDisposed: () => disposed,
     });
@@ -96,10 +91,11 @@ export function useEbookReaderInstance(params: UseEbookReaderInstanceParams): vo
       getSettings: () => settingsRef.current,
     });
 
-    const removeRelocateListener = addCustomEventListener<ReaderRelocateDetail>(view, "relocate", (e) => {
-      const { fraction, cfi, isCover, isOpening, tocItem, location } = e.detail;
+    const removeRelocateListener = addCustomEventListener<ReaderRelocateEventDetail>(view, "relocate", (e) => {
+      const { fraction, cfi, isCover, isOpening, tocItem, location, moved } = e.detail;
       callbacksRef.current?.onRelocate?.({ fraction, cfi, isCover, isOpening, tocItem, location });
       footer.updateFooter(e.detail, tocItem, view.renderer?.feet);
+      if (moved && !nav.isRestoring()) callbacksRef.current?.onSavePosition?.(cfi, fraction ?? 0);
     });
 
     const removeLoadListener = addCustomEventListener<ReaderLoadDetail>(view, "load", (e) => {
@@ -118,11 +114,6 @@ export function useEbookReaderInstance(params: UseEbookReaderInstanceParams): vo
     const handleResize = () => footer.recalcPages();
     globalThis.addEventListener("resize", handleResize);
 
-    // Save position on suspend/hide — covers scroll mode where there are no tap events.
-    // keepalive: true (set in pushProgressToServer) ensures the server PUT survives pagehide.
-    const handlePageHide = () => nav.savePosition();
-    globalThis.addEventListener("pagehide", handlePageHide);
-
     const t0 = performance.now();
     view.open(bookBlob)
       .then(async () => {
@@ -138,14 +129,10 @@ export function useEbookReaderInstance(params: UseEbookReaderInstanceParams): vo
         if (configRef.current.maxBlockSize) renderer.setAttribute("max-block-size", configRef.current.maxBlockSize);
 
         // Finish initial navigation before making the reader interactive.
-        // Известная позиция восстанавливается без записи; без позиции открытие само записывает
-        // место и кладёт книгу на полку «Читаю сейчас».
-        await (initialPosition
-          ? nav.performNavigation({ type: "goTo", target: initialPosition, persist: false, allowDuringInit: true })
-          : nav.enqueueNavigation(
-            () => view.goTo(0),
-            { persist: true, allowDuringInit: true },
-          ));
+        // Открытие без места его записывает: книга попадает на полку «Читаю сейчас», даже если открыта обложка.
+        await nav.performNavigation(initialPosition
+          ? { type: "restore", target: initialPosition, allowDuringInit: true }
+          : { type: "goTo", target: 0, allowDuringInit: true });
         if (!disposed) {
           nav.setInteractive();
         }
@@ -164,7 +151,6 @@ export function useEbookReaderInstance(params: UseEbookReaderInstanceParams): vo
       disposed = true;
       footer.cleanupCharCount();
       globalThis.removeEventListener("resize", handleResize);
-      globalThis.removeEventListener("pagehide", handlePageHide);
       removeRelocateListener();
       removeLoadListener();
       cleanupInteraction();

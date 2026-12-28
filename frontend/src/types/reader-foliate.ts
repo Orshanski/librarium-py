@@ -16,7 +16,6 @@ export interface ReaderViewElement extends HTMLElement {
   goRight: () => Promise<void>;
   goTo: (target: string | number) => Promise<void>;
   goToTextStart?: () => Promise<void>;
-  lastLocation?: { cfi?: string; fraction?: number; isCover?: boolean; isOpening?: boolean };
   next: () => Promise<void>;
   open: (book: Blob) => Promise<void>;
   prev: () => Promise<void>;

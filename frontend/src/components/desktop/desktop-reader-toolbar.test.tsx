@@ -2,22 +2,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import DesktopReaderToolbar from "./desktop-reader-toolbar";
-import type { ReaderSettings } from "../../types/reader-settings";
-import { DEFAULT_DESKTOP_TAP_ZONES } from "../../constants/reader-defaults";
-
-function makeSettings(): ReaderSettings {
-  return {
-    fontSize: 16,
-    lineSpacing: 1.5,
-    fontFamily: "serif",
-    flow: "paginated",
-    theme: "dark",
-    hyphenate: false,
-    justify: false,
-    desktopTapZones: DEFAULT_DESKTOP_TAP_ZONES,
-    pdfTapZones: DEFAULT_DESKTOP_TAP_ZONES,
-  };
-}
+import { DEFAULT_SETTINGS } from "../../constants/reader-defaults";
 
 describe("DesktopReaderToolbar", () => {
   it("renders book title", () => {
@@ -27,7 +12,7 @@ describe("DesktopReaderToolbar", () => {
         fraction={0}
         tocItems={[]}
         currentTocHref=""
-        settings={makeSettings()}
+        settings={DEFAULT_SETTINGS}
         onSettingsChange={vi.fn()}
         onTocSelect={vi.fn()}
         onClose={vi.fn()}
@@ -49,7 +34,7 @@ describe("DesktopReaderToolbar", () => {
         fraction={0}
         tocItems={tocItems}
         currentTocHref="ch1"
-        settings={makeSettings()}
+        settings={DEFAULT_SETTINGS}
         onSettingsChange={vi.fn()}
         onTocSelect={vi.fn()}
         onClose={vi.fn()}
@@ -70,7 +55,7 @@ describe("DesktopReaderToolbar", () => {
         fraction={0}
         tocItems={[{ label: "Ch1", href: "ch1" }]}
         currentTocHref=""
-        settings={makeSettings()}
+        settings={DEFAULT_SETTINGS}
         onSettingsChange={vi.fn()}
         onTocSelect={onTocSelect}
         onClose={vi.fn()}
@@ -94,7 +79,7 @@ describe("DesktopReaderToolbar", () => {
         fraction={0}
         tocItems={[]}
         currentTocHref=""
-        settings={makeSettings()}
+        settings={DEFAULT_SETTINGS}
         onSettingsChange={vi.fn()}
         onTocSelect={vi.fn()}
         onClose={vi.fn()}
@@ -121,7 +106,7 @@ describe("DesktopReaderToolbar", () => {
         fraction={0}
         tocItems={[]}
         currentTocHref=""
-        settings={makeSettings()}
+        settings={DEFAULT_SETTINGS}
         onSettingsChange={vi.fn()}
         onTocSelect={vi.fn()}
         onClose={vi.fn()}
