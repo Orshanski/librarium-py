@@ -3,21 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render, waitFor } from "@testing-library/react";
 import EbookReader from "./ebook-reader";
 import { installFoliateLayout, makeTestBook, settle, type FoliateLayout } from "../test/foliate-layout";
-import { DEFAULT_DESKTOP_TAP_ZONES } from "../constants/reader-defaults";
+import { DEFAULT_SETTINGS } from "../constants/reader-defaults";
 import type { ReaderSettings } from "../types/reader-settings";
 import type { ReaderViewElement } from "../types/reader-foliate";
-
-const SETTINGS: ReaderSettings = {
-  fontSize: 16,
-  lineSpacing: 1.5,
-  fontFamily: "serif",
-  flow: "paginated",
-  theme: "dark",
-  hyphenate: false,
-  justify: false,
-  desktopTapZones: DEFAULT_DESKTOP_TAP_ZONES,
-  pdfTapZones: DEFAULT_DESKTOP_TAP_ZONES,
-};
 
 const FLOWS = ["paginated", "scrolled"] as const;
 
@@ -54,7 +42,7 @@ describe("место чтения: движение человека запис�
         callbacks={{ onReady, onSavePosition }}
       />
     );
-    const settings = { ...SETTINGS, flow };
+    const settings = { ...DEFAULT_SETTINGS, flow };
     const { rerender } = render(reader(settings));
     await waitFor(() => expect(onReady).toHaveBeenCalled());
     return {
@@ -173,7 +161,7 @@ describe("место чтения: движение человека запис�
       const { change } = await openReader(flow);
       await settle();
       const before = layout.offset();
-      await change({ fontSize: 32, lineSpacing: 2, theme: "light", justify: true });
+      await change({ fontSize: 32, lineSpacing: 2, theme: "dark", justify: false });
       layout.relayout(200);
       await settle();
 

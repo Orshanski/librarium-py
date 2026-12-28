@@ -866,7 +866,7 @@ export class Paginator extends HTMLElement {
     snap(vx, vy) {
         const velocity = this.#vertical ? vy : vx
         const [offset, a, b] = this.#scrollBounds
-        const { start, end, pages, size } = this
+        const { start, end, size } = this
         const min = Math.abs(offset) - a
         const max = Math.abs(offset) + b
         const d = velocity * (this.#rtl ? -size : size)
@@ -874,12 +874,8 @@ export class Paginator extends HTMLElement {
             Math.max(min, Math.min(max, (start + end) / 2
                 + (isNaN(d) ? 0 : d))) / size)
 
-        const dir = page <= 0 ? -1 : page >= pages - 1 ? 1 : null
-        // 'edge': the blank page before or after the section, passed on the way
-        // to the adjacent one
-        const reason = dir ? 'edge'
-            : this.#pageOffset(page) === offset ? 'anchor' : 'snap'
-        this.#scrollToPage(page, reason, true).then(() => {
+        const returned = this.#pageOffset(page) === offset
+        this.#turnToPage(page, returned ? 'anchor' : 'snap').then(dir => {
             if (dir) return this.#goTo({
                 index: this.#adjacentIndex(dir),
                 anchor: dir < 0 ? () => 1 : () => 0,
@@ -1125,6 +1121,13 @@ export class Paginator extends HTMLElement {
     async #scrollToPage(page, reason, smooth) {
         return this.#scrollTo(this.#pageOffset(page), reason, smooth)
     }
+    // The first and last pages are blank and only passed on the way to the
+    // adjacent section: returns its direction, or null within the section
+    async #turnToPage(page, reason) {
+        const dir = page <= 0 ? -1 : page >= this.pages - 1 ? 1 : null
+        await this.#scrollToPage(page, dir ? 'edge' : reason, true)
+        return dir
+    }
     async scrollToAnchor(anchor, select) {
         return this.#scrollToAnchor(anchor, select ? 'selection' : 'navigation')
     }
@@ -1242,9 +1245,7 @@ export class Paginator extends HTMLElement {
             return true
         }
         if (this.atStart) return
-        const page = this.page - 1
-        const atEdge = page <= 0
-        return this.#scrollToPage(page, atEdge ? 'edge' : 'page', true).then(() => atEdge)
+        return this.#turnToPage(this.page - 1, 'page')
     }
     #scrollNext(distance) {
         if (!this.#view) return true
@@ -1254,9 +1255,7 @@ export class Paginator extends HTMLElement {
             return true
         }
         if (this.atEnd) return
-        const page = this.page + 1
-        const atEdge = page >= this.pages - 1
-        return this.#scrollToPage(page, atEdge ? 'edge' : 'page', true).then(() => atEdge)
+        return this.#turnToPage(this.page + 1, 'page')
     }
     get atStart() {
         return this.#adjacentIndex(-1) == null && this.page <= 1
