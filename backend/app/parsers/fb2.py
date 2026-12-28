@@ -1,7 +1,7 @@
-import base64
 import logging
 from lxml import etree  # pyright: ignore[reportAttributeAccessIssue]  # lxml stubs miss etree
 from .. import xml_safe
+from ..covers.fb2 import find_cover
 from ..logging_utils import safe as safe_log
 from . import ParsedMetadata, normalize_language
 
@@ -115,23 +115,8 @@ def _extract_isbn(tree: etree._Element) -> str | None:
 
 
 def _extract_cover(tree: etree._Element) -> tuple[bytes | None, str | None]:
-    """coverpage→binary lookup через href, ns+no-ns fallback, base64 decode, ext_map. Best-effort (весь блок в try/except)."""
     try:
-        coverpage = tree.xpath(
-            "/fb:FictionBook/fb:description/fb:title-info/fb:coverpage/fb:image/@l:href", namespaces=NS
-        )
-        if not coverpage:
-            return None, None
-        cover_id = coverpage[0].lstrip("#")
-        binary = [b for b in tree.xpath("//fb:binary", namespaces=NS) if b.get("id") == cover_id]
-        if not binary:
-            binary = [b for b in tree.xpath("//binary") if b.get("id") == cover_id]
-        if not binary or not binary[0].text:
-            return None, None
-        content_type = binary[0].get("content-type", "image/jpeg")
-        data = base64.b64decode(binary[0].text.strip())
-        ext_map = {"image/jpeg": "jpg", "image/png": "png", "image/gif": "gif"}
-        return data, ext_map.get(content_type, "jpg")
+        return find_cover(tree)
     except Exception as e:
         log.warning("Cannot extract FB2 cover: %s", safe_log(e))
         return None, None

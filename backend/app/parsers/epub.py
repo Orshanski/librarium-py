@@ -1,31 +1,16 @@
-import os
 import zipfile
 import logging
 from lxml import etree  # pyright: ignore[reportAttributeAccessIssue]  # lxml stubs miss etree
-from .. import xml_safe
+from ..covers.epub import EpubCover, EpubPackage
 from ..logging_utils import safe as safe_log
-from ..zip_utils import safe_zip_read
 from . import ParsedMetadata, normalize_language
 
 log = logging.getLogger(__name__)
 
 NS = {
-    "n": "urn:oasis:names:tc:opendocument:xmlns:container",
     "pkg": "http://www.idpf.org/2007/opf",
     "dc": "http://purl.org/dc/elements/1.1/",
 }
-
-COVER_EXTENSIONS = {".jpg", ".jpeg", ".png", ".gif", ".webp"}
-
-
-def _load_opf(zf: zipfile.ZipFile) -> tuple[etree._Element, str]:
-    """Возвращает (opf_tree, cover_dir). Читает META-INF/container.xml → opf_path → opf_tree.
-    Исключения: KeyError / IndexError / etree.XMLSyntaxError — любая malformed EPUB уйдёт в caller."""
-    container = xml_safe.fromstring(safe_zip_read(zf, "META-INF/container.xml"))
-    opf_path = container.xpath("n:rootfiles/n:rootfile/@full-path", namespaces=NS)[0]
-    opf = xml_safe.fromstring(safe_zip_read(zf, opf_path))
-    cover_dir = os.path.dirname(opf_path)
-    return opf, cover_dir
 
 
 def _extract_title(p: etree._Element) -> str:
@@ -111,55 +96,12 @@ def _extract_isbn(p: etree._Element) -> str | None:
     return matches[-1] if matches else None
 
 
-def _extract_cover(opf, zf: zipfile.ZipFile, cover_dir: str) -> tuple[bytes | None, str | None]:
-    # Method 1: item with id="cover-image"
-    for href in opf.xpath("/pkg:package/pkg:manifest/pkg:item[@id='cover-image']/@href", namespaces=NS):
-        data, ext = _read_cover(zf, cover_dir, href)
-        if data:
-            return data, ext
-
-    # Method 2: meta name="cover" → manifest item
-    meta_cover = opf.xpath("/pkg:package/pkg:metadata/pkg:meta[@name='cover']/@content", namespaces=NS)
-    if meta_cover:
-        # Safe: iterate manifest items instead of injecting into XPath
-        hrefs = [item.get("href") for item in opf.xpath("/pkg:package/pkg:manifest/pkg:item", namespaces=NS) if item.get("id") == meta_cover[0]]
-        for href in hrefs:
-            data, ext = _read_cover(zf, cover_dir, href)
-            if data:
-                return data, ext
-
-    # Method 3: properties="cover-image"
-    for href in opf.xpath("/pkg:package/pkg:manifest/pkg:item[@properties='cover-image']/@href", namespaces=NS):
-        data, ext = _read_cover(zf, cover_dir, href)
-        if data:
-            return data, ext
-
-    return None, None
-
-
-def _read_cover(zf: zipfile.ZipFile, cover_dir: str, href: str) -> tuple[bytes | None, str | None]:
-    ext = os.path.splitext(href)[1].lower()
-    if ext not in COVER_EXTENSIONS:
-        return None, None
-    path = os.path.join(cover_dir, href).replace("\\", "/")
-    try:
-        data = safe_zip_read(zf, path)
-        ext_clean = ext.lstrip(".").replace("jpeg", "jpg")
-        return data, ext_clean
-    except KeyError:
-        try:
-            data = safe_zip_read(zf, href)
-            ext_clean = ext.lstrip(".").replace("jpeg", "jpg")
-            return data, ext_clean
-        except KeyError:
-            return None, None
-
-
 def parse_epub(file_path: str) -> ParsedMetadata:
     meta = ParsedMetadata()
     try:
         with zipfile.ZipFile(file_path) as zf:
-            opf, cover_dir = _load_opf(zf)
+            package = EpubPackage(zf)
+            opf = package.opf
             p = opf.xpath("/pkg:package/pkg:metadata", namespaces=NS)[0]
 
             meta.title = _extract_title(p)
@@ -171,7 +113,7 @@ def parse_epub(file_path: str) -> ParsedMetadata:
             meta.pub_date = _extract_pub_date(p)
             meta.series, meta.series_number = _extract_series(opf)
             meta.isbn = _extract_isbn(p)
-            meta.cover_data, meta.cover_ext = _extract_cover(opf, zf, cover_dir)
+            meta.cover_data, meta.cover_ext = EpubCover(package).find()
     except Exception as e:
         log.warning("Cannot parse EPUB: %s", safe_log(e))
     return meta

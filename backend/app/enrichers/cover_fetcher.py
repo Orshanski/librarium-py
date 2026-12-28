@@ -2,6 +2,7 @@ import logging
 
 import httpx
 
+from ..covers.picture import MEDIA_TYPE_TO_EXT
 from ..ssrf import is_safe_url
 from ..logging_utils import safe as safe_log
 
@@ -10,14 +11,6 @@ log = logging.getLogger(__name__)
 MAX_COVER_DOWNLOAD_BYTES = 10 * 1024 * 1024  # 10 MB
 TIMEOUT_SEC = 10.0
 MAX_REDIRECTS = 5
-
-CONTENT_TYPE_TO_EXT = {
-    "image/jpeg": "jpg",
-    "image/jpg": "jpg",
-    "image/png": "png",
-    "image/webp": "webp",
-    "image/gif": "gif",
-}
 
 
 def _follow_redirect(response: httpx.Response, current_url: str) -> str | None:
@@ -54,7 +47,7 @@ def _check_size_header(response: httpx.Response, url: str) -> bool:
 
 
 def _resolve_ext(response: httpx.Response, url: str) -> str | None:
-    """Map Content-Type header to a file extension via CONTENT_TYPE_TO_EXT.
+    """Map Content-Type header to a file extension via MEDIA_TYPE_TO_EXT.
 
     Returns the extension string, or None if content-type is absent or unsupported.
     """
@@ -62,7 +55,7 @@ def _resolve_ext(response: httpx.Response, url: str) -> str | None:
     if not content_type:
         log.warning("Missing content-type header for %s", safe_log(str(url)))
         return None
-    ext = CONTENT_TYPE_TO_EXT.get(content_type)
+    ext = MEDIA_TYPE_TO_EXT.get(content_type)
     if not ext:
         log.warning(
             "Unsupported content-type for %s: %s",

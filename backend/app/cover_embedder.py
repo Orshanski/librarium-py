@@ -5,29 +5,28 @@ import os
 import sqlite3
 import tempfile
 import zipfile
-from io import BytesIO
+from collections.abc import Callable
+from itertools import chain, count
 from pathlib import Path
 
 from lxml import etree  # pyright: ignore[reportAttributeAccessIssue]  # lxml stubs miss etree
-from PIL import Image
 
 from . import xml_safe
 from .config import LIBRARY_DIR
+from .covers.epub import EpubCover, EpubPackage, resolve
+from .covers.fb2 import attachments, cover_image, picture_id
+from .covers.picture import SVG_MEDIA_TYPE, to_jpeg
 from .exceptions import BadInputError
 from .logging_utils import safe as safe_log
 from .zip_utils import safe_zip_read
 
 log = logging.getLogger("librarium.cover_embedder")
 
-NS = {
-    "fb": "http://www.gribuser.ru/xml/fictionbook/2.0",
-    "l": "http://www.w3.org/1999/xlink",
-}
 FB_NS = "http://www.gribuser.ru/xml/fictionbook/2.0"
 XLINK_NS = "http://www.w3.org/1999/xlink"
+NS = {"fb": FB_NS}
 
 _IMAGE_JPEG = "image/jpeg"
-_COVER_JPG = "cover.jpg"
 
 # CodeQL py/path-injection barrier: canonical LIBRARY_DIR root (см. backend/CLAUDE.md).
 _LIBRARY_ROOT = os.path.realpath(str(LIBRARY_DIR))
@@ -37,117 +36,66 @@ _LIBRARY_ROOT_PREFIX = _LIBRARY_ROOT + os.sep
 def embed_cover_fb2(file_path: Path, cover_bytes: bytes) -> None:
     """Embed or replace a cover image in an FB2 file.
 
-    If a <coverpage> exists, replaces the referenced binary data.
-    If no <coverpage> exists, creates one in <title-info> and adds
-    a <binary> element at the end of the root.
+    Картинка, названная книгой, заменяется; не названа — добавляется новое вложение с разметкой обложки.
     """
     tree = xml_safe.parse(file_path)
     root = tree.getroot()
-    b64_text = base64.b64encode(cover_bytes).decode("ascii")
+    binaries = attachments(root)
 
-    coverpage = tree.xpath(
-        "/fb:FictionBook/fb:description/fb:title-info/fb:coverpage/fb:image/@l:href",
-        namespaces=NS,
-    )
+    image = cover_image(root)
+    cover_id = picture_id(image) if image is not None else ""
+    if not cover_id:
+        if image is None:
+            title_info = tree.xpath("/fb:FictionBook/fb:description/fb:title-info", namespaces=NS)
+            if not title_info:
+                raise BadInputError("FB2 file has no <title-info> element")
+            coverpage = etree.SubElement(title_info[0], f"{{{FB_NS}}}coverpage")
+            image = etree.SubElement(coverpage, f"{{{FB_NS}}}image")
+        cover_id = _free_name("cover", lambda name: name in binaries)
+        image.set(f"{{{XLINK_NS}}}href", f"#{cover_id}")
 
-    if coverpage:
-        # Replace existing cover binary
-        cover_id = coverpage[0].lstrip("#")
-        binaries = tree.xpath("//fb:binary", namespaces=NS)
-        binary = [b for b in binaries if b.get("id") == cover_id]
-        if binary:
-            binary[0].text = b64_text
-            binary[0].set("content-type", _IMAGE_JPEG)
-        else:
-            # Binary missing — create it
-            bin_el = etree.SubElement(root, f"{{{FB_NS}}}binary")
-            bin_el.set("id", cover_id)
-            bin_el.set("content-type", _IMAGE_JPEG)
-            bin_el.text = b64_text
-    else:
-        # No coverpage — create coverpage + binary
-        title_info = tree.xpath(
-            "/fb:FictionBook/fb:description/fb:title-info", namespaces=NS
-        )
-        if not title_info:
-            raise BadInputError("FB2 file has no <title-info> element")
-
-        cover_id = "cover"
-
-        # Create <coverpage><image l:href="#cover"/></coverpage>
-        coverpage_el = etree.SubElement(title_info[0], f"{{{FB_NS}}}coverpage")
-        image_el = etree.SubElement(coverpage_el, f"{{{FB_NS}}}image")
-        image_el.set(f"{{{XLINK_NS}}}href", f"#{cover_id}")
-
-        # Create <binary> at end of root
-        bin_el = etree.SubElement(root, f"{{{FB_NS}}}binary")
-        bin_el.set("id", cover_id)
-        bin_el.set("content-type", _IMAGE_JPEG)
-        bin_el.text = b64_text
+    binary = binaries.get(cover_id)
+    if binary is None:
+        binary = etree.SubElement(root, f"{{{FB_NS}}}binary", id=cover_id)
+    binary.set("content-type", _IMAGE_JPEG)
+    binary.text = base64.b64encode(cover_bytes).decode("ascii")
 
     tree.write(str(file_path), xml_declaration=True, encoding="utf-8")
 
 
-EPUB_NS = {
-    "n": "urn:oasis:names:tc:opendocument:xmlns:container",
-    "pkg": "http://www.idpf.org/2007/opf",
-}
 OPF_NS = "http://www.idpf.org/2007/opf"
 
 
 def embed_cover_epub(file_path: Path, cover_bytes: bytes) -> None:
     """Embed or replace a cover image in an EPUB file.
 
-    Finds the OPF via META-INF/container.xml, then searches for an existing
-    cover using 3 methods (same as the EPUB parser). If found, replaces the
-    cover file. If not found, adds cover.jpg and updates the OPF manifest
-    and metadata.
+    Картинка, названная книгой, заменяется на своём месте. Рисунок SVG и картинка из начала текста остаются
+    как есть: новая обложка добавляется файлом, и книга называет её вместо прежней.
     """
     with zipfile.ZipFile(str(file_path), "r") as zf:
-        container = xml_safe.fromstring(safe_zip_read(zf, "META-INF/container.xml"))
-        opf_path = container.xpath(
-            "n:rootfiles/n:rootfile/@full-path", namespaces=EPUB_NS
-        )[0]
-        opf = xml_safe.fromstring(safe_zip_read(zf, opf_path))
-        cover_dir = os.path.dirname(opf_path)
-
-        # Search for existing cover using 3 methods
-        cover_href = _find_epub_cover_href(opf)
-
-        if cover_href is not None:
-            # Resolve path inside ZIP
-            cover_zip_path = (
-                os.path.join(cover_dir, cover_href).replace("\\", "/")
-                if cover_dir
-                else cover_href
-            )
+        package = EpubPackage(zf)
+        choice = EpubCover(package).choice
+        item = package.item(choice.address) if choice is not None and choice.named else None
+        if item is not None and item.media_type != SVG_MEDIA_TYPE:
+            item.element.set("media-type", _IMAGE_JPEG)
+            cover_path = item.path
         else:
-            cover_zip_path = None
+            cover_path = _name_new_cover(package)
+        written = {
+            package.opf_path: etree.tostring(package.opf, xml_declaration=True, encoding="utf-8"),
+            cover_path: cover_bytes,
+        }
 
         # Rebuild ZIP: we must rewrite the entire archive
         tmp_fd, tmp_path = tempfile.mkstemp(suffix=".epub", dir=str(file_path.parent))
         os.close(tmp_fd)
         try:
             with zipfile.ZipFile(tmp_path, "w", zipfile.ZIP_DEFLATED) as zf_out:
-                for item in zf.infolist():
-                    if cover_zip_path and item.filename == cover_zip_path:
-                        # Replace existing cover
-                        zf_out.writestr(item, cover_bytes)
-                    elif item.filename == opf_path and cover_href is None:
-                        # No cover found — modify OPF to add cover references
-                        new_opf_bytes = _add_cover_to_opf(opf)
-                        zf_out.writestr(item, new_opf_bytes)
-                    else:
-                        zf_out.writestr(item, safe_zip_read(zf, item.filename))
-
-                if cover_href is None:
-                    # Add the cover image file
-                    cover_new_path = (
-                        os.path.join(cover_dir, _COVER_JPG).replace("\\", "/")
-                        if cover_dir
-                        else _COVER_JPG
-                    )
-                    zf_out.writestr(cover_new_path, cover_bytes)
+                for entry in zf.infolist():
+                    content = written.pop(entry.filename, None)
+                    zf_out.writestr(entry, safe_zip_read(zf, entry.filename) if content is None else content)
+                for name, content in written.items():
+                    zf_out.writestr(name, content)
 
             os.replace(tmp_path, str(file_path))
         except Exception:
@@ -155,68 +103,33 @@ def embed_cover_epub(file_path: Path, cover_bytes: bytes) -> None:
             raise
 
 
-def _find_epub_cover_href(opf: etree._Element) -> str | None:
-    """Find cover image href in OPF manifest using 3 methods."""
-    ns = EPUB_NS
+def _name_new_cover(package: EpubPackage) -> str:
+    """Описание книги называет обложкой новый файл, прежние пометки сняты. Возвращает путь файла в архиве."""
+    for item in package.items:
+        if "cover-image" in item.properties:
+            others = [name for name in item.properties if name != "cover-image"]
+            if others:
+                item.element.set("properties", " ".join(others))
+            else:
+                del item.element.attrib["properties"]
+    metadata = package.opf.find("{*}metadata")
+    for meta in metadata.findall("{*}meta[@name='cover']"):
+        metadata.remove(meta)
 
-    # Method 1: item with id="cover-image"
-    hrefs = opf.xpath(
-        "/pkg:package/pkg:manifest/pkg:item[@id='cover-image']/@href", namespaces=ns
+    ids = {item.element.get("id") for item in package.items}
+    item_id = _free_name("cover-image", lambda name: name in ids)
+    href = _free_name("cover", lambda name: package.has_file(resolve(f"{name}.jpg", package.opf_path))) + ".jpg"
+    etree.SubElement(
+        package.opf.find("{*}manifest"), f"{{{OPF_NS}}}item",
+        {"id": item_id, "href": href, "media-type": _IMAGE_JPEG, "properties": "cover-image"},
     )
-    if hrefs:
-        return hrefs[0]
-
-    # Method 2: meta name="cover" -> find item by that id
-    meta_cover = opf.xpath(
-        "/pkg:package/pkg:metadata/pkg:meta[@name='cover']/@content", namespaces=ns
-    )
-    if meta_cover:
-        items = opf.xpath("/pkg:package/pkg:manifest/pkg:item", namespaces=ns)
-        for item in items:
-            if item.get("id") == meta_cover[0]:
-                return item.get("href")
-
-    # Method 3: properties="cover-image"
-    hrefs = opf.xpath(
-        "/pkg:package/pkg:manifest/pkg:item[@properties='cover-image']/@href",
-        namespaces=ns,
-    )
-    if hrefs:
-        return hrefs[0]
-
-    return None
+    etree.SubElement(metadata, f"{{{OPF_NS}}}meta", name="cover", content=item_id)
+    return resolve(href, package.opf_path)
 
 
-def _add_cover_to_opf(opf: etree._Element) -> bytes:
-    """Add cover image references to OPF and return serialized XML."""
-    ns = EPUB_NS
-
-    # Add <item> to manifest
-    manifest = opf.xpath("/pkg:package/pkg:manifest", namespaces=ns)[0]
-    item = etree.SubElement(manifest, f"{{{OPF_NS}}}item")
-    item.set("id", "cover-image")
-    item.set("href", _COVER_JPG)
-    item.set("media-type", _IMAGE_JPEG)
-    item.set("properties", "cover-image")
-
-    # Add <meta name="cover" content="cover-image"/> to metadata
-    metadata = opf.xpath("/pkg:package/pkg:metadata", namespaces=ns)[0]
-    meta = etree.SubElement(metadata, f"{{{OPF_NS}}}meta")
-    meta.set("name", "cover")
-    meta.set("content", "cover-image")
-
-    return etree.tostring(opf, xml_declaration=True, encoding="utf-8")
-
-
-def to_jpeg(image_bytes: bytes) -> bytes:
-    """Convert image bytes to JPEG. If already JPEG, return as-is."""
-    if image_bytes[:2] == b"\xff\xd8":
-        return image_bytes
-    img = Image.open(BytesIO(image_bytes))
-    img = img.convert("RGB")
-    buf = BytesIO()
-    img.save(buf, format="JPEG", quality=85)
-    return buf.getvalue()
+def _free_name(name: str, is_taken: Callable[[str], bool]) -> str:
+    """`name`, а если занято — `name-2`, `name-3` и дальше."""
+    return next(n for n in chain([name], (f"{name}-{i}" for i in count(2))) if not is_taken(n))
 
 
 def embed_cover(db: sqlite3.Connection, book_id: int) -> None:

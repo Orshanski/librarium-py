@@ -29,3 +29,11 @@ def parse(source: Union[str, Path]) -> etree._ElementTree:
 
 def fromstring(text: Union[bytes, str]) -> etree._Element:
     return etree.fromstring(text, parser=_make_parser())
+
+
+def page(data: bytes) -> etree._Element:
+    """Страница книги: XHTML, а с ошибками в разметке — как HTML."""
+    try:
+        return fromstring(data)
+    except etree.XMLSyntaxError:
+        return etree.fromstring(data, parser=etree.HTMLParser(no_network=True))
