@@ -13,8 +13,9 @@ from typing import Union
 from lxml import etree  # pyright: ignore[reportAttributeAccessIssue]  # lxml stubs miss etree
 
 
-def _make_parser() -> etree.XMLParser:
+def _make_parser(*, any_length: bool = False) -> etree.XMLParser:
     return etree.XMLParser(
+        huge_tree=any_length,
         resolve_entities=False,
         no_network=True,
         load_dtd=False,
@@ -22,8 +23,12 @@ def _make_parser() -> etree.XMLParser:
     )
 
 
-def fromstring(text: Union[bytes, str]) -> etree._Element:
-    return etree.fromstring(text, parser=_make_parser())
+def fromstring(text: Union[bytes, str], *, any_length: bool = False) -> etree._Element:
+    """`any_length` — без предела в 10 млн знаков на один текст.
+
+    Раздувание сущностей и бесконечную вложенность libxml2 отклоняет и тогда.
+    """
+    return etree.fromstring(text, parser=_make_parser(any_length=any_length))
 
 
 def page(data: bytes) -> etree._Element:

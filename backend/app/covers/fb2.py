@@ -26,7 +26,8 @@ def read_fb2(path: str | Path) -> etree._Element:
     """Книга целиком; кодировку берёт из самого файла. Повреждённая — DamagedBookError."""
     data = Path(path).read_bytes()
     try:
-        return xml_safe.fromstring(data)
+        # Картинки лежат в FB2 текстом, большая длиннее обычного предела.
+        return xml_safe.fromstring(data, any_length=True)
     except etree.XMLSyntaxError as e:
         log.warning("Cannot read FB2: %s", safe_log(e))
         raise DamagedBookError from e
