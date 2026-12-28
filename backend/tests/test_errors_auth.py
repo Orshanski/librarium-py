@@ -15,6 +15,6 @@ def test_login_rate_limit_returns_429(anon_client):
 
     resp = anon_client.post("/api/auth/login",
                             json={"username": "admin", "password": "wrong"})
-    assert_error(resp, 429, message_matches="Слишком много попыток входа, попробуйте через несколько минут")
+    assert_error(resp, 429, message_matches="too many")
 
     _login_attempts.clear()

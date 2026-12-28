@@ -64,7 +64,7 @@ def login(db: sqlite3.Connection, username: str, password: str, ip: str) -> tupl
     """
     if not _check_rate_limit(ip):
         log.warning("Login RATE LIMITED ip=%s", safe_log(str(ip)))
-        raise RateLimitError("Слишком много попыток входа, попробуйте через несколько минут")
+        raise RateLimitError("Too many login attempts, try again later")
 
     user = dal.get_user_by_username(db, username)
     if not user or not verify_password(password, user["password_hash"]):

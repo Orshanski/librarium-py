@@ -53,7 +53,7 @@ describe("LoginPage — integration", () => {
 
   it.each([
     ["неверный пароль", () => HttpResponse.json({ detail: "Invalid credentials" }, { status: 401 }), "Неверное имя пользователя или пароль"],
-    ["много попыток", () => HttpResponse.json({ detail: "Слишком много попыток входа" }, { status: 429 }), "Слишком много попыток входа"],
+    ["много попыток", () => HttpResponse.json({ detail: "Too many login attempts, try again later" }, { status: 429 }), "Неверное имя пользователя или пароль"],
     ["сбой сервера", () => new HttpResponse("<html></html>", { status: 502 }), "Ошибка на сервере"],
     ["нет связи", () => HttpResponse.error(), "Нет связи с сервером"],
   ])("%s", async (_case, answer, text) => {

@@ -2,7 +2,7 @@ import { createContext, useContext, useState, useEffect, ReactNode } from "react
 import { Navigate } from "react-router-dom";
 import * as authApi from "./api/endpoints/auth";
 import type { User } from "./api/types";
-import { UnauthenticatedError } from "./api/errors";
+import { ApiError } from "./api/errors";
 import { errorReason } from "./api/error-reason";
 import { clearAllProgress } from "./utils/offline-storage";
 import { metadataCache } from "./cache";
@@ -72,7 +72,8 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
       setMaxUploadSize(data.maxUploadSize ?? null);
       return null;
     } catch (e: unknown) {
-      if (e instanceof UnauthenticatedError) return "Неверное имя пользователя или пароль";
+      // Что попытки ограничены (429), странице входа знать не положено.
+      if (e instanceof ApiError && [401, 429].includes(e.status)) return "Неверное имя пользователя или пароль";
       return errorReason(e).text;
     }
   }
