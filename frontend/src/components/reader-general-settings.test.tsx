@@ -2,32 +2,13 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent, act } from "@testing-library/react";
 import ReaderGeneralSettings, { type ReaderSettingsLayout } from "./reader-general-settings";
+import { DEFAULT_SETTINGS } from "../constants/reader-defaults";
 import type { ReaderSettings } from "../types/reader-settings";
 
 const baseSettings: ReaderSettings = {
-  fontSize: 16,
-  lineSpacing: 1.5,
-  fontFamily: "serif",
-  flow: "paginated",
-  theme: "dark",
+  ...DEFAULT_SETTINGS,
   hyphenate: false,
   justify: false,
-  desktopTapZones: {
-    topLeft: "prev",
-    bottomLeft: "prev",
-    topCenter: "next",
-    bottomCenter: "next",
-    topRight: "next",
-    bottomRight: "next",
-  },
-  pdfTapZones: {
-    topLeft: "prev",
-    bottomLeft: "prev",
-    topCenter: "next",
-    bottomCenter: "next",
-    topRight: "next",
-    bottomRight: "next",
-  },
 };
 
 const layout: ReaderSettingsLayout = {
