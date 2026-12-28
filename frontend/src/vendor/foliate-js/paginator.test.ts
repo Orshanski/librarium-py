@@ -138,16 +138,21 @@ describe("причина перемещения в relocate", () => {
     });
 
     it.each([
-      ["пальцем", () => layout.swipe(120, true)],
-      ["шагом", () => paginator.next()],
-    ])("через границу раздела %s — пустая страница за краем названа edge", async (_, turn) => {
-      await paginator.goTo({ index: 0, anchor: 1 });
-      expect(layout.offset()).toBe(1200);
+      ["пальцем вперёд", 0, 1, () => layout.swipe(120, true)],
+      ["шагом вперёд", 0, 1, () => paginator.next()],
+      ["пальцем назад", 1, 0, () => layout.swipe(-120, true)],
+      ["шагом назад", 1, 0, () => paginator.prev()],
+    ])("через границу раздела %s — пустая страница за краем названа edge", async (_, from, to, turn) => {
+      const lastPage = 1200;
+      const firstPage = 400;
+      await paginator.goTo({ index: from, anchor: to });
+      expect(layout.offset()).toBe(to ? lastPage : firstPage);
       reasons.length = 0;
       await turn();
       await settle();
 
-      expect(paginator.getContents()[0].index).toBe(1);
+      expect(paginator.getContents()[0].index).toBe(to);
+      expect(layout.offset()).toBe(to ? firstPage : lastPage);
       expect(reasons.filter((reason) => reason !== "anchor")).toEqual(["edge", "navigation"]);
     });
   });

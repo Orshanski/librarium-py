@@ -20,11 +20,12 @@ class TestDOMRect implements Box {
 
 export const settle = (ms = 320) => new Promise<void>((resolve) => { setTimeout(resolve, ms); });
 
-export function makeTestBook() {
-  const section = (id: string) => ({ id, size: 1000, load: async () => "about:blank" });
+/** `firstCfi` — собственный адрес первого раздела; у обложки это `__cover__`. */
+export function makeTestBook(firstCfi?: string) {
+  const section = (id: string, cfi?: string) => ({ id, cfi, size: 1000, load: async () => "about:blank" });
   return {
     dir: "ltr",
-    sections: [section("one"), section("two")],
+    sections: [section("one", firstCfi), section("two")],
     resolveHref: (href: string) => ({
       index: href.startsWith("two") ? 1 : 0,
       anchor: (doc: Document) => doc.getElementById(href.split("#")[1]),
@@ -42,11 +43,12 @@ export function installFoliateLayout() {
   const scrolled = () =>
     (container?.getRootNode() as ShadowRoot | undefined)?.host.getAttribute("flow") === "scrolled";
   const perPage = () => Math.floor(HEIGHT / paragraphHeight);
-  const loaded = () => Boolean(content && container?.querySelector("iframe")?.contentDocument === content);
   const pageCount = () => Math.ceil(PARAGRAPHS / perPage());
+  // Длину содержимого вместе с пустыми страницами задаёт движок; до загрузки раздела она в процентах.
   const extent = () => {
-    if (!loaded()) return 0;
-    return scrolled() ? PARAGRAPHS * paragraphHeight : (pageCount() + 2) * WIDTH;
+    const element = container?.firstElementChild as HTMLElement | null | undefined;
+    const length = (scrolled() ? element?.style.height : element?.style.width) ?? "";
+    return length.endsWith("px") ? parseFloat(length) : 0;
   };
 
   const paragraphBox = (index: number): Box => {
@@ -78,8 +80,10 @@ export function installFoliateLayout() {
     return { left: a.left, top: Math.min(a.top, b.top), right: b.right, bottom: Math.max(a.bottom, b.bottom) };
   };
 
+  function rangeRect(this: Range) { return toRect(rangeBox(this)); }
+
   const installRects = (win: typeof globalThis) => {
-    win.Range.prototype.getBoundingClientRect = function () { return toRect(rangeBox(this)); };
+    win.Range.prototype.getBoundingClientRect = rangeRect;
     win.Range.prototype.getClientRects = function () {
       return [toRect(paragraphIndex(this.startContainer) < 0 ? wholeBox() : nodeBox(this.startContainer))] as unknown as DOMRectList;
     };
@@ -140,7 +144,7 @@ export function installFoliateLayout() {
     unobserve() { resizeCallbacks.delete(this.run); }
     disconnect() { resizeCallbacks.delete(this.run); }
   });
-  Range.prototype.getBoundingClientRect = function () { return toRect(rangeBox(this)); };
+  Range.prototype.getBoundingClientRect = rangeRect;
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
     if (container && this.parentNode === container) {
       return toRect({ left: 0, top: 0, right: scrolled() ? WIDTH : extent(), bottom: scrolled() ? extent() : HEIGHT });

@@ -874,12 +874,9 @@ export class Paginator extends HTMLElement {
             Math.max(min, Math.min(max, (start + end) / 2
                 + (isNaN(d) ? 0 : d))) / size)
 
-        const returned = this.#pageOffset(page) === offset
+        const returned = page === Math.round(Math.abs(this.#reportedOffset) / size)
         this.#turnToPage(page, returned ? 'anchor' : 'snap').then(dir => {
-            if (dir) return this.#goTo({
-                index: this.#adjacentIndex(dir),
-                anchor: dir < 0 ? () => 1 : () => 0,
-            })
+            if (dir) return this.#goToAdjacent(dir)
         })
     }
     #onTouchStart(e) {
@@ -1115,11 +1112,9 @@ export class Paginator extends HTMLElement {
             this.#afterScroll(reason)
         }
     }
-    #pageOffset(page) {
-        return this.size * (this.#rtl ? -page : page)
-    }
     async #scrollToPage(page, reason, smooth) {
-        return this.#scrollTo(this.#pageOffset(page), reason, smooth)
+        const offset = this.size * (this.#rtl ? -page : page)
+        return this.#scrollTo(offset, reason, smooth)
     }
     // The first and last pages are blank and only passed on the way to the
     // adjacent section: returns its direction, or null within the section
@@ -1267,15 +1262,17 @@ export class Paginator extends HTMLElement {
         for (let index = this.#index + dir; this.#canGoToIndex(index); index += dir)
             if (this.sections[index]?.linear !== 'no') return index
     }
+    #goToAdjacent(dir) {
+        return this.#goTo({
+            index: this.#adjacentIndex(dir),
+            anchor: dir < 0 ? () => 1 : () => 0,
+        })
+    }
     async #turnPage(dir, distance) {
         if (this.#locked) return
         this.#locked = true
-        const prev = dir === -1
-        const shouldGo = await (prev ? this.#scrollPrev(distance) : this.#scrollNext(distance))
-        if (shouldGo) await this.#goTo({
-            index: this.#adjacentIndex(dir),
-            anchor: prev ? () => 1 : () => 0,
-        })
+        const shouldGo = await (dir < 0 ? this.#scrollPrev(distance) : this.#scrollNext(distance))
+        if (shouldGo) await this.#goToAdjacent(dir)
         if (shouldGo || !this.hasAttribute('animated')) await wait(100)
         this.#locked = false
     }
