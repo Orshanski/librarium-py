@@ -108,6 +108,7 @@ describe("book-edit-form — metadata", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
   });
 
+  // Вид прежний; ловит кнопку, взявшую соседний вид. До правки красный: jsdom теряет backgroundColor после background: none.
   it("«Заменить обложку» и «Найти метаданные» с тусклой рамкой, при открытом поиске у второй есть фон", async () => {
     renderWithProviders(
       <BookEditForm book={mockBook} formats={mockFormats} isbn={null} options={mockOptions} onSave={vi.fn()} />,

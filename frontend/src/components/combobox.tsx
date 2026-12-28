@@ -45,11 +45,11 @@ export default function Combobox({
 
   const filtered = options.filter((o) => matchesTyped(o.value, value));
 
-  const { highlighted, setHighlighted, listRef, moveByArrow } = useListHighlight(filtered.length);
+  const { highlighted, highlightedRow, setHighlighted, clearHighlight, listRef, moveByArrow } = useListHighlight(filtered);
 
   useEffect(() => {
-    setHighlighted(-1);
-  }, [value, open, setHighlighted]);
+    clearHighlight();
+  }, [value, open, clearHighlight]);
 
   function doSelect(val: string) {
     if (onSelect) {
@@ -71,8 +71,8 @@ export default function Combobox({
 
     if (e.key === "Enter") {
       e.preventDefault();
-      if (highlighted >= 0 && highlighted < filtered.length) {
-        doSelect(filtered[highlighted].value);
+      if (highlightedRow) {
+        doSelect(highlightedRow.value);
       } else if (value.trim()) {
         doSelect(value.trim());
       }
@@ -90,7 +90,7 @@ export default function Combobox({
         aria-expanded={open}
         aria-controls={listboxId}
         aria-autocomplete="list"
-        aria-activedescendant={highlighted >= 0 && open ? `${listboxId}-${highlighted}` : undefined}
+        aria-activedescendant={highlightedRow && open ? `${listboxId}-${highlighted}` : undefined}
         style={inputStyle}
         value={value}
         onChange={(e) => {

@@ -228,6 +228,7 @@ describe("BookShelfMenu", () => {
     await waitFor(() => expect(screen.queryByText("Wishlist")).toBeNull());
   });
 
+  // Зелёный и до правки; ловит меню, которое считает нажатие внутри себя чужим.
   it("keeps the dropdown open on pointer down inside it", async () => {
     const user = userEvent.setup();
     renderWithProviders(<BookShelfMenu bookId={7} compact={false} />);

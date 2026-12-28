@@ -8,8 +8,11 @@ export function useFilterBar({ filters, selected, onSelectionChange, onClearAll 
   const close = () => setOpenKey(null);
   const toggleList = (key: string) => setOpenKey(openKey === key ? null : key);
 
+  const selectedIn = (key: string) => selected[key] || [];
+  const hasSelection = (key: string) => selectedIn(key).length > 0;
+
   function toggleOption(key: string, value: string) {
-    const current = selected[key] || [];
+    const current = selectedIn(key);
     const next = current.includes(value)
       ? current.filter((v) => v !== value)
       : [...current, value];
@@ -26,7 +29,7 @@ export function useFilterBar({ filters, selected, onSelectionChange, onClearAll 
     close();
   }
 
-  const hasAnySelection = filters.some((f) => (selected[f.key] || []).length > 0);
+  const hasAnySelection = filters.some((f) => hasSelection(f.key));
 
   function getLabel(filter: FilterConfig, value: string): string {
     const option = filter.options.find((o) => optVal(o) === value);
@@ -34,12 +37,14 @@ export function useFilterBar({ filters, selected, onSelectionChange, onClearAll 
   }
 
   function chipLabel(filter: FilterConfig): string {
-    const values = selected[filter.key] || [];
-    if (values.length === 0) return filter.label;
+    if (!hasSelection(filter.key)) return filter.label;
+    const values = selectedIn(filter.key);
     if (values.length === 1) return getLabel(filter, values[0]);
     if (values.length === 2) return values.map((v) => getLabel(filter, v)).join(", ");
     return `${values.length} выбрано`;
   }
 
-  return { openKey, close, toggleList, toggleOption, clearFilter, clearAll, hasAnySelection, chipLabel };
+  return {
+    openKey, close, toggleList, toggleOption, clearFilter, clearAll, selectedIn, hasSelection, hasAnySelection, chipLabel,
+  };
 }

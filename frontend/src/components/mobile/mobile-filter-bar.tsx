@@ -9,9 +9,10 @@ import ResetFiltersButton from "../reset-filters-button";
 import { useFilterBar } from "../use-filter-bar";
 
 export default function MobileFilterBar(props: Readonly<FilterBarProps>) {
-  const { filters, selected } = props;
-  const { openKey, close, toggleList, toggleOption, clearFilter, clearAll, hasAnySelection, chipLabel } =
-    useFilterBar(props);
+  const { filters } = props;
+  const {
+    openKey, close, toggleList, toggleOption, clearFilter, clearAll, selectedIn, hasSelection, hasAnySelection, chipLabel,
+  } = useFilterBar(props);
   const [dropdownStyle, setDropdownStyle] = useState<React.CSSProperties | null>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const triggerRefs = useRef<Record<string, HTMLButtonElement | null>>({});
@@ -74,7 +75,7 @@ export default function MobileFilterBar(props: Readonly<FilterBarProps>) {
               triggerRefs.current[filter.key] = node;
             }}
             label={chipLabel(filter)}
-            active={(selected[filter.key] || []).length > 0}
+            active={hasSelection(filter.key)}
             onClick={() => toggleList(filter.key)}
             onClear={() => clearFilter(filter.key)}
             style={{ padding: "7px 12px", flexShrink: 0 }}
@@ -91,7 +92,7 @@ export default function MobileFilterBar(props: Readonly<FilterBarProps>) {
           <FilterOptionList
             key={openKey}
             options={filters.find((filter) => filter.key === openKey)?.options ?? []}
-            selected={selected[openKey] || []}
+            selected={selectedIn(openKey)}
             onToggle={(value) => toggleOption(openKey, value)}
             onClose={close}
           />

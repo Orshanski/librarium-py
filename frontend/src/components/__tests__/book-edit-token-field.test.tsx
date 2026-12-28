@@ -7,6 +7,7 @@ import { LOOKS, lookOf } from "@/test/looks";
 import BookEditTokenField from "../book-edit-token-field";
 
 describe("BookEditTokenField", () => {
+  // Зелёный и до правки; ловит метку, взявшую вид невыбранной пилюли.
   it("метка выглядит выбранной пилюлей", () => {
     render(
       <BookEditTokenField

@@ -8,6 +8,7 @@ import UploadGroupHeader from "../UploadGroupHeader";
 function noop() {}
 
 describe("UploadGroupHeader", () => {
+  // Зелёный и до правки; ловит кнопку, взявшую соседний вид.
   it("«Объединить» с тусклой золотой рамкой и слабым фоном", () => {
     render(<UploadGroupHeader isMergeSource={false} isMergeTarget={false} showMergeButton={true}
       onStartMerge={noop} onCancelMerge={noop} onRemoveGroup={noop} />);

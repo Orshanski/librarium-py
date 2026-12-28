@@ -12,6 +12,8 @@ const filters: FilterConfig[] = [
   { key: "s", label: "Серия", options: [{ id: 4, name: "Четыре" }, { id: 5, name: "Пять" }] },
 ];
 
+// Зелёные и до правки; ловят потерю при сведении двух панелей: стрелка без предела, лишняя подсветка,
+// список, не закрытый или закрытый нажатием внутри, неверная подпись.
 describe.each([
   ["FilterBar", FilterBar],
   ["MobileFilterBar", MobileFilterBar],

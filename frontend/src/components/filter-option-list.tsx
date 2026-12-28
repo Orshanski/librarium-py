@@ -28,7 +28,7 @@ export default function FilterOptionList({
 }>) {
   const [search, setSearch] = useState("");
   const shown = visibleOptions(options, selected, search);
-  const { highlighted, setHighlighted, listRef, moveByArrow } = useListHighlight(shown.length);
+  const { highlighted, highlightedRow, setHighlighted, clearHighlight, listRef, moveByArrow } = useListHighlight(shown);
 
   return (
     <>
@@ -39,14 +39,14 @@ export default function FilterOptionList({
           value={search}
           onChange={(e) => {
             setSearch(e.target.value);
-            setHighlighted(-1);
+            clearHighlight();
           }}
           onKeyDown={(e) => {
             if (moveByArrow(e)) return;
-            if (e.key === "Enter" && highlighted >= 0 && highlighted < shown.length) {
+            if (e.key === "Enter" && highlightedRow) {
               e.preventDefault();
-              onToggle(optVal(shown[highlighted]));
-              setHighlighted(-1);
+              onToggle(optVal(highlightedRow));
+              clearHighlight();
             } else if (e.key === "Escape") {
               onClose();
             }

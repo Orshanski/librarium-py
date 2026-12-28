@@ -280,6 +280,7 @@ class TestSearchBooksWordPart:
         res = search_books(_get_db(), query, user_id=2)
         assert _BOOK_CRIME in _book_ids(res)
 
+    # Green before the change too; catches a scorer satisfied by one matching query word.
     def test_every_query_word_must_match(self):
         from app.dal.books import search_books
         res = search_books(_get_db(), "преступ абырвалг", user_id=2)

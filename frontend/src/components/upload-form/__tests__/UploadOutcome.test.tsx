@@ -12,6 +12,7 @@ const group: BookGroup = {
   outcome: { status: "failed", reason: { text: "Нет связи с сервером", canRetry: true } },
 };
 
+// Зелёный и до правки; ловит кнопку, взявшую соседний вид.
 it.each([
   [false, "1"],
   [true, "0.5"],

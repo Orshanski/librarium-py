@@ -83,6 +83,7 @@ describe("DesktopReaderToolbar", () => {
     expect(onTocSelect).toHaveBeenCalledWith("ch1");
   });
 
+  // Зелёный и до правки; ловит перепутанные узлы двух окон и окно, которое нажатие мимо не закрывает.
   it.each([
     ["оглавление", () => screen.getByRole("button", { name: "Book" })],
     ["настройки", () => screen.getAllByRole("button")[screen.getAllByRole("button").length - 1]],

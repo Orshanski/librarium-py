@@ -41,6 +41,8 @@ function button(name: string) {
   return screen.getByRole("button", { name });
 }
 
+// Тема, режим, размер и вкладки зелёные и до правки; ловят перепутанные виды выбранной и невыбранной кнопки
+// и телефон, потерявший свой размер.
 describe.each([
   ["компьютер", renderDesktop, { padding: "6px 12px", fontSize: "13px" }],
   ["телефон", renderMobile, { padding: "12px 16px", fontSize: "14px" }],

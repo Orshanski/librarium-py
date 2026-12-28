@@ -8,9 +8,10 @@ import ResetFiltersButton from "./reset-filters-button";
 import { useFilterBar } from "./use-filter-bar";
 
 export default function FilterBar(props: Readonly<FilterBarProps>) {
-  const { filters, selected } = props;
-  const { openKey, close, toggleList, toggleOption, clearFilter, clearAll, hasAnySelection, chipLabel } =
-    useFilterBar(props);
+  const { filters } = props;
+  const {
+    openKey, close, toggleList, toggleOption, clearFilter, clearAll, selectedIn, hasSelection, hasAnySelection, chipLabel,
+  } = useFilterBar(props);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   useOutsidePress(openKey !== null, () => [dropdownRef.current], close);
@@ -32,7 +33,7 @@ export default function FilterBar(props: Readonly<FilterBarProps>) {
           <div key={f.key} style={{ position: "relative" }} ref={isOpen ? dropdownRef : undefined}>
             <FilterChip
               label={chipLabel(f)}
-              active={(selected[f.key] || []).length > 0}
+              active={hasSelection(f.key)}
               onClick={() => toggleList(f.key)}
               onClear={() => clearFilter(f.key)}
               style={{ padding: "5px 12px", transition: "background 0.15s, border-color 0.15s" }}
@@ -56,7 +57,7 @@ export default function FilterBar(props: Readonly<FilterBarProps>) {
               >
                 <FilterOptionList
                   options={f.options}
-                  selected={selected[f.key] || []}
+                  selected={selectedIn(f.key)}
                   onToggle={(value) => toggleOption(f.key, value)}
                   onClose={close}
                 />

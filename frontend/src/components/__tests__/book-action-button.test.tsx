@@ -9,6 +9,7 @@ function withRouter(ui: React.ReactNode) {
 }
 
 describe("BookActionButton", () => {
+  // Зелёный и до правки; ловит кнопку, взявшую соседний вид.
   it("золотая кнопка: тусклая рамка и фон", () => {
     render(<BookActionButton kind="button" variant="accent" onClick={() => {}}>На полку</BookActionButton>);
     expect(lookOf(screen.getByRole("button", { name: "На полку" }))).toEqual(LOOKS.dimGoldButton10);

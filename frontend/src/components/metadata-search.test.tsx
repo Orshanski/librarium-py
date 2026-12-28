@@ -34,6 +34,7 @@ const mockResults = [
 ];
 
 describe("MetadataSearch", () => {
+  // Зелёный и до правки; ловит невыбранный источник, взявший общий цвет текста, и неотличимый выбранный.
   it("выбранный источник — золотая пилюля, у невыбранного вид свой", () => {
     renderWithProviders(<MetadataSearch query="Толстой" onApply={vi.fn()} onClose={vi.fn()} />);
     expect(lookOf(screen.getByRole("button", { name: /^✓/ }))).toEqual(LOOKS.selectedPill);
