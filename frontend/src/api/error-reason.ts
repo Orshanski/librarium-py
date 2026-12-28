@@ -12,11 +12,13 @@ export interface ErrorReason {
 export function errorReason(err: unknown): ErrorReason {
   if (err instanceof OfflineError) return { text: "Нет связи с сервером", canRetry: true };
   if (err instanceof OfflineBookError) return { text: err.message, canRetry: false };
-  if (err instanceof UpstreamError) return { text: err.detail, canRetry: true };
   if (err instanceof ServerError) return { text: "Ошибка на сервере", canRetry: true };
   if (err instanceof UnauthenticatedError) return { text: "Нужно войти заново", canRetry: true };
   if (err instanceof ValidationError) return { text: "Сервер не принял данные, проверьте заполнение", canRetry: false };
-  if (err instanceof ApiError) return { text: err.detail, canRetry: false };
+  if (err instanceof ApiError) {
+    if (err.detail === null) return { text: "Сервер отклонил запрос", canRetry: true };
+    return { text: err.detail, canRetry: err instanceof UpstreamError };
+  }
   return { text: "Неизвестная ошибка", canRetry: true };
 }
 

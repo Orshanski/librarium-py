@@ -6,8 +6,14 @@ _MEGABYTE = 1024 * 1024
 
 def format_size(size: int) -> str:
     if size >= _MEGABYTE:
-        return f"{size / _MEGABYTE:.1f} МБ"
-    return f"{size / 1024:.0f} КБ"
+        tenths = _round_half_up(size * 10, _MEGABYTE)
+        return f"{tenths // 10}.{tenths % 10} МБ"
+    return f"{_round_half_up(size, 1024)} КБ"
+
+
+def _round_half_up(size: int, unit: int) -> int:
+    # Встроенное округление половину округляет к чётному, а на странице она идёт вверх.
+    return (2 * size + unit) // (2 * unit)
 
 
 def too_large(what: str, size: int, limit: int) -> BadInputError:
