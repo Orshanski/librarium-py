@@ -35,7 +35,7 @@ describe("EbookReader", () => {
     expect(() => unmount()).not.toThrow();
   });
 
-  it("attaches resize + pagehide listeners on mount, removes on unmount (no leak)", () => {
+  it("attaches the resize listener on mount, removes on unmount (no leak)", () => {
     const add = vi.spyOn(globalThis, "addEventListener");
     const remove = vi.spyOn(globalThis, "removeEventListener");
     const blob = new Blob([""], { type: "application/epub+zip" });
@@ -43,12 +43,9 @@ describe("EbookReader", () => {
       <EbookReader bookBlob={blob} settings={makeSettings()} />,
     );
     const addedResize = add.mock.calls.filter(([t]) => t === "resize").length;
-    const addedPagehide = add.mock.calls.filter(([t]) => t === "pagehide").length;
     unmount();
     const removedResize = remove.mock.calls.filter(([t]) => t === "resize").length;
-    const removedPagehide = remove.mock.calls.filter(([t]) => t === "pagehide").length;
     expect(removedResize).toBeGreaterThanOrEqual(addedResize);
-    expect(removedPagehide).toBeGreaterThanOrEqual(addedPagehide);
     add.mockRestore();
     remove.mockRestore();
   });

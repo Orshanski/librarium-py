@@ -355,7 +355,8 @@ export class View extends HTMLElement {
         this.lastLocation = { ...progress, tocItem, pageItem, cfi, range }
         if (reason === 'snap' || reason === 'page' || reason === 'scroll')
             this.history.replaceState(cfi)
-        this.#emit('relocate', this.lastLocation)
+        const byReader = reason !== 'anchor' && reason !== 'edge'
+        this.#emit('relocate', { ...this.lastLocation, byReader })
     }
     #onLoad({ doc, index }) {
         // set language and dir if not already set

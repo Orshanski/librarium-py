@@ -128,7 +128,7 @@ describe("useEbookReaderInstance", () => {
     expect(viewRef.current).toBeNull();
   });
 
-  it("attaches resize and pagehide listeners on mount and removes them on unmount", () => {
+  it("attaches the resize listener on mount and removes it on unmount", () => {
     const add = vi.spyOn(globalThis, "addEventListener");
     const remove = vi.spyOn(globalThis, "removeEventListener");
     const blob = new Blob([""], { type: "application/epub+zip" });
@@ -137,16 +137,12 @@ describe("useEbookReaderInstance", () => {
     const { unmount } = render(<TestHost blob={blob} viewRef={viewRef} />);
 
     const addedResize = add.mock.calls.filter(([t]) => t === "resize").length;
-    const addedPagehide = add.mock.calls.filter(([t]) => t === "pagehide").length;
     expect(addedResize).toBeGreaterThanOrEqual(1);
-    expect(addedPagehide).toBeGreaterThanOrEqual(1);
 
     unmount();
 
     const removedResize = remove.mock.calls.filter(([t]) => t === "resize").length;
-    const removedPagehide = remove.mock.calls.filter(([t]) => t === "pagehide").length;
     expect(removedResize).toBeGreaterThanOrEqual(addedResize);
-    expect(removedPagehide).toBeGreaterThanOrEqual(addedPagehide);
 
     add.mockRestore();
     remove.mockRestore();
@@ -165,43 +161,6 @@ describe("useEbookReaderInstance", () => {
     expect(viewRef.current).toBeNull();
   });
 
-  // bcsy: обложка и титул — обычное место чтения, стража isCover/isOpening больше нет.
-  it("persists cover location on pagehide", () => {
-    const onSavePosition = vi.fn();
-    const blob = new Blob([""], { type: "application/epub+zip" });
-    const viewRef: RefObject<ReaderViewElement | null> = { current: null };
-
-    const { unmount } = render(
-      <TestHost blob={blob} viewRef={viewRef} callbacks={{ onSavePosition }} />,
-    );
-
-    if (viewRef.current) {
-      viewRef.current.lastLocation = { cfi: "__cover__", fraction: 0, isCover: true };
-    }
-    globalThis.dispatchEvent(new Event("pagehide"));
-
-    expect(onSavePosition).toHaveBeenCalledWith("__cover__", 0);
-    unmount();
-  });
-
-  it("persists opening frontmatter location on pagehide", () => {
-    const onSavePosition = vi.fn();
-    const blob = new Blob([""], { type: "application/epub+zip" });
-    const viewRef: RefObject<ReaderViewElement | null> = { current: null };
-
-    const { unmount } = render(
-      <TestHost blob={blob} viewRef={viewRef} callbacks={{ onSavePosition }} />,
-    );
-
-    if (viewRef.current) {
-      viewRef.current.lastLocation = { cfi: "/6/2", fraction: 0, isCover: false, isOpening: true };
-    }
-    globalThis.dispatchEvent(new Event("pagehide"));
-
-    expect(onSavePosition).toHaveBeenCalledWith("/6/2", 0);
-    unmount();
-  });
-
   describe("первичный переход при открытии (bcsy)", () => {
     // Открытие подменяется: настоящий разбор пустого файла в jsdom невозможен, а нужен только
     // порядок «открыли → перешли → записали позицию».
@@ -213,9 +172,10 @@ describe("useEbookReaderInstance", () => {
       });
       // Место — от цели перехода, как в бою: 0 → обложка, адрес → он же.
       const goToSpy = vi.spyOn(proto, "goTo").mockImplementation(async function (this: ReaderViewElement, target) {
-        this.lastLocation = target === 0
+        const place = target === 0
           ? { cfi: "__cover__", fraction: 0, isCover: true }
           : { cfi: String(target), fraction: 0.4, isCover: false };
+        this.dispatchEvent(new CustomEvent("relocate", { detail: { ...place, byReader: true } }));
       });
       return { openSpy, goToSpy };
     }
