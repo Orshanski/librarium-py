@@ -18,7 +18,6 @@ def resolve_genres(db: sqlite3.Connection, raw_genres: list[str]) -> list[str]:
 
 def enrich_metadata(meta: ParsedMetadata, ext: str, original_filename: str, file_path: str) -> ParsedMetadata:
     """Enrich parsed metadata with external sources (LLM, cover search, etc.)."""
-    ext = ext.lower().lstrip(".")
     if not _ENRICHERS:
         _init_enrichers()
     enricher = _ENRICHERS.get(ext)

@@ -8,12 +8,12 @@ import { BookEditOptions, BookSavePayload } from "../components/book-edit-form.t
 import type { BookContextOrigin, ListOrigin } from "../components/breadcrumb-origin";
 import { readOriginFromState } from "../components/breadcrumb-origin";
 import { colors } from "../theme";
-import type { BookDetail, BookFormat } from "../types";
+import type { BookDetail } from "../types";
 import { getBook, updateBook, type BookFileInfo, type BookIdentifier } from "@/api/endpoints/books";
 import { fullCoverUrl } from "@/api/endpoints/covers";
 import { listFilterOptions, listPublishers } from "@/api/endpoints/filters";
 import { loadById, metadataCache, useCachedResource } from "@/cache";
-import { formatSize } from "@/utils/format-size";
+import { isbnOf, shownFormats } from "@/utils/book-files";
 
 const FALLBACK_BOOK_ORIGIN: ListOrigin = { type: "catalog", url: "/", label: "Каталог" };
 
@@ -124,10 +124,7 @@ export default function BookEditPage() {
   }
   const currentBook = book;
 
-  const isbn = identifiers.find((i) => i.type === "isbn")?.value || null;
   const bookData: BookDetail = { ...currentBook, coverPath: fullCoverUrl(currentBook.coverPath) };
-  const editFormats: BookFormat[] = files.map((f) => ({ format: f.format, size: formatSize(f.fileSize ?? 0) }));
-
   async function handleSave(data: BookSavePayload) {
     const authorIds = data.authors.map((name: string) => {
       const found = options?.authors?.find((a) => a.name === name);
@@ -167,7 +164,14 @@ export default function BookEditPage() {
   return (
     <>
       <PageHeader title={`Редактирование: ${currentBook.title}`} breadcrumb={crumb} />
-      <BookEditForm book={bookData} formats={editFormats} isbn={isbn} options={options} onSave={handleSave} editOrigin={editOrigin} />
+      <BookEditForm
+        book={bookData}
+        formats={shownFormats(files)}
+        isbn={isbnOf(identifiers)}
+        options={options}
+        onSave={handleSave}
+        editOrigin={editOrigin}
+      />
     </>
   );
 }

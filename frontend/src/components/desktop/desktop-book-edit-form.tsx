@@ -3,6 +3,7 @@ import { useUploadFormats } from "@/hooks/useTempUpload";
 import { colors } from "../../theme";
 import MetadataSearch from "../metadata-search";
 import Combobox from "../combobox";
+import NoCover from "../no-cover";
 import BookEditTokenField from "../book-edit-token-field";
 import { BookEditViewProps } from "../book-edit-form.types";
 import { sharedBookEditButtonStyle, sharedBookEditInputStyle, sharedBookEditLabelStyle } from "../book-edit-form.styles";
@@ -93,6 +94,7 @@ export default function DesktopBookEditForm({
   const pubDateId = useId();
   const publisherId = useId();
   const isbnId = useId();
+  const saveDisabled = saving || uploading || uploadingCover;
 
   return (
     <div style={{ display: "flex", gap: 40, alignItems: "flex-start" }}>
@@ -106,7 +108,7 @@ export default function DesktopBookEditForm({
             backgroundColor: colors.bg,
           }}
         >
-          {coverUrl && (
+          {!coverUrl ? <NoCover title={book.title} /> : (
             <img
               src={coverUrl}
               alt={book.title}
@@ -330,7 +332,7 @@ export default function DesktopBookEditForm({
 
         <div style={{ display: "flex", gap: 12, marginTop: 24 }}>
           <button
-            disabled={saving}
+            disabled={saveDisabled}
             onClick={() => { void onSaveForm(); }}
             style={{
               ...btnStyle,
@@ -338,7 +340,7 @@ export default function DesktopBookEditForm({
               color: colors.sidebar,
               borderColor: colors.accent,
               fontWeight: 600,
-              opacity: saving ? 0.5 : 1,
+              opacity: saveDisabled ? 0.5 : 1,
             }}
           >
             {saving ? "Сохранение..." : "Сохранить"}

@@ -86,6 +86,19 @@ describe("SimilarBooksPage", () => {
     });
   });
 
+  it("у книги нет обложки: картинки нет", async () => {
+    server.use(
+      http.get("/api/books/42", () => HttpResponse.json({ book: { ...mockBook, coverPath: null }, files: [], identifiers: [] })),
+      http.get("/api/books/42/similar", () => HttpResponse.json({ books: [], source: "litres", error: null })),
+    );
+    renderWithProviders(
+      <Routes><Route path="/similar/:id" element={<SimilarBooksPage />} /></Routes>,
+      { initialEntries: ["/similar/42"] },
+    );
+    expect((await screen.findAllByText("Dune")).length).toBeGreaterThan(0);
+    expect(screen.queryByAltText("Dune")).toBeNull();
+  });
+
   it("негодный номер в адресе: книги нет, сервер не спрашивается", async () => {
     const asked: string[] = [];
     const refuse = ({ request }: { request: Request }) => {

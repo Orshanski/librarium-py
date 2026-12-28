@@ -7,10 +7,11 @@ import BookDetail from "../components/book-detail";
 import type { ListOrigin } from "../components/breadcrumb-origin";
 import { readOriginFromState } from "../components/breadcrumb-origin";
 import { colors } from "../theme";
-import type { Book, BookFormat } from "../types";
+import type { Book } from "../types";
 import { getBook, listBooks, type BookFileInfo, type BookIdentifier } from "@/api/endpoints/books";
 import { fullCoverUrl } from "@/api/endpoints/covers";
-import { formatSize } from "@/utils/format-size";
+import { isbnOf, shownFormats } from "@/utils/book-files";
+import { bySeriesNumber } from "@/utils/series-order";
 import { useOfflineBookIds } from "../hooks/useOfflineBookIds";
 import { loadById, metadataCache, useCachedResource } from "@/cache";
 
@@ -31,19 +32,12 @@ function StatusScreen({ title, message, crumb }: Readonly<StatusScreenProps>) {
   );
 }
 
-/**
- * Fetch books in the same series, sorted by seriesNumber ascending.
- * Pulled out of the BookPage useEffect chain so the sort callback isn't
- * nested 5 levels deep (S2004).
- */
 async function fetchSeriesBooks(seriesId: number, signal: AbortSignal): Promise<Book[]> {
   const data = await listBooks(
     { seriesIds: [String(seriesId)], pageSize: 50, sort: "addedDesc" },
     signal,
   );
-  return (data.books || []).sort(
-    (a: Book, b: Book) => (a.seriesNumber ?? 0) - (b.seriesNumber ?? 0),
-  );
+  return (data.books || []).sort(bySeriesNumber);
 }
 
 export default function BookPage() {
@@ -97,9 +91,7 @@ export default function BookPage() {
     return <StatusScreen title="Книга не найдена" message="Книга не найдена" crumb={crumb} />;
   }
 
-  const isbn = identifiers.find((i) => i.type === "isbn")?.value || null;
   const detailBook = { ...book, coverPath: fullCoverUrl(book.coverPath) };
-  const formats: BookFormat[] = files.map((f) => ({ format: f.format, size: formatSize(f.fileSize ?? 0) }));
 
   return (
     <>
@@ -109,8 +101,8 @@ export default function BookPage() {
         book={detailBook}
         seriesBooks={seriesBooks}
         offlineSeriesBookIds={offlineSeriesBookIds}
-        formats={formats}
-        isbn={isbn}
+        formats={shownFormats(files)}
+        isbn={isbnOf(identifiers)}
         bookOrigin={origin}
       />
     </>

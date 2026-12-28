@@ -7,6 +7,7 @@ from pathlib import Path
 
 from PIL import Image
 
+from ..book_formats import format_extension
 from ..cover_embedder import EMBEDDERS
 from ..covers.picture import on_white, read_cover, to_jpeg, why_not_a_cover
 from ..dal.books import (
@@ -63,7 +64,7 @@ def replace_cover(db: sqlite3.Connection, folder: FolderChange, cover: TempCover
     put_cover(db, folder, cover)
     jpeg = to_jpeg(Path(cover.path).read_bytes())
     for file in get_book_files(db, folder.book_id):
-        ext = file["format"].lower()
+        ext = format_extension(file["format"])
         embed = EMBEDDERS.get(ext)
         if embed is None:
             continue

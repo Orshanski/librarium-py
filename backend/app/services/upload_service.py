@@ -95,7 +95,7 @@ def _duplicate_item(row: DuplicateHit) -> DuplicateHitItem:
         id=row["id"],
         title=row["title"],
         authors=row["authors"],
-        cover_url=cover_url(row["id"], row["updated_at"]) if row["cover_path"] else None,
+        cover_url=cover_url(row),
     )
 
 
@@ -165,7 +165,7 @@ def create_book(
         if cover:
             cover_service.put_cover(db, folder, cover)
 
-    forget_temp_after_commit(db, [*temp_ids, cover_temp_id] if cover_temp_id else temp_ids)
+    forget_temp_after_commit(db, temp_ids, cover_temp_id)
     return book_id
 
 
@@ -194,7 +194,7 @@ def add_formats(
         if cover:
             cover_service.put_cover(db, folder, cover)
 
-    forget_temp_after_commit(db, [*temp_ids, cover_temp_id] if cover_temp_id else temp_ids)
+    forget_temp_after_commit(db, temp_ids, cover_temp_id)
     return AddedFormats([book.format for book in new_books], skipped, cover_added=cover is not None)
 
 

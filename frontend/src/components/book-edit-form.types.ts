@@ -81,7 +81,7 @@ export interface BookEditViewProps {
   uploading: boolean;
   uploadingCover: boolean;
   dragOver: boolean;
-  coverUrl: string;
+  coverUrl: string | null;
   seriesOptions: { value: string }[];
   languageOptions: { value: string }[];
   publisherOptions: { value: string }[];

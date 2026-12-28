@@ -71,4 +71,4 @@ def parse_book(file_path: str, ext: str) -> ParsedMetadata:
     Genre resolution happens in enrich_metadata(), not here."""
     if not _PARSERS:
         _init_parsers()
-    return _PARSERS[ext.lower().lstrip(".")](file_path)
+    return _PARSERS[ext](file_path)

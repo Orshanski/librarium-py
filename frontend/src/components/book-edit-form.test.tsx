@@ -763,6 +763,124 @@ describe("book-edit-form — books", () => {
     alertSpy.mockRestore();
   });
 
+  describe("пока что-то грузится", () => {
+    const save = () => screen.getByRole("button", { name: "Сохранить" });
+    const bookInput = () => document.querySelector<HTMLInputElement>('input[type="file"]:not([accept="image/*"])')!;
+
+    /** Ответ на каждый запрос придёт, когда тест его отпустит. */
+    function held(answer: (n: number) => Response) {
+      const release: (() => void)[] = [];
+      return {
+        release,
+        handler: async () => {
+          const n = release.length;
+          await new Promise<void>((resolve) => release.push(resolve));
+          return answer(n);
+        },
+      };
+    }
+
+    function open(onSave = vi.fn()) {
+      renderWithProviders(
+        <BookEditForm book={mockBook} formats={mockFormats} isbn={null} options={mockOptions} onSave={onSave} />,
+      );
+      return onSave;
+    }
+
+    it("два файла: «Сохранить» недоступна до последнего, вместе с ним сохраняются оба", async () => {
+      const user = userEvent.setup();
+      const files = held((n) => HttpResponse.json({ tempId: `t${n}`, format: ["FB2", "PDF"][n], metadata: {}, duplicate: null }));
+      server.use(http.post("/api/upload", files.handler));
+      const onSave = open();
+      expect(save()).toBeEnabled();
+
+      await user.upload(bookInput(), new File(["x"], "a.fb2"));
+      await user.upload(bookInput(), new File(["x"], "b.pdf"));
+      await waitFor(() => expect(files.release).toHaveLength(2));
+      expect(save()).toBeDisabled();
+
+      files.release[0]();
+      await screen.findByText(/^FB2\s*—/);
+      expect(save()).toBeDisabled();
+
+      files.release[1]();
+      await waitFor(() => expect(save()).toBeEnabled());
+      await user.click(save());
+      expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ addFormats: ["t0", "t1"] }));
+    });
+
+    it("файл не загрузился — «Сохранить» снова доступна", async () => {
+      vi.spyOn(window, "alert").mockImplementation(() => {});
+      server.use(http.post("/api/upload", () => HttpResponse.error()));
+      open();
+      await userEvent.upload(bookInput(), new File(["x"], "a.fb2"));
+      await waitFor(() => expect(window.alert).toHaveBeenCalled());
+      expect(save()).toBeEnabled();
+    });
+
+    it.each([
+      ["выбранная файлом", uploadCoverFile],
+      ["из найденных сведений", (user: UserEvent) => openMetadataSearchAndApplyResult(user, "Новая книга")],
+    ])("обложка, %s", async (_case, choose) => {
+      const user = userEvent.setup();
+      const cover = held(() => HttpResponse.json({ ok: true, coverTempId: "c", tempCoverUrl: "/api/uploads/cover/c" }));
+      server.use(mockCoverProxyOk(), mockMetadataSearch(buildMetadataResult()), http.post("/api/books/:id/cover", cover.handler));
+      open();
+      await choose(user);
+      await waitFor(() => expect(cover.release).toHaveLength(1));
+      expect(save()).toBeDisabled();
+      cover.release[0]();
+      await waitFor(() => expect(save()).toBeEnabled());
+    });
+
+    it("«Отмена» доступна, файл и обложка, доехавшие после неё, удаляются", async () => {
+      const user = userEvent.setup();
+      const deleted: unknown[] = [];
+      const file = held(() => HttpResponse.json({ tempId: "book", format: "FB2", metadata: {}, duplicate: null }));
+      const cover = held(() => HttpResponse.json({ ok: true, coverTempId: "cover", tempCoverUrl: "/api/uploads/cover/cover" }));
+      server.use(
+        http.post("/api/upload", file.handler),
+        http.post("/api/books/:id/cover", cover.handler),
+        http.delete("/api/uploads/:id", ({ params }) => {
+          deleted.push(params.id);
+          return HttpResponse.json({ ok: true });
+        }),
+      );
+      open();
+      await user.upload(bookInput(), new File(["x"], "a.fb2"));
+      await uploadCoverFile(user);
+      await waitFor(() => expect([...file.release, ...cover.release]).toHaveLength(2));
+      await user.click(screen.getByRole("button", { name: "Отмена" }));
+      expect(deleted).toEqual([]);
+
+      file.release[0]();
+      cover.release[0]();
+      await waitFor(() => expect([...deleted].sort()).toEqual(["book", "cover"]));
+    });
+
+    it("загрузка, сорвавшаяся после «Отмены», человеку не сообщается", async () => {
+      const alertSpy = vi.spyOn(window, "alert").mockImplementation(() => {});
+      const user = userEvent.setup();
+      const file = held(() => HttpResponse.error());
+      server.use(http.post("/api/upload", file.handler));
+      open();
+      await user.upload(bookInput(), new File(["x"], "a.fb2"));
+      await waitFor(() => expect(file.release).toHaveLength(1));
+      await user.click(screen.getByRole("button", { name: "Отмена" }));
+      file.release[0]();
+      await waitFor(() => expect(save()).toBeEnabled());
+      expect(alertSpy).not.toHaveBeenCalled();
+    });
+  });
+
+  it("обложки нет: в рамке название книги, картинки нет", () => {
+    renderWithProviders(
+      <BookEditForm book={{ ...mockBook, coverPath: null }} formats={mockFormats} isbn={null} options={mockOptions} onSave={vi.fn()} />,
+    );
+    expect(screen.queryByRole("img", { name: mockBook.title })).toBeNull();
+    expect(screen.getByText(mockBook.title)).toBeInTheDocument();
+  });
+
   it("прежний EPUB удалён, новый добавлен: ещё один EPUB отклоняется сразу", async () => {
     const alertSpy = vi.spyOn(window, "alert").mockImplementation(() => {});
     const user = userEvent.setup();

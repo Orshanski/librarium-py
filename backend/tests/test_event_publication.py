@@ -751,8 +751,7 @@ def test_add_book_to_shelf_publishes_user_scoped_event(reader_client, captured_d
     )
     assert "series" in book  # SeriesRef | None — field present, value may be None
     assert "seriesNumber" in book  # float | None — field present, value may be None
-    assert isinstance(book["coverPath"], str)
-    assert book["coverPath"].startswith("/api/covers/1")
+    assert book["coverPath"] is None  # у книги 1 нет обложки
     assert "rating" in book  # int | None — field present (user-scoped)
     assert isinstance(book["isRead"], bool)  # user-scoped field present
 

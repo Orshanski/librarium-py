@@ -12,8 +12,13 @@ def file_extension(filename: str) -> str:
 
 
 def format_code(extension: str) -> str:
-    """Как формат называется в базе и на экране: «fb2» — «FB2»."""
+    """Как формат называется в базе и на экране: «fb2» — «FB2»; на страницах то же отвечает `utils/upload-formats.ts`."""
     return extension.upper()
+
+
+def format_extension(code: str) -> str:
+    """Расширение файла по коду формата: «FB2» — «fb2»."""
+    return code.lower()
 
 
 def format_names(extensions: tuple[str, ...]) -> str:

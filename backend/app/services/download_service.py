@@ -2,7 +2,7 @@
 import sqlite3
 from dataclasses import dataclass
 
-from ..book_formats import format_code
+from ..book_formats import format_code, format_extension
 from ..dal import books as dal
 from ..exceptions import NotFoundError
 from .book_folder import stored_path
@@ -55,6 +55,6 @@ def resolve_download(db: sqlite3.Connection, book_id: int, fmt: str) -> Download
 
     return DownloadTarget(
         path=path,
-        filename=f"{book['title']}.{fmt.lower()}",
+        filename=f"{book['title']}.{format_extension(fmt)}",
         media_type=media_type_for(fmt),
     )

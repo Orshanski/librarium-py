@@ -4,6 +4,7 @@ import BookCard from "./book-card";
 import BookGrid from "./book-grid";
 import { bookToBookCardCommonProps } from "./book-card-tokens";
 import { useBookCardWidth } from "./use-book-card-width";
+import { bySeriesNumber } from "@/utils/series-order";
 import type { ListOrigin } from "./breadcrumb-origin";
 
 export default function AuthorDetail({
@@ -35,7 +36,7 @@ export default function AuthorDetail({
 
   // Sort books within each series by number
   for (const [, list] of seriesMap) {
-    list.sort((a, b) => (a.seriesNumber || 0) - (b.seriesNumber || 0));
+    list.sort(bySeriesNumber);
   }
 
   return (

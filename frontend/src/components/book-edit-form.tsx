@@ -35,8 +35,10 @@ export default function BookEditForm({ book, formats: initialFormats, isbn: init
   const [formats, setFormats] = useState(initialFormats);
   const [showMetadataSearch, setShowMetadataSearch] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [uploading, setUploading] = useState(false);
-  const [uploadingCover, setUploadingCover] = useState(false);
+  // Сколько файлов и сколько обложек сейчас грузится.
+  const [filesOnWay, setFilesOnWay] = useState(0);
+  const [coversOnWay, setCoversOnWay] = useState(0);
+  const cancelledRef = useRef(false);
   const [deleteFormatConfirm, setDeleteFormatConfirm] = useState<string | null>(null);
   const [coverTempId, setCoverTempId] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
@@ -57,10 +59,18 @@ export default function BookEditForm({ book, formats: initialFormats, isbn: init
   const allTags = options?.tags.map((t: TagOption) => ({ name: t.name, bookCount: t.bookCount ?? 0 })) || [];
   const allAuthors = options?.authors.map((a: NamedOption) => ({ value: a.name })) || [];
 
+  function reportFailure(failed: string, err: unknown) {
+    if (!cancelledRef.current) alert(failureText(failed, err));
+  }
+
   async function uploadFile(file: File) {
-    setUploading(true);
+    setFilesOnWay((n) => n + 1);
     try {
       const data = await uploadTemp(file);
+      if (cancelledRef.current) {
+        await deleteTempUpload(data.tempId);
+        return;
+      }
       if (formatsRef.current.some((f) => f.format === data.format)) {
         // Тем же текстом отказывает сервер: `formats_taken_error` в book_file_writer.py.
         alert(`Формат ${data.format} уже есть. Удалите старый перед загрузкой нового`);
@@ -72,13 +82,17 @@ export default function BookEditForm({ book, formats: initialFormats, isbn: init
       setFormats((prev) => [...prev, { format: data.format, size: formatSize(file.size) }]);
     } catch (err: unknown) {
       if (err instanceof Error && err.name === "AbortError") return;
-      alert(failureText("Не удалось загрузить файл", err));
+      reportFailure("Не удалось загрузить файл", err);
     } finally {
-      setUploading(false);
+      setFilesOnWay((n) => n - 1);
     }
   }
 
   function chooseCover(uploaded: CoverUploadResponse) {
+    if (cancelledRef.current) {
+      void deleteTempUpload(uploaded.coverTempId);
+      return;
+    }
     if (coverTempIdRef.current) void deleteTempUpload(coverTempIdRef.current);
     setCoverUrl(uploaded.tempCoverUrl);
     setCoverTempId(uploaded.coverTempId);
@@ -96,12 +110,15 @@ export default function BookEditForm({ book, formats: initialFormats, isbn: init
     if (data.seriesNumber) setSeriesNumber(data.seriesNumber);
 
     if (data.coverUrl) {
+      setCoversOnWay((n) => n + 1);
       try {
         const blob = await fetchCoverProxy(data.coverUrl);
         const res = await uploadCover(book.id, blob, "cover.jpg");
         chooseCover(res);
       } catch (err) {
-        alert(failureText("Не удалось загрузить обложку из метаданных", err));
+        reportFailure("Не удалось загрузить обложку из метаданных", err);
+      } finally {
+        setCoversOnWay((n) => n - 1);
       }
     }
     setShowMetadataSearch(false);
@@ -110,14 +127,14 @@ export default function BookEditForm({ book, formats: initialFormats, isbn: init
   async function handleCoverInputChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
-    setUploadingCover(true);
+    setCoversOnWay((n) => n + 1);
     try {
       const res = await uploadCover(book.id, file);
       chooseCover(res);
     } catch (err) {
-      alert(failureText("Не удалось загрузить обложку", err));
+      reportFailure("Не удалось загрузить обложку", err);
     } finally {
-      setUploadingCover(false);
+      setCoversOnWay((n) => n - 1);
       e.target.value = "";
     }
   }
@@ -149,6 +166,7 @@ export default function BookEditForm({ book, formats: initialFormats, isbn: init
   }
 
   async function handleCancel() {
+    cancelledRef.current = true;
     const cancelTarget: ListOrigin =
       editOrigin?.bookOrigin ?? { type: "catalog", url: "/", label: "Каталог" };
 
@@ -175,8 +193,8 @@ export default function BookEditForm({ book, formats: initialFormats, isbn: init
     formats,
     showMetadataSearch,
     saving,
-    uploading,
-    uploadingCover,
+    uploading: filesOnWay > 0,
+    uploadingCover: coversOnWay > 0,
     dragOver,
     coverUrl,
     seriesOptions,

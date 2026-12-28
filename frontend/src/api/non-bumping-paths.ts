@@ -9,7 +9,7 @@ const RULES: Rule[] = [
   { regex: /^\/api\/admin\//, methods: new Set<HttpMethod>(MUTATING) },
   { regex: /^\/api\/reader\//, methods: new Set<HttpMethod>(MUTATING) },
   { regex: /^\/api\/uploads\/[^/]+$/, methods: new Set<HttpMethod>(["DELETE"]) },
-  { regex: /^\/api\/books\/\d+\/cover$/, methods: new Set<HttpMethod>(["POST", "DELETE"]) },
+  { regex: /^\/api\/books\/\d+\/cover$/, methods: new Set<HttpMethod>(["POST"]) },
 ];
 
 export function shouldSkipScrollBump(method: HttpMethod, path: string): boolean {

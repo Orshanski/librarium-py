@@ -136,6 +136,16 @@ describe("RecapPage", () => {
     expect(await screen.findByAltText("Черная Призма")).toHaveAttribute("src", "/api/covers/42?t=7&full=1");
   });
 
+  it("у книги нет обложки: картинки нет", async () => {
+    server.use(
+      http.get("/api/books/42", () =>
+        HttpResponse.json({ book: { ...BOOK, coverPath: null }, files: [], identifiers: [] })),
+    );
+    renderPage();
+    expect(await screen.findByText("Гибель Ректона")).toBeInTheDocument();
+    expect(screen.queryByAltText("Черная Призма")).toBeNull();
+  });
+
   it("сообщает, что рекапа нет, если книга без него", async () => {
     server.use(
       http.get("/api/books/42", () =>

@@ -109,7 +109,7 @@ describe("остальные места загрузки", () => {
     );
     await screen.findByRole("alert");
     server.use(http.get("/api/books", () => HttpResponse.json({
-      books: [{ id: 1, title: "Dune", authors: [], coverPath: "", rating: null, isRead: false }], hasMore: false,
+      books: [{ id: 1, title: "Dune", authors: [], coverPath: "/cover", rating: null, isRead: false }], hasMore: false,
     })));
     await userEvent.click(screen.getByRole("link", { name: "иначе" }));
     expect(await screen.findByText("Dune")).toBeInTheDocument();
@@ -119,7 +119,7 @@ describe("остальные места загрузки", () => {
   it("текст рекапа", async () => {
     failing("/api/books/42/recap", () => new HttpResponse(null, { status: 500 }));
     server.use(http.get("/api/books/42", () => HttpResponse.json({
-      book: { id: 42, title: "Dune", authors: [], coverPath: "", recapPath: "/api/books/42/recap" },
+      book: { id: 42, title: "Dune", authors: [], coverPath: "/cover", recapPath: "/api/books/42/recap" },
       files: [], identifiers: [],
     })));
     open(<RecapPage />, "/x/:id");
@@ -138,7 +138,7 @@ describe("остальные места загрузки", () => {
   ])("похожие книги: %s", async (_name, response, reason) => {
     failing("/api/books/42/similar", response);
     server.use(http.get("/api/books/42", () => HttpResponse.json({
-      book: { id: 42, title: "Dune", authors: [], coverPath: "" }, files: [], identifiers: [],
+      book: { id: 42, title: "Dune", authors: [], coverPath: "/cover" }, files: [], identifiers: [],
     })));
     open(<SimilarBooksPage />, "/x/:id");
     expect(await screen.findByText(`Не удалось загрузить рекомендации. ${reason}`)).toBeInTheDocument();

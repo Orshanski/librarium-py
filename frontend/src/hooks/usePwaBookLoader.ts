@@ -48,7 +48,7 @@ export function autoSaveOfflineBook(bookId: number, format: string, blob: Blob, 
   const readFile = (bookData.files || []).find((f) => f.format.toLowerCase() === format.toLowerCase());
   const readFormat = { format: readFile?.format ?? format, fileBlob: blob, fileSize: readFile?.fileSize ?? blob.size };
   return (async () => {
-    let cover: Blob;
+    let cover: Blob | null;
     try {
       cover = await getCover(bk.coverPath);
     } catch {

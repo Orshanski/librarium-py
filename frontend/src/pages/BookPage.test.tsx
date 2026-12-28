@@ -160,6 +160,23 @@ describe("BookPage", () => {
     });
   });
 
+  it("в ряду серии книга без номера стоит перед номером 0", async () => {
+    const series = { id: 5, name: "Серия" };
+    const other = (id: number, seriesNumber: number | null) => ({ ...mockBookDetail, id, title: `Книга ${id}`, series, seriesNumber });
+    server.use(
+      http.get("/api/books/:id", () => HttpResponse.json({
+        book: { ...mockBookDetail, series, seriesNumber: 1 }, files: [], identifiers: [],
+      })),
+      http.get("/api/books", () => HttpResponse.json({ books: [other(51, 0), other(52, null)], hasMore: false })),
+    );
+    renderWithProviders(
+      <Routes><Route path="/book/:id" element={<BookPage />} /></Routes>, { initialEntries: ["/book/42"] },
+    );
+    await screen.findAllByRole("link", { name: /Книга 52/ });
+    const shown = screen.getAllByRole("link").map((link) => link.getAttribute("href")).filter((href) => /^\/book\/5\d$/.test(href!));
+    expect(shown).toEqual(["/book/52", "/book/51"]);
+  });
+
   it("loading: shows 'Загрузка...' status screen while fetch is in-flight", async () => {
     let release!: () => void;
     const inFlight = new Promise<void>((r) => { release = r; });

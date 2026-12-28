@@ -424,6 +424,17 @@ class TestAuthors:
         assert "navigation" not in series
         assert _ids(series["publications"]) == [1, 3]
 
+    @pytest.mark.parametrize("page", ["/opds/authors/1", "/opds/series/1"])
+    @pytest.mark.parametrize("without", [1, 3])
+    def test_book_without_number_comes_before_number_zero(self, opds, db, files_for_all_books, page, without):
+        numbered = 4 - without
+        db.execute("UPDATE books SET series_number = NULL WHERE id = ?", (without,))
+        db.execute("UPDATE books SET series_number = 0 WHERE id = ?", (numbered,))
+        db.commit()
+        feed = opds.get(page)
+        books = _group(feed, "Test Series")["publications"] if "authors" in page else feed["publications"]
+        assert _ids(books) == [without, numbered]
+
     def test_author_with_series_and_books_outside(self, opds, db, files_for_all_books):
         db.execute("UPDATE books SET series_id = NULL, series_number = NULL WHERE id = 1")
         db.commit()

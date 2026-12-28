@@ -135,8 +135,8 @@ Read-side SQL returns nested objects directly — `authors`/`tags` as JSON array
 
 | Method | Endpoint | Auth | Description |
 |--------|----------|------|-------------|
-| POST | /api/auth/login | — | Login → JWT cookie |
-| GET | /api/auth/me | yes | Current user |
+| POST | /api/auth/login | — | Login → JWT cookie; returns user and upload limits (`maxUploadSize` in bytes, `uploadExtensions`) |
+| GET | /api/auth/me | yes | Current user and upload limits |
 | POST | /api/auth/logout | — | Clear cookie |
 
 ### Books
@@ -145,24 +145,25 @@ Read-side SQL returns nested objects directly — `authors`/`tags` as JSON array
 |--------|----------|------|-------------|
 | GET | /api/books | reader | List — query: `sort`, `cursor`, `pageSize`, `authorIds`, `tagIds`, `seriesIds`, `language` (camelCase aliases via `Query(alias=...)`) |
 | GET | /api/books/{id} | reader | Detail (metadata, files, identifiers) |
-| PUT | /api/books/{id} | admin | Update metadata + manage formats (`addFormats`/`deleteFormats`/`commitCover` in body) |
+| PUT | /api/books/{id} | admin | Update metadata + manage formats (`addFormats`/`deleteFormats`/`coverTempId` in body) |
 | DELETE | /api/books/{id} | admin | Delete book + files |
 | GET | /api/books/{id}/similar | reader | Litres-backed similar books |
 | GET | /api/books/{id}/download | reader | Download file (`format` query) |
 
 There are two entry points for adding a format, by flow:
-- **Edit form (existing book)** — `PUT /api/books/{id}` with `addFormats` / `deleteFormats` / `commitCover` in body. Unified body covers metadata edit + format edit + cover commit (see `book-format-staging-design` epic).
-- **Upload duplicate-action** — `POST /api/books/{id}/add-format` from the upload flow when the user picks "Add format" on a duplicate-detected upload (no metadata changes, only attaches new file from temp storage).
+- **Edit form (existing book)** — `PUT /api/books/{id}` with `addFormats` (temp ids) / `deleteFormats` / `coverTempId` in body. Unified body covers metadata edit + format edit + cover replace (see `book-format-staging-design` epic).
+- **Upload duplicate-action** — `POST /api/books/{id}/add-format` from the upload flow when the user picks "Add format" on a duplicate-detected upload (no metadata changes, only attaches new files from temp storage; a book without a cover gets the one from `coverTempId`).
 
-Cover replace goes through `POST /api/books/{id}/cover` (temp upload) + `PUT /api/books/{id}` with `commitCover: true`. There are no `/files` endpoints.
+Cover replace goes through `POST /api/books/{id}/cover`, which returns `coverTempId`, and `PUT /api/books/{id}` with that `coverTempId`. An abandoned temp cover, like any temp file, is removed by `DELETE /api/uploads/{temp_id}`. There are no `/files` endpoints.
+
+`coverPath` in book responses is `null` when the book has no cover; endpoints that omit empty fields (shelf) leave it out.
 
 ### Covers
 
 | Method | Endpoint | Auth | Description |
 |--------|----------|------|-------------|
 | GET | /api/covers/{id} | reader | Thumbnail (300px); `?full=1` original; `?t=` cache bust |
-| POST | /api/books/{id}/cover | admin | Upload **temp** cover (commit via `PUT /api/books/{id}` with `commitCover: true`) |
-| DELETE | /api/books/{id}/cover | admin | Discard pending temp cover |
+| POST | /api/books/{id}/cover | admin | Upload **temp** cover → `{coverTempId, tempCoverUrl}` (saved via `PUT /api/books/{id}` with `coverTempId`) |
 | GET | /api/uploads/cover/{temp_id} | reader | Serve temp cover preview during edit |
 
 ### User–Book Interaction
@@ -222,9 +223,9 @@ Authors, series, and tags are library-scoped metadata directories, not only proj
 |--------|----------|------|-------------|
 | GET | /api/search?q= | yes | Fuzzy search (rapidfuzz, see «Catalog search» under Backend Structure). Returns `{books, authors, series}`; `limit` (1-100, default 50) caps books, authors/series capped at 10 hardcoded. Empty/whitespace `q` → empty result |
 | POST | /api/upload | admin | Upload book file (FB2/EPUB/PDF/ZIP) → parse metadata → temp storage |
-| POST | /api/books/create | admin | Create book from temp upload (with edited metadata) |
-| POST | /api/books/{id}/add-format | admin | Add format to existing book from temp upload |
-| DELETE | /api/uploads/{temp_id} | admin | Clean temp files |
+| POST | /api/books/create | admin | Create book from temp uploads: `tempIds`, `coverTempId`, edited `metadata` |
+| POST | /api/books/{id}/add-format | admin | Add formats to existing book from temp uploads (`tempIds`, `coverTempId`) → `{added, skipped}`; skipped — formats the book already has |
+| DELETE | /api/uploads/{temp_id} | admin | Remove temp files (book or cover) |
 | GET | /api/metadata/search?q= | yes | Search Litres + Google Books |
 | GET | /api/metadata/cover-proxy?url= | yes | Proxy cover image (whitelisted domains) |
 
@@ -544,7 +545,7 @@ Built on a locally-patched foliate-js reader (`src/vendor/foliate-js/`).
 
 Test harness: `conftest.py` (temp DB, admin/reader clients), `seed.py` (factory builder), fixture books (FB2, EPUB, PDF).
 
-The backend suite covers auth + JWT refresh + CSRF middleware, upload flow (create/rollback/duplicate, format add via PUT and via POST `/add-format`), book detail/list/update/delete, merge entities (authors/series), tag mapping, admin users + settings, parsers (FB2/EPUB), enrichers (PDF-LLM, PDF render, cover-fetcher, PDF linearize), cover embedder + cover proxy + cover commit/discard, catalog filters + filter-options scoping (bv0e), reader settings + progress CAS (accept/conflict/retry-exhausted), clearing progress when marking a book read, similar books, user-book interaction (rating/read/hidden), publishers, SSE event publication, SPA fallback, DTO alias roundtrips. Coverage exported via `coverage.xml` for SonarCloud.
+The backend suite covers auth + JWT refresh + CSRF middleware, upload flow (create/rollback/duplicate, format add via PUT and via POST `/add-format`), book detail/list/update/delete, merge entities (authors/series), tag mapping, admin users + settings, parsers (FB2/EPUB), enrichers (PDF-LLM, PDF render, cover-fetcher, PDF linearize), cover embedder + cover proxy + temp cover upload, catalog filters + filter-options scoping (bv0e), reader settings + progress CAS (accept/conflict/retry-exhausted), clearing progress when marking a book read, similar books, user-book interaction (rating/read/hidden), publishers, SSE event publication, SPA fallback, DTO alias roundtrips. Coverage exported via `coverage.xml` for SonarCloud.
 
 ### Frontend (Vitest)
 

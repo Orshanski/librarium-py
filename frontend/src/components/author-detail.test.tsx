@@ -26,6 +26,21 @@ const SERIES_BOOK: Book = {
 };
 
 describe("AuthorDetail", () => {
+  it("книга без номера стоит в серии перед номером 0", () => {
+    const numbered = (id: number, title: string, seriesNumber: number | null) => ({ ...SERIES_BOOK, id, title, seriesNumber });
+    renderWithProviders(
+      <AuthorDetail
+        author={{ id: 1, name: "Акунин", bookCount: 4, tags: [] }}
+        books={[numbered(1, "Вторая", 2), numbered(2, "Нулевая", 0), numbered(3, "Без номера", null), numbered(4, "Первая", 1)]}
+        offlineBookIds={new Set()}
+        bookLinkState={{ origin: { type: "author", url: "/authors/1", label: "Акунин" } }}
+      />,
+    );
+    expect(screen.getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(
+      ["/book/3", "/book/2", "/book/4", "/book/1"],
+    );
+  });
+
   it("помечает книги, сохранённые офлайн", () => {
     renderWithProviders(
       <AuthorDetail

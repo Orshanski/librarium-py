@@ -7,7 +7,7 @@ import {
   coverFile, duplicateAction, groupMetadata, mergeGroups, placeArrived, similarBook, splitByFormat, updateFileInGroups,
 } from "./upload-form.helpers";
 import { formatSize } from "@/utils/format-size";
-import { fileExtension } from "@/utils/upload-formats";
+import { fileExtension, formatCode } from "@/utils/upload-formats";
 import { useTempUpload } from "@/hooks/useTempUpload";
 
 async function saveGroup(g: BookGroup, metadata: UploadMetadata): Promise<SaveOutcome> {
@@ -50,7 +50,7 @@ export function useUploadGroups() {
       const id = crypto.randomUUID();
       const entry: UploadEntry = {
         id, name: file.name, size: formatSize(file.size),
-        format: fileExtension(file.name).toUpperCase() || "???", status: "uploading", progress: 0,
+        format: formatCode(fileExtension(file.name)) || "???", status: "uploading", progress: 0,
       };
       change((prev) => [...prev, { key: id, files: [entry], duplicateActions: {}, outcome: null }]);
       uploadFile(entry, file);

@@ -86,16 +86,18 @@ export default function SimilarBooksPage() {
             borderBottom: `1px solid ${colors.border}`,
           }}
         >
-          <img
-            src={fullCoverUrl(book.coverPath)}
-            alt={book.title}
-            style={{
-              width: isMobile ? 56 : 80,
-              borderRadius: 4,
-              border: "1px solid rgba(255,255,255,0.12)",
-              flexShrink: 0,
-            }}
-          />
+          {book.coverPath && (
+            <img
+              src={fullCoverUrl(book.coverPath) ?? undefined}
+              alt={book.title}
+              style={{
+                width: isMobile ? 56 : 80,
+                borderRadius: 4,
+                border: "1px solid rgba(255,255,255,0.12)",
+                flexShrink: 0,
+              }}
+            />
+          )}
           <div style={{ minWidth: 0 }}>
             <h1
               style={{

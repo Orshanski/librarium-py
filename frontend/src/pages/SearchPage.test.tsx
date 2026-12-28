@@ -16,7 +16,7 @@ function makeSearchHit(overrides: Partial<Book> = {}): Book {
     id: 1,
     title: "Example Book",
     authors: [],
-    coverPath: "",
+    coverPath: "/cover",
     series: null,
     seriesNumber: null,
     rating: null,

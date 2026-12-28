@@ -9,9 +9,14 @@ const params = (url: string) => Object.fromEntries(new URL(url, "http://x").sear
 describe("полная обложка", () => {
   it("адрес сохраняет метку времени, и повторное обращение его не меняет", () => {
     const url = fullCoverUrl("/api/covers/42?t=2026-12-28 10:00:00");
-    expect(params(url)).toEqual({ t: "2026-12-28 10:00:00", full: "1" });
+    expect(params(url!)).toEqual({ t: "2026-12-28 10:00:00", full: "1" });
     expect(fullCoverUrl(url)).toBe(url);
     expect(fullCoverUrl("/api/covers/42")).toBe("/api/covers/42?full=1");
+  });
+
+  it("у книги нет обложки — адреса нет, сервер не спрашивается", async () => {
+    expect(fullCoverUrl(null)).toBeNull();
+    expect(await getCover(null)).toBeNull();
   });
 
   it("картинка для чтения без сети берётся по адресу с меткой: иначе до часа отдаётся старая", async () => {

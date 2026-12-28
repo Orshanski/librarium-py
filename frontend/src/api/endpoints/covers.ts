@@ -6,17 +6,21 @@ export interface CoverUploadResponse {
   tempCoverUrl: string;
 }
 
-/** Обложка в полном размере; `coverPath` — адрес от сервера, метка времени в нём меняется вместе с книгой. */
-export function fullCoverUrl(coverPath: string): string {
-  if (!coverPath) return coverPath;
+/**
+ * Обложка в полном размере; `coverPath` — адрес от сервера, метка времени в нём меняется вместе с книгой.
+ * null — у книги нет обложки.
+ */
+export function fullCoverUrl(coverPath: string | null): string | null {
+  if (!coverPath) return null;
   const [path, query] = coverPath.split("?");
   const params = new URLSearchParams(query);
   params.set("full", "1");
   return `${path}?${params}`;
 }
 
-export function getCover(coverPath: string): Promise<Blob> {
-  return client<Blob>("GET", fullCoverUrl(coverPath), { blob: true });
+export async function getCover(coverPath: string | null): Promise<Blob | null> {
+  const url = fullCoverUrl(coverPath);
+  return url === null ? null : client<Blob>("GET", url, { blob: true });
 }
 
 export function uploadCover(

@@ -59,10 +59,11 @@ def place_books(db: sqlite3.Connection, folder: FolderChange, books: list[TempBo
         dal.add_book_file(db, folder.book_id, book.format, stored.db_path, stored.size)
 
 
-def forget_temp_after_commit(db: sqlite3.Connection, temp_ids: list[str]) -> None:
+def forget_temp_after_commit(db: sqlite3.Connection, temp_ids: list[str], cover_temp_id: str | None) -> None:
     def forget() -> None:
-        for temp_id in temp_ids:
-            delete_temp_files(temp_id)
+        for temp_id in (*temp_ids, cover_temp_id):
+            if temp_id:
+                delete_temp_files(temp_id)
 
     if not add_after_commit_hook(db, forget):
         forget()

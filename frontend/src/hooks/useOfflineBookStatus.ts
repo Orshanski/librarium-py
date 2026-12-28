@@ -21,7 +21,7 @@ export function useOfflineBookStatus(bookId: number | undefined) {
     book: Book,
     manuallyAdded: boolean,
     fetchFiles: () => Promise<{ format: string; fileBlob: Blob; fileSize: number }[]>,
-    fetchCover: () => Promise<Blob>,
+    fetchCover: () => Promise<Blob | null>,
   ) => {
     if (!bookId) return;
     if (hasOffline) {

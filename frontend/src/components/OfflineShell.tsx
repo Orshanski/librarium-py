@@ -203,12 +203,13 @@ function OfflineBookGridItem({ book, progressPercent, lastFormat, cardWidth }: R
   const [coverUrl, setCoverUrl] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!book.coverBlob) return undefined;
     const url = URL.createObjectURL(book.coverBlob);
     setCoverUrl(url);
     return () => URL.revokeObjectURL(url);
   }, [book.coverBlob]);
 
-  if (coverUrl == null) return null;
+  if (book.coverBlob && coverUrl == null) return null;
 
   // OfflineBook теперь несёт card-level поля (series, authors[].id и т.д.).
   // Конструируем view-Book с coverPath = blob URL — для оффлайна обложка

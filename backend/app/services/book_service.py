@@ -284,7 +284,7 @@ def update_book(
         # Всегда: updated_at меняется и при правке одних файлов.
         dal.update_book(db, book_id, data)
 
-    forget_temp_after_commit(db, [*add_formats, body.cover_temp_id] if body.cover_temp_id else add_formats)
+    forget_temp_after_commit(db, add_formats, body.cover_temp_id)
 
     changed_fields = _changed_book_fields(
         metadata_changed_fields,
