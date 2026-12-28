@@ -2,6 +2,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from ..covers.picture import CoverPicture
+from ..series_number import parse_series_number
 
 _LANGUAGE_MAP: dict[str, str] = {
     "ru": "Русский",
@@ -31,6 +32,11 @@ def language_code(raw: str | None) -> str | None:
     """Код языка (`ru`, `en`) по значению из книги; None, если языка нет в словаре."""
     name = normalize_language(raw)
     return _LANGUAGE_CODES.get(name) if name else None
+
+
+def series_number_in_file(text: str | None) -> float | None:
+    """Номер в серии из сведений файла: ноль там пишут, когда номера нет."""
+    return parse_series_number(text) or None
 
 
 @dataclass

@@ -34,6 +34,13 @@ describe("CardTitleMeta", () => {
     expect(container.textContent).toContain("Серия (3)");
   });
 
+  it.each([[0, "XYСерия (0)"], [null, "XYСерия"], [undefined, "XYСерия"]])("номер в серии %s", (seriesNumber, shown) => {
+    const { container } = render(
+      <CardTitleMeta title="X" authors={["Y"]} series="Серия" seriesNumber={seriesNumber} tokens={tokens} />,
+    );
+    expect(container.textContent).toBe(shown);
+  });
+
   it("applies opacity to title, authors, and series text", () => {
     const { getByText } = render(
       <CardTitleMeta title="X" authors={["Y"]} series="Серия" seriesNumber={3} tokens={tokens} opacity={0.8} />,

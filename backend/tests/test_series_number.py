@@ -1,4 +1,4 @@
-"""Номер книги в серии: из файла, при создании и в правке — один ответ на одну строку."""
+"""Номер книги в серии: из файла, при создании и в правке — один ответ на одну строку, кроме нуля в файле."""
 import pytest
 
 from app.parsers import parse_book
@@ -12,7 +12,7 @@ FB2 = (
 
 # Что написано → номер в базе.
 CASES = {
-    "0": 0, "1": 1, "10": 10, "100": 100, "1.5": 1.5, "2.50": 2.5, "1,5": 1.5, ".5": 0.5, "-1": -1, " 3 ": 3, "3 том": 3,
+    "0": 0, "00": 0, "1": 1, "10": 10, "100": 100, "1.5": 1.5, "2.50": 2.5, "1,5": 1.5, ".5": 0.5, "-1": -1, " 3 ": 3, "3 том": 3,
     "": None, "том": None, "nan": None, "inf": None, "9" * 400: None,
 }
 
@@ -37,7 +37,10 @@ def _number(client, book_id: int) -> float | None:
 @pytest.mark.parametrize(("written", "number"), CASES.items(), ids=[text[:9] or "пусто" for text in CASES])
 class TestSameAnswerEverywhere:
     def test_in_the_file(self, admin_client, tmp_path, written, number):
-        """Номер из файла доходит до библиотеки, на странице загрузки он виден строкой."""
+        """Номер из файла доходит до библиотеки, на странице загрузки он виден строкой.
+
+        Ноль в файле значит, что номера нет: так его пишут программы, собиравшие книги."""
+        number = number or None
         uploaded = _upload(admin_client, written)
         assert uploaded["metadata"]["seriesNumber"] == ("" if number is None else f"{number:g}")
         assert _number(admin_client, _create(admin_client, uploaded)) == number
