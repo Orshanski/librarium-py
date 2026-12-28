@@ -14,6 +14,17 @@ function openList() {
   return view;
 }
 
+it.each([
+  ["СЕМЕН", ["Семёнова"]],
+  ["тёрн", ["Терн"]],
+  ["", ["Семёнова", "Терн"]],
+  ["терн ", []],
+])("набрано «%s» — в списке %j", (typed, shown) => {
+  render(<Combobox value={typed} onChange={vi.fn()} options={[{ value: "Семёнова" }, { value: "Терн" }]} />);
+  fireEvent.focus(screen.getByRole("combobox"));
+  expect(screen.queryAllByRole("option").map((option) => option.textContent)).toEqual(shown);
+});
+
 // Зелёный и до правки; ловит неполную, где таймер снимается раньше времени и список не закрывается.
 it("поле потеряло фокус — список закрывается", () => {
   openList();

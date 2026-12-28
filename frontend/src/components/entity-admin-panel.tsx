@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { colors, fonts } from "../theme";
 import ConfirmDialog from "./confirm-dialog";
 import { failureText } from "../api/error-reason";
+import { matchesTyped } from "../utils/matches-typed";
 import { listSeries, renameSeries, mergeSeries, deleteSeries } from "../api/endpoints/series";
 import { listAuthors, renameAuthor, mergeAuthor, deleteAuthor } from "../api/endpoints/authors";
 import { listTagOptions, renameTag, mergeTag, deleteTag } from "../api/endpoints/tags";
@@ -140,7 +141,7 @@ export default function EntityAdminPanel({
   }, [entityType, entityId]);
 
   const filtered = searchQuery.length >= 2
-    ? allEntities.filter((e) => e.name.toLowerCase().includes(searchQuery.toLowerCase())).slice(0, 10)
+    ? allEntities.filter((e) => matchesTyped(e.name, searchQuery)).slice(0, 10)
     : [];
 
   const handleRename = async () => {

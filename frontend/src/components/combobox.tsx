@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect, useId } from "react";
 import { colors } from "../theme";
+import { matchesTyped } from "../utils/matches-typed";
 
 export interface ComboboxOption {
   value: string;
@@ -43,8 +44,7 @@ export default function Combobox({
 
   useEffect(() => () => clearTimeout(closeTimerRef.current), []);
 
-  const q = value.toLowerCase();
-  const filtered = options.filter((o) => o.value.toLowerCase().includes(q));
+  const filtered = options.filter((o) => matchesTyped(o.value, value));
 
   useEffect(() => {
     setHighlighted(-1);

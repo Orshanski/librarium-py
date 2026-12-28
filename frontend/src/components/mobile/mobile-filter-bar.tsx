@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { colors } from "../../theme";
-import { FilterConfig, FilterOption, optVal } from "../filter-bar";
+import { FilterConfig, optVal, visibleOptions } from "../filter-bar";
 
 export default function MobileFilterBar({
   filters,
@@ -211,7 +211,7 @@ export default function MobileFilterBar({
               onKeyDown={(e) => {
                 const filter = filters.find((item) => item.key === openKey);
                 if (!filter) return;
-                const options = sortOptions(filter.options, selected[filter.key] || [], search);
+                const options = visibleOptions(filter.options, selected[filter.key] || [], search);
                 if (e.key === "ArrowDown") {
                   e.preventDefault();
                   setHighlighted((prev) => Math.min(prev + 1, options.length - 1));
@@ -250,7 +250,7 @@ export default function MobileFilterBar({
             {filters
               .filter((filter) => filter.key === openKey)
               .flatMap((filter) =>
-                sortOptions(filter.options, selected[filter.key] || [], search).map((option, index) => {
+                visibleOptions(filter.options, selected[filter.key] || [], search).map((option, index) => {
                   const val = optVal(option);
                   const isChecked = (selected[filter.key] || []).includes(val);
                   const isHighlighted = index === highlighted;
@@ -289,15 +289,4 @@ export default function MobileFilterBar({
       )}
     </div>
   );
-}
-
-function sortOptions(options: FilterOption[], selected: string[], search: string) {
-  const q = search.toLowerCase();
-  const filtered = q ? options.filter((option) => option.name.toLowerCase().includes(q)) : options;
-  return [...filtered].sort((a, b) => {
-    const aSelected = selected.includes(optVal(a)) ? 0 : 1;
-    const bSelected = selected.includes(optVal(b)) ? 0 : 1;
-    if (aSelected !== bSelected) return aSelected - bSelected;
-    return 0;
-  });
 }

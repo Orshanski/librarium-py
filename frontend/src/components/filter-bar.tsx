@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from "react";
 import { colors } from "../theme";
+import { matchesTyped } from "../utils/matches-typed";
 
 export interface FilterOption {
   id?: number;
@@ -166,7 +167,7 @@ export default function FilterBar({
                     value={search}
                     onChange={(e) => { setSearch(e.target.value); setHighlighted(-1); }}
                     onKeyDown={(e) => {
-                      const opts = sortedOptions(f.options, selected[f.key] || [], search);
+                      const opts = visibleOptions(f.options, selected[f.key] || [], search);
                       if (e.key === "ArrowDown") {
                         e.preventDefault();
                         setHighlighted((h) => Math.min(h + 1, opts.length - 1));
@@ -201,7 +202,7 @@ export default function FilterBar({
 
                 {/* Options */}
                 <div ref={listRef} style={{ overflow: "auto", flex: 1, padding: "0 4px 8px" }}>
-                  {sortedOptions(f.options, selected[f.key] || [], search).map((opt, idx) => {
+                  {visibleOptions(f.options, selected[f.key] || [], search).map((opt, idx) => {
                     const val = optVal(opt);
                     const isChecked = (selected[f.key] || []).includes(val);
                     const isHighlighted = idx === highlighted;
@@ -261,10 +262,9 @@ export default function FilterBar({
   );
 }
 
-function sortedOptions(options: FilterOption[], selected: string[], search: string): FilterOption[] {
-  const q = search.toLowerCase();
-  const filtered = q ? options.filter((o) => o.name.toLowerCase().includes(q)) : options;
-  return [...filtered].sort((a, b) => {
+/** Строки выпадающего списка обеих панелей: подходящие к набранному, выбранные впереди. */
+export function visibleOptions(options: FilterOption[], selected: string[], search: string): FilterOption[] {
+  return options.filter((o) => matchesTyped(o.name, search)).sort((a, b) => {
     const aSelected = selected.includes(optVal(a)) ? 0 : 1;
     const bSelected = selected.includes(optVal(b)) ? 0 : 1;
     if (aSelected !== bSelected) return aSelected - bSelected;
