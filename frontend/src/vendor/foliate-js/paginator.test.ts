@@ -493,6 +493,22 @@ describe("после переключения раздел выглядит ка
     expect(after).not.toEqual(before);
   });
 
+  // Первые три строки зелёные и до правки: ловят раскладку, которая считает предел с другим полем.
+  it.each([
+    ["обычная страница", "10px", "580px", "179px"],
+    ["поле выше обложки не пускает её дальше предела", "250px", "100px", "100px"],
+    ["страница ровно в два поля", "300px", "0px", "0px"],
+    ["страница ниже двух полей", "400px", "0px", "0px"],
+  ])("предел высоты у картинки и обложки один: %s", async (_, margin, limit, coverHeight) => {
+    const paginator = await open("paginated", PAGES["обложка"]);
+    paginator.setAttribute("margin", margin);
+    layout.relayout();
+    const { style } = (paginator.getContents()[0].doc as Document).querySelector("img")!;
+
+    expect(style.maxHeight).toBe(limit);
+    expect(style.height).toBe(coverHeight);
+  });
+
   it("поворот из одной колонки в две и обратно: обложка справа только в две", async () => {
     const paginator = await open("paginated", PAGES["обложка"], "1000px");
     const single = look(paginator);

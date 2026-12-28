@@ -357,7 +357,7 @@ class View {
     }
     setImageSize() {
         if (this.#destroyed || !this.#layout) return
-        const { width, height, margin } = this.#layout
+        const { width, height, margin, maxImageHeight } = this.#layout
         const vertical = this.#vertical
         const doc = this.document
         if (!doc?.body) return
@@ -366,7 +366,7 @@ class View {
         for (const el of doc.body.querySelectorAll('img, svg, video')) {
             limitToPage(el, vertical
                 ? { 'max-width': `${width - margin * 2}px` }
-                : { 'max-height': `${height - margin * 2}px` })
+                : { 'max-height': `${maxImageHeight}px` })
             // preserve max size if they are already set
             const { maxHeight, maxWidth } = doc.defaultView.getComputedStyle(el)
             const keptImage = !vertical && el.tagName.toLowerCase() === 'img'
@@ -816,7 +816,8 @@ export class Paginator extends HTMLElement {
         this.#header.replaceChildren(...heads)
         this.#footer.replaceChildren(...feet)
 
-        return { height, width, margin, gap, columnWidth, columns: divisor, isCover }
+        const maxImageHeight = Math.max(0, height - margin * 2)
+        return { height, width, margin, gap, columnWidth, columns: divisor, maxImageHeight, isCover }
     }
     render() {
         if (!this.#view) return

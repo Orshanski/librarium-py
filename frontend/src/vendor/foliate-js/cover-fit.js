@@ -7,18 +7,15 @@ import { setPageStyles } from './page-styles.js'
 // W      = columnWidth (one column, NOT the spread #layout.width).
 // Hfull  = height (container height; the paginator's margins live OUTSIDE the container,
 //          grid-rows `margin 1fr margin`) — the CENTERING base.
-// Hcap   = Hfull - 2*margin — the SIZE cap (same as setImageSize's image cap, so the cover
-//          keeps the same inner margin as other images). targetH never exceeds Hcap.
-export const computeCoverFit = ({ columnWidth, height, margin, imgWidth, imgHeight }) => {
+export const computeCoverFit = ({ columnWidth, height, maxImageHeight, imgWidth, imgHeight }) => {
     const W = columnWidth
     const Hfull = height
-    if (!(W > 0) || !(Hfull > 0) || !(imgWidth > 0) || !(imgHeight > 0) || !Number.isFinite(margin)) return null
-    const Hcap = Math.max(0, Hfull - 2 * margin)
+    if (!(W > 0) || !(Hfull > 0) || !(imgWidth > 0) || !(imgHeight > 0) || !(maxImageHeight >= 0)) return null
     let targetW = W
     let targetH = W * (imgHeight / imgWidth)
-    if (targetH > Hcap) {
-        targetH = Hcap
-        targetW = Hcap * (imgWidth / imgHeight)
+    if (targetH > maxImageHeight) {
+        targetH = maxImageHeight
+        targetW = maxImageHeight * (imgWidth / imgHeight)
     }
     const marginTop = Math.round((Hfull - targetH) / 2)
     return { width: Math.round(targetW), height: Math.round(targetH), marginTop }
@@ -45,7 +42,7 @@ export const applyCoverFit = (doc, layout) => {
         return
     }
     const fit = computeCoverFit({
-        columnWidth: layout.columnWidth, height: layout.height, margin: layout.margin,
+        columnWidth: layout.columnWidth, height: layout.height, maxImageHeight: layout.maxImageHeight,
         imgWidth, imgHeight,
     })
     if (!fit) return

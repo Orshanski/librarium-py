@@ -4,17 +4,16 @@ import { describe, expect, it } from "vitest";
 import { computeCoverFit, applyCoverFit, placeCoverSpacer } from "./cover-fit.js";
 
 describe("computeCoverFit", () => {
-  // Page column 400 wide, container 600 tall, margin 20 → Hcap = 560, Hfull = 600.
-  const page = { columnWidth: 400, height: 600, margin: 20 };
+  const page = { columnWidth: 400, height: 600, maxImageHeight: 560 };
 
   it("portrait that overflows width-fit is height-capped, centered symmetrically", () => {
-    // 100x150 (aspect 1.5): 400 wide → 600 tall > Hcap(560) → cap to 560.
+    // 100x150 (aspect 1.5): 400 wide → 600 tall > 560 → cap to 560.
     const fit = computeCoverFit({ ...page, imgWidth: 100, imgHeight: 150 });
     expect(fit).toEqual({ width: Math.round(560 / 1.5), height: 560, marginTop: 20 });
   });
 
   it("landscape fits by width, centered vertically", () => {
-    // 200x100 (aspect 0.5): 400 wide → 200 tall ≤ Hcap → keep width.
+    // 200x100 (aspect 0.5): 400 wide → 200 tall ≤ 560 → keep width.
     const fit = computeCoverFit({ ...page, imgWidth: 200, imgHeight: 100 });
     expect(fit).toEqual({ width: 400, height: 200, marginTop: 200 });
   });
@@ -32,15 +31,15 @@ describe("computeCoverFit", () => {
   it("returns null on degenerate input", () => {
     expect(computeCoverFit({ ...page, imgWidth: 0, imgHeight: 150 })).toBeNull();
     expect(computeCoverFit({ ...page, imgWidth: 100, imgHeight: 0 })).toBeNull();
-    expect(computeCoverFit({ columnWidth: 0, height: 600, margin: 20, imgWidth: 100, imgHeight: 150 })).toBeNull();
-    expect(computeCoverFit({ columnWidth: 400, height: undefined, margin: 20, imgWidth: 100, imgHeight: 150 })).toBeNull();
-    // NaN/undefined margin must not silently disable the height cap → null.
-    expect(computeCoverFit({ columnWidth: 400, height: 600, margin: NaN, imgWidth: 100, imgHeight: 150 })).toBeNull();
+    expect(computeCoverFit({ ...page, columnWidth: 0, imgWidth: 100, imgHeight: 150 })).toBeNull();
+    expect(computeCoverFit({ ...page, height: undefined, imgWidth: 100, imgHeight: 150 })).toBeNull();
+    // An unknown cap must not silently disable the height limit → null.
+    expect(computeCoverFit({ ...page, maxImageHeight: NaN, imgWidth: 100, imgHeight: 150 })).toBeNull();
   });
 });
 
 describe("applyCoverFit", () => {
-  const layout = { columnWidth: 400, height: 600, margin: 20 };
+  const layout = { columnWidth: 400, height: 600, maxImageHeight: 560 };
   const makeDoc = (inner: string) =>
     new DOMParser().parseFromString(`<html><body>${inner}</body></html>`, "text/html");
 
