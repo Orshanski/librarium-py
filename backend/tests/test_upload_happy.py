@@ -113,7 +113,7 @@ def test_upload_without_cover(admin_client):
         resp = admin_client.post("/api/upload",
                                  files={"file": ("no-cover.fb2", f, "application/octet-stream")})
     data = assert_ok(resp)
-    assert data["hasCover"] is False
+    assert data["coverUrl"] is None
 
 
 def test_upload_with_cover(admin_client):
@@ -121,8 +121,7 @@ def test_upload_with_cover(admin_client):
         resp = admin_client.post("/api/upload",
                                  files={"file": ("with-cover.fb2", f, "application/octet-stream")})
     data = assert_ok(resp)
-    assert data["hasCover"] is True
-    assert admin_client.get(f"/api/uploads/cover/{data['tempId']}").status_code == 200
+    assert data["coverUrl"].startswith("/api/uploads/cover/")
 
 
 class TestBuildUploadResponseSeriesNumber:
@@ -145,7 +144,7 @@ class TestBuildUploadResponseSeriesNumber:
             cover_data=None,
             cover_ext=None,
         )
-        resp = _build_upload_response(meta, temp_id="t1", ext="fb2", has_cover=False, duplicate=None)
+        resp = _build_upload_response(meta, temp_id="t1", ext="fb2", temp_cover_url=None, duplicate=None)
         return resp.metadata.series_number
 
     def test_none(self):

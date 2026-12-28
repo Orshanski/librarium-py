@@ -12,6 +12,7 @@ from PIL import Image
 
 from ..config import LIBRARY_DIR, UPLOADS_DIR, db_path_for
 from ..cover_embedder import embed_cover
+from ..covers.picture import COVER_MEDIA_TYPES
 from ..dal import books as books_dal
 from ..dal.books import update_cover_path
 from ..exceptions import BadInputError, NotFoundError
@@ -19,14 +20,6 @@ from ..fs_utils import assert_within, copy_with_rollback, move_with_rollback, sa
 from ..logging_utils import safe as safe_log
 from . import thumb
 from .temp_cleanup import cleanup_old_uploads
-
-# Whitelist для cover-форматов: дублирует router-валидацию как defense-in-depth.
-# Любой новый caller upload_temp обязан пройти ext-чек на этом уровне.
-COVER_MEDIA_TYPES = {
-    "jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png",
-    "gif": "image/gif", "webp": "image/webp",
-}
-"""Допустимые расширения файла обложки и их медиатипы."""
 
 log = logging.getLogger("librarium.services.covers")
 
@@ -99,7 +92,11 @@ def upload_temp(db: sqlite3.Connection, book_id: int, content: bytes, ext: str) 
     with open(temp_path, "wb") as f:
         f.write(content)
 
-    return f"/api/uploads/cover/{book_id}"
+    return temp_cover_url(str(book_id))
+
+
+def temp_cover_url(temp_id: str) -> str:
+    return f"/api/uploads/cover/{temp_id}"
 
 
 def _find_temp_cover(book_id: int) -> str | None:

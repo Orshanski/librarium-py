@@ -62,13 +62,14 @@ class UploadParseResponse(BaseModel):
 
     Wire: {tempId, format, metadata: {title, authors, series, seriesNumber,
     description, language, tags, publisher, pubDate, isbn},
-    hasCover, duplicate: {id, title, authors, coverUrl} | null}.
+    coverUrl, duplicate: {id, title, authors, coverUrl} | null}.
     """
     model_config = RESPONSE_CONFIG
 
     temp_id: str
     format: str
-    has_cover: bool
+    cover_url: str | None
+    """None — в файле нет обложки."""
     metadata: CreateBookMetadataOut
     duplicate: DuplicateHitItem | None = None
 

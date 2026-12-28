@@ -89,16 +89,13 @@ def add_format_endpoint(
     db: Annotated[sqlite3.Connection, Depends(db_session)],
 ):
     result = add_formats(db, book_id, body.temp_ids, body.cover_temp_id)
-    payload: dict[str, object] = {"book": {"id": book_id}, "changedFields": ["files"]}
-    if result.cover_added:
-        # У обложки новый адрес: списки берут его из события.
-        book, detail = book_service.library_event_snapshot(db, book_id, user.user_id)
-        payload = {"book": book, "changedFields": ["files", "coverPath"], "detail": detail}
     publish_domain_event_after_commit(
         db,
         scope=EventScope(kind="library"),
         event_type="bookUpdated",
-        payload=payload,
+        payload=book_service.added_files_payload(
+            db, book_id, user.user_id, cover_changed=result.cover_added,
+        ),
     )
     log.info(
         "Added formats=%s book=%d by user_id=%s",

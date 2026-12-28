@@ -28,7 +28,7 @@ function makeUploadHandler(overrides: Partial<UploadResponse> = {}) {
     HttpResponse.json({
       tempId: "abc123",
       format: "FB2",
-      hasCover: false,
+      coverUrl: null,
       metadata: FULL_METADATA,
       duplicate: null,
       ...overrides,
@@ -199,7 +199,7 @@ describe("UploadForm", () => {
         HttpResponse.json({
           tempId: "def456",
           format: "EPUB",
-          hasCover: false,
+          coverUrl: null,
           metadata: { ...FULL_METADATA, title: "Second Book", authors: "Author Two" },
           duplicate: null,
         } satisfies UploadResponse)
@@ -441,7 +441,7 @@ describe("UploadForm", () => {
         HttpResponse.json({
           tempId: "t-1",
           format: "FB2",
-          hasCover: false,
+          coverUrl: null,
           metadata: { ...FULL_METADATA, title: "Same Title", authors: "Same Author" },
           duplicate: null,
         })
@@ -460,7 +460,7 @@ describe("UploadForm", () => {
         HttpResponse.json({
           tempId: "t-2",
           format: "EPUB",
-          hasCover: true,
+          coverUrl: "/api/uploads/cover/t-2",
           metadata: { ...FULL_METADATA, title: "Same Title", authors: "Same Author" },
           duplicate: null,
         })

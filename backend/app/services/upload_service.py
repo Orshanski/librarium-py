@@ -88,14 +88,14 @@ async def _save_temp_book(content: bytes, temp_id: str, ext: str, temp_artifacts
 
 async def _save_cover_if_present(
     meta: ParsedMetadata, temp_id: str, temp_artifacts: list[str]
-) -> bool:
-    """Write cover bytes to a temp file if present. Returns whether there is a cover."""
+) -> str | None:
+    """Write cover bytes to a temp file if present. Returns cover URL or None."""
     if not (meta.cover_data and meta.cover_ext):
-        return False
+        return None
     cover_path = _temp_cover_path(temp_id, meta.cover_ext)
     await asyncio.to_thread(Path(cover_path).write_bytes, meta.cover_data)
     temp_artifacts.append(cover_path)
-    return True
+    return cover_service.temp_cover_url(temp_id)
 
 
 def _cleanup_temp_artifacts(temp_artifacts: list[str]) -> None:
@@ -115,7 +115,7 @@ def _build_upload_response(
     meta: ParsedMetadata,
     temp_id: str,
     ext: str,
-    has_cover: bool,
+    temp_cover_url: str | None,
     duplicate: DuplicateHit | None,
 ) -> UploadParseResponse:
     """Assemble UploadParseResponse from parsed metadata and upload context."""
@@ -126,7 +126,7 @@ def _build_upload_response(
     return UploadParseResponse(
         temp_id=temp_id,
         format=ext.upper(),
-        has_cover=has_cover,
+        cover_url=temp_cover_url,
         metadata=CreateBookMetadataOut(
             title=meta.title,
             authors=", ".join(meta.authors),
@@ -178,9 +178,9 @@ async def upload_and_parse(db: sqlite3.Connection, content: bytes, filename: str
         meta = await asyncio.to_thread(enrich_metadata, meta, ext, filename_hint, book_path)
         meta.genres = resolve_genres(db, meta.genres)
 
-        has_cover = await _save_cover_if_present(meta, temp_id, temp_artifacts)
+        temp_cover_url = await _save_cover_if_present(meta, temp_id, temp_artifacts)
         duplicate = _check_duplicate(db, meta.title, meta.authors)
-        response = _build_upload_response(meta, temp_id, ext, has_cover, duplicate)
+        response = _build_upload_response(meta, temp_id, ext, temp_cover_url, duplicate)
 
     except BadInputError:
         # Domain validation error from _extract_from_zip — middleware → 400.

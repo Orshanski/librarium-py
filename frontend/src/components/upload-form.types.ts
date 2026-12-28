@@ -12,7 +12,7 @@ export interface UploadEntry {
   progress: number;
   status: "uploading" | "ready" | "error";
   error?: string;
-  hasCover?: boolean;
+  coverUrl?: string | null;
 }
 
 export type SaveOutcome =

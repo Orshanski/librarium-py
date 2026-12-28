@@ -39,7 +39,8 @@ def _temp_files(*temp_ids: str) -> list[str]:
 
 def test_book_is_saved_with_all_files_and_cover_of_the_second(admin_client, tmp_path):
     fb2, epub = _upload(admin_client, _fb2(tmp_path)), _upload(admin_client, _epub_with_cover(tmp_path))
-    assert (fb2["hasCover"], epub["hasCover"]) == (False, True)
+    assert fb2["coverUrl"] is None
+    assert admin_client.get(epub["coverUrl"]).content == COVER
 
     book_id = assert_ok(admin_client.post("/api/books/create", json={
         "tempIds": [fb2["tempId"], epub["tempId"]], "coverTempId": epub["tempId"], "metadata": METADATA,

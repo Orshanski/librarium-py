@@ -79,14 +79,14 @@ export function useUploadGroups() {
         const updatedEntry: UploadEntry = {
           id, tempId: result.tempId, name: file.name,
           size: formatSize(file.size), format: fmt, progress: 100, status: "ready",
-          hasCover: result.hasCover,
+          coverUrl: result.coverUrl,
         };
 
         if (existing) {
           return without.map((g) => g.key === key ? {
             ...g,
             files: [...g.files, updatedEntry],
-            metadata: !coverFile(g) && result.hasCover ? meta : g.metadata,
+            metadata: !coverFile(g) && result.coverUrl ? meta : g.metadata,
           } : g);
         }
         return [...without, {

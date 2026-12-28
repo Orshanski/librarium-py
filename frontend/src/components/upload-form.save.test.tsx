@@ -23,7 +23,7 @@ function answerUploads(...answers: Array<Upload | { error: string }>) {
     if ("error" in answer) return HttpResponse.json({ detail: answer.error }, { status: 400 });
     const { title = "Книга", ...rest } = answer;
     return HttpResponse.json({
-      tempId: `t${n}`, format: "FB2", hasCover: false, duplicate: null,
+      tempId: `t${n}`, format: "FB2", coverUrl: null, duplicate: null,
       metadata: { ...EMPTY, title }, ...rest,
     } satisfies UploadResponse);
   }));
@@ -165,7 +165,7 @@ describe("Что отправляется из карточки", () => {
   const shownCover = (container: Element) => container.querySelector("img")?.getAttribute("src") ?? null;
 
   it("все файлы книги и та обложка, которая показана", async () => {
-    answerUploads({ format: "FB2" }, { format: "EPUB", hasCover: true });
+    answerUploads({ format: "FB2" }, { format: "EPUB", coverUrl: "/api/uploads/cover/t2" });
     const bodies = answerCreate(created);
     const { user, container } = await openWith("a.fb2", "a.epub");
     expect(shownCover(container)).toBe("/api/uploads/cover/t2");
@@ -176,7 +176,7 @@ describe("Что отправляется из карточки", () => {
   });
 
   it("обложка присоединённой книги", async () => {
-    answerUploads({ title: "Первая" }, { title: "Вторая", format: "EPUB", hasCover: true });
+    answerUploads({ title: "Первая" }, { title: "Вторая", format: "EPUB", coverUrl: "/api/uploads/cover/t2" });
     const bodies = answerCreate(created);
     const { user, container } = await openWith("a.fb2", "b.epub");
     await user.click(within(cards()[1]).getByRole("button", { name: /Объединить/ }));
@@ -188,7 +188,7 @@ describe("Что отправляется из карточки", () => {
   });
 
   it("убран файл, давший обложку, — уходит и она", async () => {
-    answerUploads({ format: "FB2" }, { format: "EPUB", hasCover: true });
+    answerUploads({ format: "FB2" }, { format: "EPUB", coverUrl: "/api/uploads/cover/t2" });
     const bodies = answerCreate(created);
     const { user, container } = await openWith("a.fb2", "a.epub");
     await user.click(within(screen.getByText("EPUB").parentElement as HTMLElement).getByRole("button", { name: "✕" }));
@@ -219,7 +219,7 @@ describe("Что отправляется из карточки", () => {
 
   it("«Добавить как формат» показывает обложку книги из библиотеки и называет пропущенный формат", async () => {
     answerUploads(
-      { format: "FB2", hasCover: true, duplicate: similar("/api/covers/42?t=1") },
+      { format: "FB2", coverUrl: "/api/uploads/cover/t1", duplicate: similar("/api/covers/42?t=1") },
       { format: "EPUB", duplicate: similar("/api/covers/42?t=1") },
     );
     let body: SavedFiles | null = null;
@@ -241,7 +241,7 @@ describe("Что отправляется из карточки", () => {
   });
 
   it("у книги из библиотеки обложки нет — показана обложка файла", async () => {
-    answerUploads({ hasCover: true, duplicate: similar(null) });
+    answerUploads({ coverUrl: "/api/uploads/cover/t1", duplicate: similar(null) });
     const { user, container } = await openWith("a.fb2");
     await user.click(screen.getByRole("button", { name: "Добавить как формат" }));
     expect(shownCover(container)).toBe("/api/uploads/cover/t1");

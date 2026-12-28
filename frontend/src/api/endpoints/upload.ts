@@ -25,7 +25,8 @@ export interface UploadDuplicate {
 export interface UploadResponse {
   tempId: string;
   format: string;
-  hasCover: boolean;
+  /** null — в файле нет обложки. */
+  coverUrl: string | null;
   metadata: UploadMetadata;
   duplicate: UploadDuplicate | null;
 }
@@ -110,10 +111,6 @@ export function uploadTempFile(
 
 export function deleteTempUpload(tempId: string): Promise<DeleteTempResponse> {
   return client<DeleteTempResponse>("DELETE", `/api/uploads/${tempId}`);
-}
-
-export function uploadedCoverUrl(tempId: string): string {
-  return `/api/uploads/cover/${tempId}`;
 }
 
 export function createBookFromUpload(

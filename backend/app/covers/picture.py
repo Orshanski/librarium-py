@@ -14,15 +14,14 @@ from ..logging_utils import safe as safe_log
 log = logging.getLogger("librarium.covers.picture")
 
 SVG_MEDIA_TYPE = "image/svg+xml"
-MEDIA_TYPE_TO_EXT = {
-    "image/jpeg": "jpg",
-    "image/jpg": "jpg",
-    "image/png": "png",
-    "image/webp": "webp",
-    "image/gif": "gif",
+COVER_MEDIA_TYPES = {
+    "jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png",
+    "gif": "image/gif", "webp": "image/webp",
 }
-# MPO — JPEG с дополнительными кадрами, так пишут некоторые камеры.
-_FORMAT_TO_EXT = {"JPEG": "jpg", "MPO": "jpg", "PNG": "png", "WEBP": "webp", "GIF": "gif"}
+"""Допустимые расширения файла обложки и их медиатипы."""
+MEDIA_TYPE_TO_EXT = {
+    media_type: ext for ext, media_type in COVER_MEDIA_TYPES.items() if ext != "jpeg"
+} | {"image/jpg": "jpg"}
 _SVG_HEIGHT = 2868
 
 LinkedFile = Callable[[str], bytes | None]
@@ -43,7 +42,8 @@ def stored_cover(data: bytes, media_type: str, linked: LinkedFile) -> tuple[byte
 def _shown_everywhere(data: bytes) -> tuple[bytes, str]:
     """Картинка в виде, который показывает любой браузер, и её расширение."""
     with Image.open(BytesIO(data)) as image:
-        ext = _FORMAT_TO_EXT.get(image.format or "")
+        # MPO — JPEG с дополнительными кадрами, так пишут некоторые камеры.
+        ext = "jpg" if image.format == "MPO" else MEDIA_TYPE_TO_EXT.get(image.get_format_mimetype() or "")
     return (data, ext) if ext else (to_jpeg(data), "jpg")
 
 
@@ -83,5 +83,4 @@ def _inline_pictures(root: etree._Element, linked: LinkedFile) -> None:
                 del image.attrib[key]
                 continue
             data, ext = _shown_everywhere(content)
-            media_type = "image/jpeg" if ext == "jpg" else f"image/{ext}"
-            image.set(key, f"data:{media_type};base64,{base64.b64encode(data).decode('ascii')}")
+            image.set(key, f"data:{COVER_MEDIA_TYPES[ext]};base64,{base64.b64encode(data).decode('ascii')}")

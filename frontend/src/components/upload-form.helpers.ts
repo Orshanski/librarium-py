@@ -1,4 +1,4 @@
-import { uploadedCoverUrl, type UploadMetadata } from "@/api/endpoints/upload";
+import type { UploadMetadata } from "@/api/endpoints/upload";
 import type { BookGroup, UploadEntry } from "./upload-form.types";
 
 export function formatSize(bytes: number): string {
@@ -43,13 +43,12 @@ export function hasRepeatedFormat(group: BookGroup): boolean {
 
 /** Файл, обложка которого становится обложкой книги. */
 export function coverFile(group: BookGroup): UploadEntry | null {
-  return group.files.find((f) => f.hasCover) ?? null;
+  return group.files.find((f) => f.coverUrl) ?? null;
 }
 
 export function shownCoverUrl(group: BookGroup): string | null {
   if (group.duplicateAction === "add-format" && group.duplicate?.coverUrl) return group.duplicate.coverUrl;
-  const file = coverFile(group);
-  return file && uploadedCoverUrl(file.tempId);
+  return coverFile(group)?.coverUrl ?? null;
 }
 
 export function updateFileInGroups(

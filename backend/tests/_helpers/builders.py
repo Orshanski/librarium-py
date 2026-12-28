@@ -69,7 +69,7 @@ def make_book_via_upload(admin_client, file_path: str | Path,
 
     resp = admin_client.post("/api/books/create", json={
         "tempIds": [temp_id],
-        "coverTempId": temp_id if up.json()["hasCover"] else None,
+        "coverTempId": temp_id if up.json()["coverUrl"] else None,
         "metadata": md,
     })
     assert resp.status_code == 200, (

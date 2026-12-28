@@ -71,11 +71,19 @@ def _library_event_payload_parts(response: BookDetailResponse) -> tuple[dict[str
     return book, detail
 
 
-def library_event_snapshot(
-    db: sqlite3.Connection, book_id: int, user_id: int,
-) -> tuple[dict[str, object], dict[str, object]]:
-    """Книга и её деталь, какими их несёт библиотечное событие."""
-    return _library_event_payload_parts(get_book(db, book_id, user_id))
+def _book_updated_payload(response: BookDetailResponse, changed_fields: list[str]) -> dict[str, object]:
+    book, detail = _library_event_payload_parts(response)
+    return {"book": book, "changedFields": changed_fields, "detail": detail}
+
+
+def added_files_payload(
+    db: sqlite3.Connection, book_id: int, user_id: int, *, cover_changed: bool,
+) -> dict[str, object]:
+    """Событие bookUpdated о новых файлах книги. С новой обложкой — снимок книги: списки берут из него её адрес."""
+    changed_fields = _changed_book_fields([], files_changed=True, cover_changed=cover_changed)
+    if not cover_changed:
+        return {"book": {"id": book_id}, "changedFields": changed_fields}
+    return _book_updated_payload(get_book(db, book_id, user_id), changed_fields)
 
 
 def _current_isbn(detail: BookDetailResponse) -> str | None:
@@ -460,12 +468,7 @@ def update_book(
     if changed_fields:
         # Снимок нужен только событию — строится по факту публикации.
         response = _update_book_response(db, book_id, user_id)
-        event_book, event_detail = _library_event_payload_parts(response)
-        payload: dict[str, object] = {
-            "book": event_book,
-            "changedFields": changed_fields,
-            "detail": event_detail,
-        }
+        payload = _book_updated_payload(response, changed_fields)
         affected = _membership_affected_payload(changed_fields, current_detail, response)
         if affected:
             payload["affected"] = affected
