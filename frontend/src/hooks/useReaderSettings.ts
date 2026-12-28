@@ -45,13 +45,12 @@ export function useReaderSettings({ deviceName }: UseReaderSettingsOptions): Use
 
   const syncSettingsWithServer = useCallback(async (localSettings: LocalSettings | null) => {
     if (hasSettings(localSettings)) {
-      await pushSettingsToServer(deviceName);
+      void pushSettingsToServer(deviceName);
       return;
     }
 
     const serverSettings = await getSettings().catch(() => null);
     if (hasSettings(serverSettings)) {
-      // No local settings — seed from server
       setSettings(settingsFromRecord(serverSettings.settings));
       await saveLocalSettings(deviceName, serverSettings.settings);
       await markSettingsSynced(deviceName, serverSettings.settings);

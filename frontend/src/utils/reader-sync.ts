@@ -5,25 +5,24 @@ import {
 } from "./offline-storage";
 import { saveProgress as apiSaveProgress, saveSettings as apiSaveSettings } from "../api/endpoints/reader";
 import { NotFoundError } from "@/api/errors";
+import { createPushQueue } from "./push-queue";
 
-let settingsPush: Promise<void> = Promise.resolve();
+const enqueueSettingsPush = createPushQueue<string>();
 
-/**
- * Отправить на сервер настройки читалки, записанные на устройстве. Отправки идут по очереди, и каждая
- * берёт запись, какой та стала к её началу. Не вышло — запись остаётся неотправленной.
- */
+/** Отправить на сервер настройки читалки, записанные на устройстве. Не вышло — запись остаётся неотправленной. */
 export function pushSettingsToServer(deviceType: string): Promise<void> {
-  settingsPush = settingsPush.then(async () => {
+  return enqueueSettingsPush(deviceType, async (waitingDeviceType) => {
     try {
-      const local = await getSettings(deviceType);
-      if (!local || local.synced) return;
+      const local = await getSettings(waitingDeviceType);
+      if (!local || local.synced) return true;
       await apiSaveSettings(local.settings);
-      await markSettingsSynced(deviceType, local.settings);
+      await markSettingsSynced(waitingDeviceType, local.settings);
+      return true;
     } catch (err) {
       console.warn("Failed to push settings:", err);
+      return false;
     }
   });
-  return settingsPush;
 }
 
 /**

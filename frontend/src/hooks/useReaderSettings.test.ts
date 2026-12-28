@@ -80,8 +80,8 @@ describe("useReaderSettings — unsynced local settings", () => {
     await openBook(mounted);
 
     expect(mounted.result.current.settings).toMatchObject({ fontSize: 20, theme: "dark" });
+    await waitFor(async () => expect((await getSettings(deviceName))?.synced).toBe(true));
     expect(sent).toEqual([{ settings: { fontSize: 20, theme: "dark" } }]);
-    expect((await getSettings(deviceName))?.synced).toBe(true);
   });
 });
 
@@ -90,6 +90,7 @@ it("открытие книги не отправляет то, что уже н
   await saveSettings(deviceName, { fontSize: 20 });
   await markSettingsSynced(deviceName, { fontSize: 20 });
   await openBook(mountSettings());
+  await new Promise((resolve) => setTimeout(resolve, 30));
   expect(sent).toEqual([]);
 });
 
@@ -148,32 +149,75 @@ describe("useReaderSettings — изменение не пропадает", () 
 
     setOnline(true);
     await openBook(mountSettings());
-    expect(sent).toEqual([{ settings: changed }]);
+    await waitFor(() => expect(sent).toEqual([{ settings: changed }]));
   });
 
-  it("второе изменение, пока первое в пути, — уходит после него и не считается отправленным раньше времени", async () => {
-    let answerFirst = () => {};
-    const firstAnswered = new Promise<void>((resolve) => { answerFirst = resolve; });
+  /** Сервер молчит на первую отправку, пока не позвать `answer`. */
+  function holdFirstPush() {
+    let answer: (status: number) => void = () => {};
+    const answered = new Promise<number>((resolve) => { answer = resolve; });
     server.use(
       http.put("/api/reader/settings", async ({ request }) => {
         sent.push(await request.json());
-        if (sent.length === 1) await firstAnswered;
-        return HttpResponse.json({ ok: true });
+        const status = sent.length === 1 ? await answered : 200;
+        return status === 200 ? HttpResponse.json({ ok: true }) : new HttpResponse(null, { status });
       }),
     );
-    const mounted = mountSettings();
+    return (status: number) => answer(status);
+  }
+
+  async function changeWhileFirstPushHangs(mounted: Mounted) {
     changeFontSize(mounted, 22);
     await waitFor(() => expect(sent).toHaveLength(1));
-    changeFontSize(mounted, 24);
-    await waitFor(async () => expect((await getSettings(deviceName))?.settings.fontSize).toBe(24));
+    for (const fontSize of [23, 24, 25, 26]) changeFontSize(mounted, fontSize);
+    await waitFor(async () => expect((await getSettings(deviceName))?.settings.fontSize).toBe(26));
     await new Promise((resolve) => setTimeout(resolve, 30));
     expect(sent).toHaveLength(1);
+  }
 
-    answerFirst();
+  it("изменения, пока первое в пути, — уходят после него одним запросом и не считаются отправленными раньше времени", async () => {
+    const answerFirst = holdFirstPush();
+    await changeWhileFirstPushHangs(mountSettings());
+
+    answerFirst(200);
     await waitFor(async () => {
-      expect(await getSettings(deviceName)).toMatchObject({ settings: { fontSize: 24 }, synced: true });
+      expect(await getSettings(deviceName)).toMatchObject({ settings: { fontSize: 26 }, synced: true });
     });
-    expect(sent).toEqual([{ settings: changed }, { settings: { ...changed, fontSize: 24 } }]);
+    expect(sent).toEqual([{ settings: changed }, { settings: { ...changed, fontSize: 26 } }]);
+  });
+
+  it("первая отправка не удалась — сделанные за это время изменения не повторяют её, уходят со следующим", async () => {
+    const answerFirst = holdFirstPush();
+    const mounted = mountSettings();
+    await changeWhileFirstPushHangs(mounted);
+
+    answerFirst(500);
+    await waitFor(() => expect(console.warn).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(sent).toHaveLength(1);
+    expect((await getSettings(deviceName))?.synced).toBe(false);
+
+    changeFontSize(mounted, 27);
+    await waitFor(async () => expect((await getSettings(deviceName))?.synced).toBe(true));
+    expect(sent).toEqual([{ settings: changed }, { settings: { ...changed, fontSize: 27 } }]);
+  });
+
+  it("прежняя отправка висит — другая книга открывается, не дожидаясь её", async () => {
+    const answerFirst = holdFirstPush();
+    const first = mountSettings();
+    changeFontSize(first, 22);
+    await waitFor(() => expect(sent).toHaveLength(1));
+    first.unmount();
+
+    const second = mountSettings();
+    const opened = openBook(second).then(() => "открылась");
+    const waited = new Promise((resolve) => setTimeout(resolve, 200, "ждёт"));
+    const outcome = await Promise.race([opened, waited]);
+    answerFirst(200);
+    await opened;
+    expect(outcome).toBe("открылась");
+    expect(second.result.current.settings.fontSize).toBe(22);
+    await waitFor(async () => expect((await getSettings(deviceName))?.synced).toBe(true));
   });
 
   it("сервер отказал — запись остаётся неотправленной, следующее изменение уходит", async () => {
