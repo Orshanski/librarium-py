@@ -171,6 +171,44 @@ describe("Файл не загрузился", () => {
 
   const ACCOUNT = { id: 1, username: "admin", displayName: null, email: null, role: "admin" };
 
+  const EXTENSIONS = ["fb2", "epub", "pdf", "zip"];
+
+  it("файл чужого вида виден с причиной, не отправляется и не мешает сохранить остальные", async () => {
+    const sent: string[] = [];
+    answerUploads({ title: "Книга" });
+    answerCreate(created);
+    server.events.on("request:start", ({ request }) => {
+      if (request.url.endsWith("/api/upload")) sent.push(request.url);
+    });
+    const user = userEvent.setup({ applyAccept: false });
+    const { container } = renderWithProviders(<ProtectedRoute><UploadForm /></ProtectedRoute>);
+    await screen.findByText("FB2, EPUB, PDF или ZIP-архив");
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+    expect(input.accept).toBe(".fb2,.epub,.pdf,.zip");
+    await user.upload(input, [new File(["x"], "a.fb2"), new File(["x"], "фото.JPG"), new File(["x"], "README")]);
+
+    expect(await screen.findAllByText("Формат файла не поддерживается, нужен FB2, EPUB, PDF или ZIP")).toHaveLength(2);
+    await waitFor(() => expect(save()).toBeEnabled());
+    expect(sent).toHaveLength(1);
+    await user.click(save());
+    expect(await screen.findByText("Сохранена")).toBeInTheDocument();
+    server.events.removeAllListeners();
+  });
+
+  it("список форматов неизвестен — окно выбора любое, строки о форматах нет, решает сервер", async () => {
+    server.use(
+      http.get("/api/auth/me", () => HttpResponse.json(ACCOUNT)),
+      http.post("/api/upload", () => HttpResponse.json({ detail: "Отказ сервера" }, { status: 400 })),
+    );
+    const { container } = renderWithProviders(<ProtectedRoute><UploadForm /></ProtectedRoute>);
+    await screen.findByText("Перетащите файлы сюда");
+    expect(screen.queryByText(/FB2/)).not.toBeInTheDocument();
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+    expect(input).not.toHaveAttribute("accept");
+    await userEvent.upload(input, new File(["x"], "a.mobi"));
+    expect(await screen.findByText("Отказ сервера")).toBeInTheDocument();
+  });
+
   async function uploadBigFile(me: object) {
     let sent = false;
     server.use(
@@ -186,7 +224,7 @@ describe("Файл не загрузился", () => {
   }
 
   it("файл больше предела, названного сервером, не отправляется", async () => {
-    const sent = await uploadBigFile({ ...ACCOUNT, maxUploadSize: 50 * 1048576 });
+    const sent = await uploadBigFile({ ...ACCOUNT, maxUploadSize: 50 * 1048576, uploadExtensions: EXTENSIONS });
     expect(await screen.findByText("Файл слишком большой: 60.4 МБ, можно не больше 50.0 МБ")).toBeInTheDocument();
     expect(sent()).toBe(false);
   });

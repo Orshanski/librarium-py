@@ -8,7 +8,7 @@ import zipfile
 from dataclasses import dataclass
 from typing import cast
 
-from ..book_formats import BOOK_EXTENSIONS
+from ..book_formats import BOOK_EXTENSIONS, file_extension
 from ..dtos.books import BookCreateData, DuplicateHit, DuplicateHitItem
 from ..dtos.upload import CreateBookMetadataIn, CreateBookMetadataOut, UploadParseResponse
 from ..exceptions import BadInputError
@@ -45,14 +45,14 @@ def _extract_from_zip(content: bytes) -> tuple[bytes, str, str]:
         with open_zip(io.BytesIO(content)) as zf:
             book_files = [
                 n for n in zf.namelist()
-                if not _is_macos_junk(n) and n.rsplit(".", 1)[-1].lower() in BOOK_EXTENSIONS
+                if not _is_macos_junk(n) and file_extension(n) in BOOK_EXTENSIONS
             ]
             if len(book_files) == 0:
                 raise BadInputError("ZIP не содержит книг (fb2/epub/pdf)")
             if len(book_files) > 1:
                 raise BadInputError(f"ZIP содержит несколько книг: {', '.join(book_files)}")
             book_name = book_files[0]
-            ext = book_name.rsplit(".", 1)[-1].lower()
+            ext = file_extension(book_name)
             filename_hint = os.path.basename(book_name)
             extracted = safe_zip_read(zf, book_name)
     except zipfile.BadZipFile:
@@ -107,7 +107,7 @@ async def upload_and_parse(db: sqlite3.Connection, content: bytes, filename: str
     Returns UploadParseResponse ready for JSON serialization.
     Rollback: cleans up temp artifacts created by this call on failure.
     """
-    ext = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
+    ext = file_extension(filename)
     temp_id = str(uuid.uuid4())[:8]
     filename_hint = filename
 

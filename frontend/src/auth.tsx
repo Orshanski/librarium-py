@@ -1,6 +1,7 @@
 import { createContext, useContext, useState, useEffect, ReactNode } from "react";
 import { Navigate } from "react-router-dom";
 import * as authApi from "./api/endpoints/auth";
+import type { UploadLimits } from "./api/endpoints/auth";
 import type { User } from "./api/types";
 import { ApiError } from "./api/errors";
 import { errorReason } from "./api/error-reason";
@@ -17,8 +18,8 @@ interface StoredAuth {
 
 interface AuthContextValue {
   user: User | null;
-  /** Наибольший размер файла книги, байты; null — сервер его ещё не назвал. */
-  maxUploadSize: number | null;
+  /** null — сервер их ещё не назвал. */
+  uploadLimits: UploadLimits | null;
   loading: boolean;
   /** null — вошли, иначе текст ошибки для человека. */
   login: (username: string, password: string) => Promise<string | null>;
@@ -31,17 +32,22 @@ export function useAuth() {
   return useContext(AuthContext);
 }
 
+/** Пределы — одно значение: сервер прежней версии называл не все, тогда решает он сам. */
+function knownLimits({ maxUploadSize, uploadExtensions }: Partial<UploadLimits>): UploadLimits | null {
+  return maxUploadSize && uploadExtensions ? { maxUploadSize, uploadExtensions } : null;
+}
+
 export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
   const [user, setUser] = useState<User | null>(null);
-  const [maxUploadSize, setMaxUploadSize] = useState<number | null>(null);
+  const [uploadLimits, setUploadLimits] = useState<UploadLimits | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     authApi
       .getMe()
-      .then(({ maxUploadSize: limit, ...me }) => {
+      .then(({ maxUploadSize, uploadExtensions, ...me }) => {
         setUser(me);
-        setMaxUploadSize(limit ?? null);
+        setUploadLimits(knownLimits({ maxUploadSize, uploadExtensions }));
         try {
           const entry: StoredAuth = { schemaVersion: LOCALSTORAGE_AUTH_SCHEMA_VERSION, user: me };
           localStorage.setItem(LOCALSTORAGE_AUTH_KEY, JSON.stringify(entry));
@@ -69,7 +75,7 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
     try {
       const data = await authApi.login({ username, password });
       setUser(data.user);
-      setMaxUploadSize(data.maxUploadSize ?? null);
+      setUploadLimits(knownLimits(data));
       return null;
     } catch (e: unknown) {
       // Что попытки ограничены (429), странице входа знать не положено.
@@ -95,7 +101,7 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
   }
 
   return (
-    <AuthContext.Provider value={{ user, maxUploadSize, loading, login, logout }}>
+    <AuthContext.Provider value={{ user, uploadLimits, loading, login, logout }}>
       {children}
     </AuthContext.Provider>
   );

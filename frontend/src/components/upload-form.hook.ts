@@ -7,6 +7,7 @@ import {
   coverFile, duplicateAction, groupMetadata, mergeGroups, placeArrived, similarBook, splitByFormat, updateFileInGroups,
 } from "./upload-form.helpers";
 import { formatSize } from "@/utils/format-size";
+import { fileExtension } from "@/utils/upload-formats";
 import { useTempUpload } from "@/hooks/useTempUpload";
 
 async function saveGroup(g: BookGroup, metadata: UploadMetadata): Promise<SaveOutcome> {
@@ -46,15 +47,11 @@ export function useUploadGroups() {
   }
 
   function handleFiles(fileList: FileList) {
-    const accepted = Array.from(fileList).filter((f) => {
-      const ext = f.name.split(".").pop()?.toLowerCase();
-      return ["fb2", "epub", "pdf", "zip"].includes(ext || "");
-    });
-    for (const file of accepted) {
+    for (const file of Array.from(fileList)) {
       const id = crypto.randomUUID();
       const entry: UploadEntry = {
         id, name: file.name, size: formatSize(file.size),
-        format: file.name.split(".").pop()?.toUpperCase() || "???", status: "uploading", progress: 0,
+        format: fileExtension(file.name).toUpperCase() || "???", status: "uploading", progress: 0,
       };
       change((prev) => [...prev, { key: id, files: [entry], duplicateActions: {}, outcome: null }]);
       uploadFile(entry, file);

@@ -1,18 +1,20 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { renderWithProviders as render } from "@/test/render";
 import UploadDropZone from "../UploadDropZone";
 
 describe("UploadDropZone", () => {
-  it("groupsCount=0 → shows hint «FB2, EPUB, PDF или ZIP-архив»", () => {
+  it("groupsCount=0 → shows hint «FB2, EPUB, PDF или ZIP-архив»", async () => {
     render(<UploadDropZone groupsCount={0} onFiles={() => {}} />);
-    expect(screen.getByText(/FB2, EPUB, PDF/)).toBeInTheDocument();
+    expect(await screen.findByText("FB2, EPUB, PDF или ZIP-архив")).toBeInTheDocument();
     expect(screen.getByText("Перетащите файлы сюда")).toBeInTheDocument();
   });
 
-  it("groupsCount>0 → no extension hint (condensed layout)", () => {
-    render(<UploadDropZone groupsCount={2} onFiles={() => {}} />);
+  it("groupsCount>0 → no extension hint (condensed layout)", async () => {
+    const { container } = render(<UploadDropZone groupsCount={2} onFiles={() => {}} />);
+    await waitFor(() => expect(container.querySelector("input")).toHaveAttribute("accept"));
     expect(screen.queryByText(/FB2, EPUB, PDF/)).not.toBeInTheDocument();
     expect(screen.getByText("Перетащите файлы сюда")).toBeInTheDocument();
   });

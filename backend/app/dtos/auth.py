@@ -29,18 +29,21 @@ class AuthUserResponse(BaseModel):
     role: Literal["admin", "reader"]
 
 
-class AuthMeResponse(AuthUserResponse):
-    """Response for GET /api/auth/me."""
+class UploadLimits(BaseModel):
+    """Какие файлы книг принимает сервер."""
     maxUploadSize: int
     """Байты."""
+    uploadExtensions: list[str]
 
 
-class AuthLoginResponse(BaseModel):
+class AuthMeResponse(AuthUserResponse, UploadLimits):
+    """Response for GET /api/auth/me."""
+
+
+class AuthLoginResponse(UploadLimits):
     """Response for POST /api/auth/login."""
     ok: bool = True
     user: AuthUserResponse
-    maxUploadSize: int
-    """Байты."""
 
 
 class AuthLogoutResponse(BaseModel):

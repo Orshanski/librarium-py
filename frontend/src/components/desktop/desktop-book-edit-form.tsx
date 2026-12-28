@@ -1,4 +1,5 @@
 import { useId } from "react";
+import { useUploadFormats } from "@/hooks/useTempUpload";
 import { colors } from "../../theme";
 import MetadataSearch from "../metadata-search";
 import Combobox from "../combobox";
@@ -81,6 +82,7 @@ export default function DesktopBookEditForm({
   onSaveForm,
   onCancel,
 }: Readonly<BookEditViewProps>) {
+  const uploadFormats = useUploadFormats();
   const titleId = useId();
   const authorsId = useId();
   const seriesId = useId();
@@ -193,11 +195,11 @@ export default function DesktopBookEditForm({
           <div style={{ fontSize: 13, color: colors.textDim, marginBottom: 4 }}>
             {uploading ? "Загрузка..." : "Добавить файл"}
           </div>
-          <div style={{ fontSize: 11, color: colors.textDim }}>FB2, EPUB, PDF</div>
+          {uploadFormats.hint && <div style={{ fontSize: 11, color: colors.textDim }}>{uploadFormats.hint}</div>}
           <input
             ref={fileInputRef}
             type="file"
-            accept=".fb2,.epub,.pdf"
+            accept={uploadFormats.accept}
             style={{ display: "none" }}
             onChange={onFileInputChange}
           />

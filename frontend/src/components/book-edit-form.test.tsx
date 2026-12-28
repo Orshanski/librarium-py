@@ -391,6 +391,27 @@ describe("book-edit-form — books", () => {
     });
   });
 
+  it("форматы названы те же, что на странице загрузки; файл чужого вида не отправляется, причина сказана", async () => {
+    const alert = vi.spyOn(window, "alert").mockImplementation(() => {});
+    let uploadCalled = false;
+    server.use(http.post("/api/upload", () => {
+      uploadCalled = true;
+      return HttpResponse.json({ detail: "Отказ сервера" }, { status: 400 });
+    }));
+    renderWithProviders(
+      <BookEditForm book={mockBook} formats={mockFormats} isbn={null} options={mockOptions} onSave={vi.fn()} />,
+    );
+    expect(await screen.findByText("FB2, EPUB, PDF или ZIP-архив")).toBeInTheDocument();
+    const input = document.querySelector<HTMLInputElement>('input[type="file"]:not([accept="image/*"])')!;
+    expect(input.accept).toBe(".fb2,.epub,.pdf,.zip");
+
+    await userEvent.setup({ applyAccept: false }).upload(input, new File(["x"], "a.mobi"));
+    await waitFor(() => expect(alert).toHaveBeenCalledWith(
+      "Не удалось загрузить файл. Формат файла не поддерживается, нужен FB2, EPUB, PDF или ZIP",
+    ));
+    expect(uploadCalled).toBe(false);
+  });
+
   it("remove_pending_add_calls_uploads_delete", async () => {
     const user = userEvent.setup();
     let deleteCalled = false;

@@ -1,3 +1,16 @@
 """Форматы файлов книги, которые принимает библиотека."""
+import os
 
 BOOK_EXTENSIONS = ("fb2", "epub", "pdf")
+UPLOAD_EXTENSIONS = (*BOOK_EXTENSIONS, "zip")
+"""Что можно загрузить: сама книга или архив с ней."""
+
+
+def file_extension(filename: str) -> str:
+    return os.path.splitext(filename)[1][1:].lower()
+
+
+def format_names(extensions: tuple[str, ...]) -> str:
+    """«FB2, EPUB, PDF или ZIP»; на страницах то же пишет `utils/upload-formats.ts`."""
+    *names, last = [ext.upper() for ext in extensions]
+    return f"{', '.join(names)} или {last}"

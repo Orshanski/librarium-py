@@ -16,6 +16,8 @@ export const defaultHandlers = [
       displayName: "Test Admin",
       email: "admin@test.local",
       role: "admin",
+      maxUploadSize: 100 * 1048576,
+      uploadExtensions: ["fb2", "epub", "pdf", "zip"],
     })
   ),
   http.get("/api/filter-options/authors", () =>

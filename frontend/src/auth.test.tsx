@@ -120,9 +120,11 @@ describe("auth provider — /api/auth/me", () => {
     await waitFor(() => expect(screen.getByTestId("user")).toHaveTextContent("Admin"));
   });
 
-  it("предел загрузки не попадает в сохранённую запись о пользователе", async () => {
+  it("предел загрузки и список форматов не попадают в сохранённую запись о пользователе", async () => {
     const user = { id: 1, username: "admin", displayName: "Admin", email: null, role: "admin" };
-    server.use(http.get("/api/auth/me", () => HttpResponse.json({ ...user, maxUploadSize: 100 })));
+    server.use(http.get("/api/auth/me", () => (
+      HttpResponse.json({ ...user, maxUploadSize: 100, uploadExtensions: ["fb2"] })
+    )));
     renderAuth();
     await waitFor(() => expect(screen.getByTestId("user")).toHaveTextContent("Admin"));
     expect(JSON.parse(localStorage.getItem(AUTH_KEY)!)).toEqual({ schemaVersion: 1, user });

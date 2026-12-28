@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, File, UploadFile
 
 from .. import config
 from ..auth import CurrentUser, require_admin
-from ..book_formats import BOOK_EXTENSIONS
+from ..book_formats import UPLOAD_EXTENSIONS, file_extension, format_names
 from ..database import db_session
 from ..dtos import OkResponse
 from ..dtos.upload import (
@@ -33,10 +33,8 @@ async def upload_file(
     file: Annotated[UploadFile, File()],
 ):
     filename = file.filename or "unknown"
-    ext = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
-
-    if ext not in BOOK_EXTENSIONS and ext != "zip":
-        raise BadInputError("Формат файла не поддерживается, нужен FB2, EPUB, PDF или ZIP")
+    if file_extension(filename) not in UPLOAD_EXTENSIONS:
+        raise BadInputError(f"Формат файла не поддерживается, нужен {format_names(UPLOAD_EXTENSIONS)}")
 
     # Check size before reading into memory
     file.file.seek(0, 2)
