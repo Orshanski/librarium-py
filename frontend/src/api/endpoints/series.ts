@@ -48,3 +48,7 @@ export function mergeSeries(id: number, sourceId: number): Promise<OkResponse> {
 export function deleteSeries(id: number): Promise<OkResponse> {
   return client<OkResponse>("DELETE", `/api/series/${id}`);
 }
+
+export function deleteEmptySeries(ids: number[]): Promise<OkResponse> {
+  return client<OkResponse>("POST", "/api/series/delete-empty", { body: { ids } });
+}

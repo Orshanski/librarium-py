@@ -14,7 +14,7 @@ import { useTagPage } from "../hooks/useTagPage";
 import { sortOptionsFor } from "../config/sort";
 
 export default function TagPage() {
-  const { user } = useAuth();
+  const { isAdmin } = useAuth();
   const isMobile = useIsMobile();
   const cardWidth = useBookCardWidth();
 
@@ -60,7 +60,7 @@ export default function TagPage() {
     );
   }
 
-  const adminButton = user?.role === "admin" && tag ? (
+  const adminButton = isAdmin && tag ? (
     <button
       onClick={() => setShowAdmin(!showAdmin)}
       style={{

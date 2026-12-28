@@ -182,4 +182,27 @@ describe("AuthorsPage", () => {
       await waitFor(() => expect(urls[urls.length - 1]).toBe(""));
     });
   });
+
+  it("кнопка «Удалить пустые» считает авторов без книг из списка", async () => {
+    server.use(
+      http.get("/api/authors", () =>
+        HttpResponse.json({
+          authors: [
+            { id: 1, name: "Frank Herbert", bookCount: 6, tags: [] },
+            { id: 2, name: "Кенин", bookCount: 0, tags: [] },
+          ],
+        }),
+      ),
+    );
+
+    renderWithProviders(<AuthorsPage />);
+
+    const button = await screen.findByRole("button", { name: "Удалить пустые (1)" });
+    // Ловит: кнопки строки шапки разошлись в размере.
+    for (const element of [button, screen.getByRole("link", { name: "Загрузить" })]) {
+      expect(element.style).toMatchObject({
+        height: "28px", padding: "0px 12px", fontSize: "13px", borderRadius: "16px", whiteSpace: "nowrap",
+      });
+    }
+  });
 });

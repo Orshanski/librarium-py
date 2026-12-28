@@ -50,7 +50,7 @@ export function SidebarContent({
 }>) {
   const pathname = useLocation().pathname;
   const navigate = useNavigate();
-  const { user, logout } = useAuth();
+  const { user, isAdmin, logout } = useAuth();
   const [searchQuery, setSearchQuery] = useState("");
   const [showNewShelf, setShowNewShelf] = useState(false);
   const [newShelfName, setNewShelfName] = useState("");
@@ -267,7 +267,7 @@ export function SidebarContent({
         </div>
 
         <div style={{ display: "flex", flexDirection: "column", gap: 2, marginTop: 4 }}>
-          {me.role === "admin" && (
+          {isAdmin && (
             <>
               <Link
                 to="/upload"

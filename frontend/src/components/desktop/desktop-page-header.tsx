@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../../auth";
-import { colors, fonts, layout } from "../../theme";
+import { colors, fonts, headerButtonSize, layout } from "../../theme";
 import SmartFilterBar from "../smart-filter-bar";
 import SortSelect from "../sort-select";
 import { PageHeaderProps } from "../page-header.types";
@@ -22,7 +22,7 @@ export default function DesktopPageHeader({
   breadcrumb,
   actionSlot,
 }: PageHeaderProps) {
-  const { user } = useAuth();
+  const { user, isAdmin } = useAuth();
   const navigate = useNavigate();
   const headerRef = useRef<HTMLDivElement | null>(null);
   const meName = user?.displayName || user?.username || "";
@@ -157,21 +157,16 @@ export default function DesktopPageHeader({
           {sortOptions && sortValue !== undefined && onSortChange && (
             <SortSelect options={sortOptions} value={sortValue} onChange={onSortChange} />
           )}
-          {showUpload && user?.role === "admin" && (
+          {showUpload && isAdmin && (
             <Link
               to="/upload"
               style={{
-                height: 28,
-                padding: "0 12px",
-                fontSize: 13,
-                fontFamily: "inherit",
-                borderRadius: 16,
+                ...headerButtonSize,
                 border: `1px solid ${colors.accent}`,
                 backgroundColor: colors.accent,
                 color: colors.sidebar,
                 textDecoration: "none",
                 fontWeight: 600,
-                whiteSpace: "nowrap",
                 display: "inline-flex",
                 alignItems: "center",
                 boxSizing: "border-box",

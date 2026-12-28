@@ -34,9 +34,8 @@ export default function BookDetail({
   bookOrigin: ListOrigin;
 }>) {
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { isAdmin } = useAuth();
   const isMobile = useIsMobile();
-  const isAdmin = user?.role === "admin";
   const [rating, setRating] = useState<number | null>(book.rating);
   const [isRead, setIsRead] = useState(book.isRead);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
