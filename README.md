@@ -99,7 +99,7 @@ Install Librarium as a PWA on your tablet or phone — it works without an inter
 
 **Housekeeping.** Books untouched for 14 days are evicted automatically. Marking a book as "read" clears its offline copy and local reading position immediately; the server reading position is cleared as well. If another device marks that book read while this PWA is offline, the missed `bookReadChanged` publication is replayed after reconnect and performs the same local cleanup. If the device runs low on storage, least-recently-read books are evicted first to make room for new ones. The cloud icon in the catalog shows which books are available offline (yellow = cached).
 
-**Updates.** When a new version is deployed, the Service Worker detects the change and shows an "Update available" banner — tap to reload with the latest code.
+**Updates.** The site version is an integer, `buildVersion` in `frontend/package.json`, raised by hand. The build writes it into the page, into `version.txt`, and into the Service Worker cache name. On every navigation the page compares its own number with `version.txt` on the server; if they differ, an "Update available" banner appears — tap to reload with the latest code. A page of a new version drops the server responses saved in the tab by the previous one.
 
 ### Mobile
 
@@ -117,7 +117,7 @@ The entire UI adapts to phones and tablets. Bottom tab bar for navigation, swipe
 - CSRF protection — every non-GET `/api/*` request must carry `X-Requested-With: XMLHttpRequest` (browser fetch wrapper sends it automatically; cross-origin form posts cannot)
 - CSP (no `unsafe-inline` for scripts), HSTS, TLS 1.2+
 - All auth events and data mutations are logged
-- SPA route whitelist — unknown paths return 404
+- SPA fallback — an unknown path returns `index.html` with status 200, and the page shows "not found" itself; files outside `frontend/dist` are never served
 
 #### Nginx security headers
 
@@ -246,7 +246,7 @@ librarium-py/
 │   └── migrations/         # Manual operational migrations for existing SQLite databases
 ├── frontend/
 │   ├── public/sw.js            # Service Worker (precache template)
-│   ├── scripts/                # Build scripts (SW asset injection)
+│   ├── scripts/                # Build scripts (SW asset list, build version)
 │   ├── src/
 │   │   ├── pages/              # route-level page components + desktop/mobile reader pages
 │   │   ├── components/         # shared components (incl. OfflineShell, EbookReader, PdfReader)

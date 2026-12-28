@@ -424,6 +424,7 @@ Public `frontend/public/pdfjs/` — PDF.js distribution (cmaps, fonts, worker). 
 Metadata/read-model screens use `frontend/src/cache/`, not TanStack Query. The cache is deliberately small and explicit:
 
 - `MetadataCacheStore` stores entries by namespace/key and persists namespaces to `sessionStorage` under `librarium_metadata_cache_*`.
+- `librarium_cache_build_version` in `sessionStorage` holds the site version that made the copies. On startup, before the first render, a page with another version (or with no mark) clears the cache and list scroll positions. In development the page has no version and nothing is cleared.
 - `useCachedResource()` returns cached data synchronously, fetches only on miss, aborts stale fetches, and ignores fetch results that started before a namespace invalidation.
 - Book-list entries carry `BookListContext`; domain classifiers decide whether an event can patch rows in place or must invalidate the whole list.
 - The cache is namespaced: `books`, `book/{id}`, `authors`, `author/{id}`, `series`, `series/{id}`, `tags`, `tag/{id}`, `shelves`, `shelf/{id}`, `book-shelves/{id}`, `publishers`, `filter-options/*`, etc.
@@ -559,7 +560,9 @@ Available only in installed PWA mode (`display-mode: standalone`). In regular br
 
 ### Architecture
 
-- **Service Worker** (`public/sw.js`) — precaches all build assets at install. Network-first for navigation, cache-first for static assets. Cache name includes content hash for automatic invalidation on deploy. Post-build script (`scripts/inject-sw-precache.js`) injects asset list into SW.
+- **Service Worker** (`public/sw.js`) — precaches all build assets at install. Network-first for navigation, cache-first for static assets. The precache list is requested with `cache: "no-cache"`, so files kept by the browser from the previous version do not get into the new cache. The cache name includes the site version; the caches of other versions are deleted on activation.
+- **Site version** — an integer, `buildVersion` in `frontend/package.json`, raised by hand. The post-build script (`scripts/inject-sw-precache.js`, part of `npm run build`) writes it into `<meta name="build-version">` of the page, into `version.txt` and into the cache name in `sw.js`, along with the asset list. The build fails if the number is missing or not an integer, or if there is no place to insert it.
+- **HTTP caching** — everything served by the SPA fallback (`index.html`, `sw.js`, `version.txt`, `pdfjs/*` and other files with permanent names) goes with `Cache-Control: no-store`. Files in `/assets/` have a hash in their names and may be stored.
 - **IndexedDB** (`idb` library, database `librarium-offline`) — stores cached books (all formats + cover), reading progress, reader settings. Three object stores: `offline_books`, `reading_progress`, `reader_settings`. (Legacy `cached_books` store renamed to `offline_books` in v3→v4 native rename migration.)
 - **Local-first reader** — progress is owned by `useReaderPosition` (debounced 3s save to IDB + flush on unmount/beforeunload, server sync on `online`); settings by `useReaderSettings`; lifecycle (load/init/cleanup) by `useReaderLifecycle`. Book blob loaded from IndexedDB cache if available, otherwise from network. CAS conflict resolution with `version` counter (see `PUT /api/reader/progress/{book_id}`).
 
@@ -586,7 +589,7 @@ User object cached in localStorage on successful login. When offline, `AuthProvi
 
 ### Update Banner
 
-When a new SW activates (deploy), a banner "Доступно обновление" appears in the shell header with an "Обновить" button → page reload.
+On every route change the page requests `/version.txt` and compares it with its own `<meta name="build-version">` (`useUpdateAvailable`). If they differ, a banner "Доступно обновление" appears in the shell header with an "Обновить" button → page reload. The Service Worker takes no part in this. In development the page has no version, and there is no banner.
 
 ## Configuration
 

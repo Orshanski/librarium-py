@@ -46,9 +46,13 @@ jobs:
             set -e
             cd /opt/librarium
             git pull origin main
-            cd backend && source venv/bin/activate
+            # Каждая команда — отдельной строкой: сбой в середине цепочки && set -e пропускает.
+            cd backend
+            source venv/bin/activate
             # Прежние версии — для отката: pip install -r ../pip-freeze.prev.txt
             pip freeze > ../pip-freeze.prev.txt
             pip install --upgrade --upgrade-strategy eager -r requirements.txt
-            cd ../frontend && npm install && npx vite build
+            cd ../frontend
+            npm install
+            npm run build
             sudo systemctl restart librarium
