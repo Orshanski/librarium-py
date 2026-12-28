@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
-import FilterBar, { type FilterConfig } from "./filter-bar";
+import FilterBar from "./filter-bar";
+import type { FilterConfig } from "./filter-options";
 import MobileFilterBar from "./mobile/mobile-filter-bar";
 
 const filters: FilterConfig[] = [{

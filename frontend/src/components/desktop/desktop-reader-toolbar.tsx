@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect, useId } from "react";
-import { colors, fonts } from "../../theme";
+import { colors, fonts, popupSurface } from "../../theme";
+import { useOutsidePress } from "../../hooks/useOutsidePress";
 import type { ReaderToolbarProps } from "../../types/reader-toolbar";
 import { flattenToc } from "../../utils/reader-toc";
 import ReaderSettingsPanel from "../reader-settings-panel";
@@ -49,20 +50,8 @@ export default function DesktopReaderToolbar({
     }
   }, [showToc]);
 
-  useEffect(() => {
-    function handleClick(e: PointerEvent) {
-      if (tocRef.current && !tocRef.current.contains(e.target as Node)) {
-        setShowToc(false);
-      }
-      if (settingsRef.current && !settingsRef.current.contains(e.target as Node)) {
-        setShowSettings(false);
-      }
-    }
-    if (showToc || showSettings) {
-      document.addEventListener("pointerdown", handleClick);
-      return () => document.removeEventListener("pointerdown", handleClick);
-    }
-  }, [showToc, showSettings]);
+  useOutsidePress(showToc, () => [tocRef.current], () => setShowToc(false));
+  useOutsidePress(showSettings, () => [settingsRef.current], () => setShowSettings(false));
 
   return (
     <>
@@ -125,10 +114,9 @@ export default function DesktopReaderToolbar({
           {showToc && (
             <div id={tocPanelId} ref={tocListRef} style={{
               position: "absolute", top: "100%", right: 0, marginTop: 4,
-              background: colors.sidebar, border: `1px solid ${colors.border}`,
+              ...popupSurface,
               borderRadius: 8, padding: "16px", zIndex: 200,
               width: "min(360px, 90vw)", maxHeight: 400, overflowY: "auto",
-              boxShadow: "0 8px 24px rgba(0,0,0,0.4)",
             }}>
               {tocItems.length === 0 && (
                 <span style={{ color: colors.textDim, fontSize: 13 }}>Нет содержания</span>
@@ -209,9 +197,9 @@ export default function DesktopReaderToolbar({
         {showSettings && (
           <div style={{
             position: "absolute", bottom: "100%", right: 0, marginBottom: 8,
-            background: colors.sidebar, border: `1px solid ${colors.border}`,
+            ...popupSurface,
             borderRadius: 8, padding: "16px", zIndex: 200,
-            minWidth: 260, boxShadow: "0 8px 24px rgba(0,0,0,0.4)",
+            minWidth: 260,
           }}>
             <ReaderSettingsPanel
               settings={settings}

@@ -12,6 +12,14 @@ export const colors = {
   danger: "#ef4444",
   success: "#4ade80",
   border: "rgba(255, 255, 255, 0.08)",
+  rowHighlight: "rgba(255, 255, 255, 0.06)",
+};
+
+/** Фон, рамка и тень всплывающего окна; скругление и размер задаёт само окно. */
+export const popupSurface = {
+  backgroundColor: colors.sidebar,
+  border: `1px solid ${colors.border}`,
+  boxShadow: "0 8px 24px rgba(0,0,0,0.4)",
 };
 
 export const fonts = {

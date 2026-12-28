@@ -25,6 +25,43 @@ it.each([
   expect(screen.queryAllByRole("option").map((option) => option.textContent)).toEqual(shown);
 });
 
+it("клавиши: открытие, ход по строкам, выбор, новое значение, закрытие", () => {
+  const onSelect = vi.fn();
+  const view = (value: string) => (
+    <Combobox value={value} onChange={vi.fn()} onSelect={onSelect} options={[{ value: "Один" }, { value: "Одна" }]} />
+  );
+  const { rerender } = render(view(""));
+  const input = screen.getByRole("combobox");
+  const key = (name: string) => fireEvent.keyDown(input, { key: name });
+  const highlighted = () => screen.queryAllByRole("option", { selected: true }).map((o) => o.textContent);
+
+  key("ArrowDown");
+  expect(highlighted()).toEqual([]);
+  key("ArrowDown");
+  key("ArrowDown");
+  key("ArrowDown");
+  expect(highlighted()).toEqual(["Одна"]);
+  key("ArrowUp");
+  key("ArrowUp");
+  expect(highlighted()).toEqual(["Один"]);
+  rerender(view("Од"));
+  expect(highlighted()).toEqual([]);
+  key("ArrowDown");
+  key("Enter");
+  expect(onSelect).toHaveBeenLastCalledWith("Один");
+  expect(screen.queryByRole("listbox")).toBeNull();
+
+  rerender(view("  Новое  "));
+  key("ArrowDown");
+  key("Enter");
+  expect(onSelect).toHaveBeenLastCalledWith("Новое");
+
+  rerender(view("Од"));
+  key("ArrowDown");
+  key("Escape");
+  expect(screen.queryByRole("listbox")).toBeNull();
+});
+
 // Зелёный и до правки; ловит неполную, где таймер снимается раньше времени и список не закрывается.
 it("поле потеряло фокус — список закрывается", () => {
   openList();
