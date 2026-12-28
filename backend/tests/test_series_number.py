@@ -34,7 +34,7 @@ def _number(client, book_id: int) -> float | None:
     return assert_ok(client.get(f"/api/books/{book_id}"))["book"]["seriesNumber"]
 
 
-@pytest.mark.parametrize(("written", "number"), CASES.items())
+@pytest.mark.parametrize(("written", "number"), CASES.items(), ids=[text[:9] or "пусто" for text in CASES])
 class TestSameAnswerEverywhere:
     def test_in_the_file(self, admin_client, tmp_path, written, number):
         """Номер из файла доходит до библиотеки, на странице загрузки он виден строкой."""

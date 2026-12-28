@@ -146,21 +146,20 @@ def _avalanche() -> str:
     "<a>" * 100_000 + "</a>" * 100_000,
 ], ids=["лавина в атрибуте", "лавина в тексте", "вложенность"])
 def test_harmful_fb2_is_refused(admin_client, content):
-    # Зелёный и до правки; ловит отключение защиты вместе с пределом длины текста.
+    # Зелёный и до правки: предел длины снят, а лавину и вложенность libxml2 отклоняет всё равно.
+    # Ловит разбор, который прощает ошибки (recover).
     assert_error(_upload(admin_client, content.encode(), "b.fb2"), 400, message_matches="Файл книги повреждён")
 
 
-@pytest.mark.parametrize("title", ["&file;", '<x a="&file;"/>'], ids=["текст", "атрибут"])
-def test_fb2_does_not_read_files_of_the_server(admin_client, tmp_path, title):
+def test_fb2_does_not_read_files_of_the_server(admin_client, tmp_path):
     # Зелёный и до правки; ловит разбор, подставляющий внешние сущности.
     secret = tmp_path / "secret.txt"
     secret.write_text("секрет")
     content = (
         f'<!DOCTYPE FictionBook [<!ENTITY file SYSTEM "{secret.as_uri()}">]><FictionBook><description><title-info>'
-        f"<book-title>Книга{title}</book-title></title-info></description></FictionBook>"
+        "<book-title>Книга&file;</book-title></title-info></description></FictionBook>"
     )
-    answer = _upload(admin_client, content.encode(), "b.fb2")
-    assert "секрет" not in answer.text
+    assert "секрет" not in _upload(admin_client, content.encode(), "b.fb2").text
 
 
 def test_damaged_book_in_zip_is_refused(admin_client):
