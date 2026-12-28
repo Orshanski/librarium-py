@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { useLocation, useNavigationType } from "react-router-dom";
 import type { ScrollContext } from "@/domain/read-models";
+import { readScrollEntries, writeScrollEntries, type ScrollEntry } from "@/scroll/list-scroll-validity";
 
-const STACK_KEY = "librarium_scroll_state";
 const STACK_ENTRY_VERSION = 0;
 let hasSeenRouterNavigation = false;
 
@@ -10,56 +10,21 @@ export function __resetScrollRestoreForTests(): void {
   hasSeenRouterNavigation = false;
 }
 
-export type ScrollStackEntry = {
-  url: string;
-  scrollTop: number;
-  context?: ScrollContext;
-  version: number;
-};
-
 type StackUpdate = {
-  stack: ScrollStackEntry[];
+  stack: ScrollEntry[];
   target: number;
   shouldWrite: boolean;
 };
-
-function readStack(): ScrollStackEntry[] {
-  try {
-    const raw = sessionStorage.getItem(STACK_KEY);
-    if (!raw) return [];
-    const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed)) throw new Error("not array");
-    for (const e of parsed) {
-      if (
-        typeof e !== "object" ||
-        e === null ||
-        typeof (e as ScrollStackEntry).url !== "string" ||
-        typeof (e as ScrollStackEntry).scrollTop !== "number" ||
-        typeof (e as ScrollStackEntry).version !== "number"
-      ) {
-        throw new Error("bad entry");
-      }
-    }
-    return parsed as ScrollStackEntry[];
-  } catch {
-    sessionStorage.removeItem(STACK_KEY);
-    return [];
-  }
-}
-
-function writeStack(stack: ScrollStackEntry[]): void {
-  sessionStorage.setItem(STACK_KEY, JSON.stringify(stack));
-}
 
 function findMain(): HTMLElement | null {
   return document.querySelector("main");
 }
 
-function createCurrentEntry(url: string, context?: ScrollContext): ScrollStackEntry {
+function createCurrentEntry(url: string, context?: ScrollContext): ScrollEntry {
   return { url, scrollTop: 0, context, version: STACK_ENTRY_VERSION };
 }
 
-function isHistoryReturn(navigationType: string, stack: ScrollStackEntry[], url: string): boolean {
+function isHistoryReturn(navigationType: string, stack: ScrollEntry[], url: string): boolean {
   return hasSeenRouterNavigation && navigationType === "POP" && stack.some((e) => e.url === url);
 }
 
@@ -71,7 +36,7 @@ function replaceStackWithCurrent(url: string, context?: ScrollContext): StackUpd
   };
 }
 
-function reuseExistingStackEntry(stack: ScrollStackEntry[], idx: number, context?: ScrollContext): StackUpdate {
+function reuseExistingStackEntry(stack: ScrollEntry[], idx: number, context?: ScrollContext): StackUpdate {
   const nextStack = stack.slice(0, idx + 1);
   if (context) {
     nextStack[idx] = { ...nextStack[idx], context };
@@ -84,7 +49,7 @@ function reuseExistingStackEntry(stack: ScrollStackEntry[], idx: number, context
   };
 }
 
-function appendCurrentStackEntry(stack: ScrollStackEntry[], url: string, context?: ScrollContext): StackUpdate {
+function appendCurrentStackEntry(stack: ScrollEntry[], url: string, context?: ScrollContext): StackUpdate {
   return {
     stack: [...stack, createCurrentEntry(url, context)],
     target: 0,
@@ -93,7 +58,7 @@ function appendCurrentStackEntry(stack: ScrollStackEntry[], url: string, context
 }
 
 function calculateStackUpdate(
-  stack: ScrollStackEntry[],
+  stack: ScrollEntry[],
   url: string,
   context: ScrollContext | undefined,
   state: unknown,
@@ -112,7 +77,7 @@ function calculateStackUpdate(
 }
 
 function saveCurrentScroll(url: string, context?: ScrollContext): void {
-  const stack = readStack();
+  const stack = readScrollEntries();
   const mainEl = findMain();
   const currentIndex = stack.length - 1;
   const current = stack[currentIndex];
@@ -124,7 +89,7 @@ function saveCurrentScroll(url: string, context?: ScrollContext): void {
     context,
     version: STACK_ENTRY_VERSION,
   };
-  writeStack(stack);
+  writeScrollEntries(stack);
 }
 
 export function useScrollRestore(ready: boolean, context?: ScrollContext): void {
@@ -152,8 +117,8 @@ export function useScrollRestore(ready: boolean, context?: ScrollContext): void 
     // sidebar-клик, прямой URL, reload. В этом случае стек ОБНУЛЯЕТСЯ:
     // это смена домена, старая цепочка больше не нужна. Навигации с state
     // (crumb, BookCard linkState, state-origin переходы) остаются в цепочке.
-    const update = calculateStackUpdate(readStack(), url, context, location.state, navigationType);
-    if (update.shouldWrite) writeStack(update.stack);
+    const update = calculateStackUpdate(readScrollEntries(), url, context, location.state, navigationType);
+    if (update.shouldWrite) writeScrollEntries(update.stack);
 
     if (hasRestored.current) return;
     if (!ready) return;
