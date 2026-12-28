@@ -106,15 +106,19 @@ describe.each([
     expect(screen.getByRole("checkbox", { name: "Пять" })).toBeInTheDocument();
   });
 
-  it("в другом фильтре подсветки нет и Enter ничего не отмечает", () => {
+  it("наведение подсвечивает строку, стрелки идут от неё, Enter отмечает подсвеченную", () => {
     show();
     press(chip("Автор"));
     fireEvent.mouseEnter(screen.getByText("Два").closest("label")!);
-    press(chip("Автор"));
-    press(chip("Серия"));
-    expect(highlighted()).toEqual([]);
+    expect(highlighted()).toEqual(["Два"]);
+    key("ArrowDown");
+    expect(highlighted()).toEqual(["Три"]);
+    key("ArrowUp");
+    key("ArrowUp");
+    expect(highlighted()).toEqual(["Один"]);
+    fireEvent.mouseEnter(screen.getByText("Три").closest("label")!);
     key("Enter");
-    expect(changes).not.toHaveBeenCalled();
+    expect(changes).toHaveBeenLastCalledWith("a", ["3"]);
   });
 
   it("нажатие внутри списка его не закрывает, мимо — закрывает", () => {

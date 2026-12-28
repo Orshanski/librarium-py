@@ -62,6 +62,24 @@ it("клавиши: открытие, ход по строкам, выбор, н
   expect(screen.queryByRole("listbox")).toBeNull();
 });
 
+it("наведение подсвечивает строку, стрелки идут от неё, Enter берёт подсвеченную", () => {
+  const onSelect = vi.fn();
+  render(
+    <Combobox value="" onChange={vi.fn()} onSelect={onSelect} options={[{ value: "Один" }, { value: "Два" }, { value: "Три" }]} />,
+  );
+  const input = screen.getByRole("combobox");
+  const highlighted = () => screen.queryAllByRole("option", { selected: true }).map((o) => o.textContent);
+
+  fireEvent.focus(input);
+  fireEvent.mouseEnter(screen.getByRole("option", { name: "Два" }));
+  expect(highlighted()).toEqual(["Два"]);
+  fireEvent.keyDown(input, { key: "ArrowDown" });
+  expect(highlighted()).toEqual(["Три"]);
+  fireEvent.keyDown(input, { key: "ArrowUp" });
+  fireEvent.keyDown(input, { key: "Enter" });
+  expect(onSelect).toHaveBeenLastCalledWith("Два");
+});
+
 // Зелёный и до правки; ловит неполную, где таймер снимается раньше времени и список не закрывается.
 it("поле потеряло фокус — список закрывается", () => {
   openList();
