@@ -13,7 +13,7 @@ from ..dtos.books import BookCreateData, DuplicateHit, DuplicateHitItem
 from ..dtos.upload import CreateBookMetadataIn, CreateBookMetadataOut, UploadParseResponse
 from ..exceptions import BadInputError
 from ..logging_utils import safe as safe_log
-from ..zip_utils import safe_zip_read
+from ..zip_utils import open_zip, safe_zip_read
 from ..parsers import parse_book, ParsedMetadata
 from ..enrichers import enrich_metadata, resolve_genres
 from ..dal.books import (
@@ -49,7 +49,7 @@ def _extract_from_zip(content: bytes, temp_id: str) -> tuple[bytes, str, str]:
     with open(zip_path, "wb") as f:
         f.write(content)
     try:
-        with zipfile.ZipFile(zip_path) as zf:
+        with open_zip(zip_path) as zf:
             book_files = [
                 n for n in zf.namelist()
                 if not _is_macos_junk(n) and n.rsplit(".", 1)[-1].lower() in BOOK_EXTENSIONS

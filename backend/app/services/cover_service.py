@@ -5,7 +5,6 @@ from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
 
-from lxml import etree  # pyright: ignore[reportAttributeAccessIssue]  # lxml stubs miss etree
 from PIL import Image
 
 from ..config import LIBRARY_DIR, UPLOADS_DIR, db_path_for
@@ -22,21 +21,11 @@ log = logging.getLogger("librarium.services.covers")
 
 _THUMB_HEIGHT = 300
 
-# Legitimate best-effort failure modes для embed_cover: FS I/O, повреждённый
-# XML в FB2, domain-ограничения. Программные баги (AttributeError, TypeError,
-# чистый ValueError из-под нашего кода) НЕ маскируются — падают наверх.
-#
-# Carve-out: BadInputError — повреждённый EPUB и FB2 без <title-info>. Хоть
-# формально он наследует ValueError, семантически это malformed data (как
-# XMLSyntaxError), не программный баг — поэтому здесь.
-# По lxml: LxmlSyntaxError — корневой для XMLSyntaxError и ParseError;
-# ParserError — отдельная ветка (parser state issues), тоже data-quality.
-_EMBED_BEST_EFFORT_EXCEPTIONS = (
-    OSError,
-    etree.LxmlSyntaxError,
-    etree.ParserError,
-    BadInputError,
-)
+# Legitimate best-effort failure modes для embed_cover: FS I/O и негодный файл
+# книги (BadInputError: повреждён или FB2 без <title-info>). Программные баги
+# (AttributeError, TypeError, чистый ValueError из-под нашего кода) НЕ
+# маскируются — падают наверх.
+_EMBED_BEST_EFFORT_EXCEPTIONS = (OSError, BadInputError)
 
 
 def upload_temp(db: sqlite3.Connection, book_id: int, content: bytes, media_type: str) -> str:

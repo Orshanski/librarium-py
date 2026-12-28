@@ -16,7 +16,7 @@ from lxml import etree  # pyright: ignore[reportAttributeAccessIssue]  # lxml st
 from .. import xml_safe
 from ..exceptions import DamagedBookError
 from ..logging_utils import safe as safe_log
-from ..zip_utils import safe_zip_read
+from ..zip_utils import open_zip, safe_zip_read
 from .picture import SVG_MEDIA_TYPE, stored_cover
 from .rule import Choice, attribute, choose, local_name
 
@@ -132,10 +132,9 @@ class EpubPackage:
 def open_epub(path: str | Path) -> Generator[tuple[zipfile.ZipFile, EpubPackage]]:
     """Архив книги и её описание; нечитаемое, в том числе внутри with-блока, — DamagedBookError."""
     try:
-        with zipfile.ZipFile(path) as zf:
+        with open_zip(path) as zf:
             yield zf, EpubPackage(zf)
-    except (zipfile.BadZipFile, UnicodeDecodeError) as e:
-        # UnicodeDecodeError — испорчены имена файлов в оглавлении архива.
+    except zipfile.BadZipFile as e:
         log.warning("Cannot read EPUB archive: %s", safe_log(e))
         raise DamagedBookError from e
 

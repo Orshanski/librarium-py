@@ -8,7 +8,6 @@ DoS, сетевые запросы во внутренние ресурсы че
 Используем эти хелперы вместо прямых etree.parse / etree.fromstring везде,
 где парсим bytes/файл от пользователя.
 """
-from pathlib import Path
 from typing import Union
 
 from lxml import etree  # pyright: ignore[reportAttributeAccessIssue]  # lxml stubs miss etree
@@ -21,10 +20,6 @@ def _make_parser() -> etree.XMLParser:
         load_dtd=False,
         dtd_validation=False,
     )
-
-
-def parse(source: Union[str, Path]) -> etree._ElementTree:
-    return etree.parse(str(source), parser=_make_parser())
 
 
 def fromstring(text: Union[bytes, str]) -> etree._Element:

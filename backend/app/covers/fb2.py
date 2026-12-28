@@ -1,16 +1,33 @@
-"""Ответы книги FB2 правилу обложки (`covers.rule`); перенос FB2/FB2Cover.swift из ReaderEngine."""
+"""Чтение книги FB2 и её ответы правилу обложки (`covers.rule`); перенос FB2/FB2Cover.swift из ReaderEngine."""
 import base64
+import logging
 from collections.abc import Iterator
+from pathlib import Path
 
 from lxml import etree  # pyright: ignore[reportAttributeAccessIssue]  # lxml stubs miss etree
 
+from .. import xml_safe
+from ..exceptions import DamagedBookError
+from ..logging_utils import safe as safe_log
 from .picture import stored_cover
 from .rule import attribute, choose, local_name
+
+log = logging.getLogger("librarium.covers.fb2")
 
 _COVER_IMAGE = (
     "/*[local-name()='FictionBook']/*[local-name()='description']/*[local-name()='title-info']"
     "/*[local-name()='coverpage']/*[local-name()='image']"
 )
+
+
+def read_fb2(path: str | Path) -> etree._Element:
+    """Книга целиком; кодировку берёт из самого файла. Повреждённая — DamagedBookError."""
+    data = Path(path).read_bytes()
+    try:
+        return xml_safe.fromstring(data)
+    except etree.XMLSyntaxError as e:
+        log.warning("Cannot read FB2: %s", safe_log(e))
+        raise DamagedBookError from e
 
 
 def cover_image(root: etree._Element) -> etree._Element | None:

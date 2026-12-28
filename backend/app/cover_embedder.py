@@ -11,10 +11,9 @@ from pathlib import Path
 
 from lxml import etree  # pyright: ignore[reportAttributeAccessIssue]  # lxml stubs miss etree
 
-from . import xml_safe
 from .config import LIBRARY_DIR
 from .covers.epub import EpubCover, EpubPackage, open_epub, resolve
-from .covers.fb2 import attachments, cover_image, picture_id
+from .covers.fb2 import attachments, cover_image, picture_id, read_fb2
 from .covers.picture import SVG_MEDIA_TYPE, to_jpeg
 from .exceptions import BadInputError
 from .logging_utils import safe as safe_log
@@ -38,8 +37,8 @@ def embed_cover_fb2(file_path: Path, cover_bytes: bytes) -> None:
 
     Картинка, названная книгой, заменяется; не названа — добавляется новое вложение с разметкой обложки.
     """
-    tree = xml_safe.parse(file_path)
-    root = tree.getroot()
+    root = read_fb2(file_path)
+    tree = root.getroottree()
     binaries = attachments(root)
 
     image = cover_image(root)

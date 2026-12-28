@@ -2,6 +2,7 @@
 import io
 import os
 import zipfile
+from collections.abc import Mapping
 from pathlib import Path
 from unittest.mock import patch
 
@@ -31,7 +32,7 @@ OPF = (
 PAGE = '<html xmlns="http://www.w3.org/1999/xhtml"><body><p>' + "Текст. " * 200 + "</p></body></html>"
 
 
-def _zip(files: dict[str, str | bytes], broken: str = "") -> bytes:
+def _zip(files: Mapping[str, str | bytes], broken: str = "") -> bytes:
     """Архив; у файла `broken` испорчены сжатые данные, оглавление архива цело."""
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
@@ -64,6 +65,16 @@ def _encrypted() -> bytes:
     return bytes(data)
 
 
+def _broken_name(archive: bytes, name: str, *, in_contents: bool) -> bytes:
+    """Имя файла испорчено в оглавлении архива или перед самим файлом; признак UTF-8 стоит."""
+    raw = name.encode()
+    start = archive.rindex(raw) if in_contents else archive.index(raw)
+    data = bytearray(archive)
+    data[start:start + 1] = b"\xff"
+    data[start - (37 if in_contents else 23)] |= 8
+    return bytes(data)
+
+
 def _half(name: str) -> bytes:
     data = (FIXTURES / name).read_bytes()
     return data[:len(data) // 2]
@@ -80,6 +91,13 @@ DAMAGED_EPUBS = {
     "no-manifest": _epub(opf=OPF.replace("manifest", "other")),
     "broken-data": _epub(broken="book.opf"),
     "encrypted": _encrypted(),
+    "broken-name-in-contents": _broken_name(_epub(), "book.opf", in_contents=True),
+    "broken-name": _broken_name(_epub(), "book.opf", in_contents=False),
+}
+DAMAGED_FB2 = {
+    "half": _half("minimal.fb2"),
+    "empty": b"",
+    "wrong-encoding": '<?xml version="1.0" encoding="utf-8"?><FictionBook>Ёлка</FictionBook>'.encode("cp1251"),
 }
 
 
@@ -88,13 +106,12 @@ def _upload(client, content: bytes, name: str):
 
 
 @pytest.mark.parametrize(("name", "content"), [
-    ("half.fb2", _half("minimal.fb2")),
-    ("empty.fb2", b""),
+    *((f"{name}.fb2", content) for name, content in DAMAGED_FB2.items()),
     *((f"{name}.epub", content) for name, content in DAMAGED_EPUBS.items()),
     ("text.pdf", b"not a pdf"),
     ("header-only.pdf", b"%PDF-1.4\nnot a real pdf\n"),
     ("empty.pdf", b""),
-])
+], ids=lambda value: value if isinstance(value, str) else "")
 def test_damaged_book_is_refused(admin_client, name, content):
     before = set(UPLOADS.iterdir())
     assert_error(_upload(admin_client, content, name), 400, message_matches="Файл книги повреждён")
@@ -106,9 +123,29 @@ def test_damaged_book_in_zip_is_refused(admin_client):
     assert_error(_upload(admin_client, archive, "book.zip"), 400, message_matches="Файл книги повреждён")
 
 
-def test_damaged_zip_keeps_its_own_text(admin_client):
-    archive = _zip({"book.fb2": "<FictionBook/>" + " " * 500}, broken="book.fb2")
+_BOOK_IN_ZIP = {"book.fb2": "<FictionBook/>" + " " * 500}
+
+
+@pytest.mark.parametrize("archive", [
+    pytest.param(_zip(_BOOK_IN_ZIP, broken="book.fb2"), id="данные"),
+    pytest.param(_broken_name(_zip(_BOOK_IN_ZIP), "book.fb2", in_contents=True), id="имя в оглавлении"),
+    pytest.param(_broken_name(_zip(_BOOK_IN_ZIP), "book.fb2", in_contents=False), id="имя перед файлом"),
+])
+def test_damaged_zip_keeps_its_own_text(admin_client, archive):
     assert_error(_upload(admin_client, archive, "book.zip"), 400, message_matches="Повреждённый ZIP")
+
+
+def test_zip_with_names_in_cp866_is_read(admin_client):
+    # Так пишут русские имена старые архиваторы, без признака UTF-8. Ловит чтение имён только как UTF-8.
+    archive = _zip({"kniga.fb2": (FIXTURES / "minimal.fb2").read_bytes()})
+    archive = archive.replace(b"kniga", "книга".encode("cp866"))
+    assert assert_ok(_upload(admin_client, archive, "b.zip"))["format"] == "FB2"
+
+
+@pytest.mark.parametrize("ext", ["fb2", "epub", "pdf"])
+def test_failed_reading_from_disk_is_not_damage(tmp_path, ext):
+    with pytest.raises(OSError):
+        parse_book(str(tmp_path), ext)
 
 
 def test_pdf_with_password_is_not_damaged(tmp_path):
@@ -141,20 +178,23 @@ def test_failed_cover_search_does_not_refuse_the_book(admin_client, tmp_path):
     assert (answer["metadata"]["title"], answer["coverUrl"]) == ("Книга", None)
 
 
-@pytest.mark.parametrize("content", [
-    *(pytest.param(content, id=name) for name, content in DAMAGED_EPUBS.items()),
-    pytest.param(_epub(broken="page.xhtml"), id="broken-page"),
+@pytest.mark.parametrize(("ext", "content"), [
+    *(pytest.param("epub", content, id=f"epub-{name}") for name, content in DAMAGED_EPUBS.items()),
+    pytest.param("epub", _epub(broken="page.xhtml"), id="epub-broken-page"),
+    *(pytest.param("fb2", content, id=f"fb2-{name}") for name, content in DAMAGED_FB2.items()),
 ])
-def test_cover_of_a_damaged_book_changes_only_in_the_library(admin_client, content):
-    temp_id = assert_ok(_upload(admin_client, _epub(), "b.epub"))["tempId"]
+def test_cover_of_a_damaged_book_changes_only_in_the_library(admin_client, ext, content):
+    whole = _epub() if ext == "epub" else (FIXTURES / "with-cover.fb2").read_bytes()
+    temp_id = assert_ok(_upload(admin_client, whole, f"b.{ext}"))["tempId"]
     body = {"tempIds": [temp_id], "coverTempId": temp_id, "metadata": {"title": "Книга", "authors": "А"}}
     book_id = assert_ok(admin_client.post("/api/books/create", json=body))["bookId"]
     book_dir = LIBRARY_DIR / str(book_id)
-    (book_dir / "book.epub").write_bytes(content)
+    (book_dir / f"book.{ext}").write_bytes(content)
 
     cover = make_jpeg(color="blue")
     chosen = {"file": ("new.jpg", cover, "image/jpeg")}
     assert_ok(admin_client.post(f"/api/books/{book_id}/cover", files=chosen))
     assert_ok(admin_client.put(f"/api/books/{book_id}", json={"commitCover": True}))
 
-    assert {path.name: path.read_bytes() for path in book_dir.iterdir()} == {"book.epub": content, "cover.jpg": cover}
+    files = {path.name: path.read_bytes() for path in book_dir.iterdir()}
+    assert files == {f"book.{ext}": content, "cover.jpg": cover}

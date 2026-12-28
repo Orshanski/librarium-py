@@ -11,9 +11,23 @@ through this helper instead of a bare ``zf.read``.
 """
 import zipfile
 import zlib
+from pathlib import Path
 
 from . import config
 from .file_size import too_large
+
+
+# Чем, кроме BadZipFile, zipfile отвечает на испорченный архив. ValueError — испорчены имена
+# или адреса файлов, RuntimeError — файл зашифрован или сжат неизвестным способом.
+_UNREADABLE = (zlib.error, EOFError, RuntimeError, ValueError)
+
+
+def open_zip(path: str | Path) -> zipfile.ZipFile:
+    """Открыть архив; нечитаемый — ``zipfile.BadZipFile``."""
+    try:
+        return zipfile.ZipFile(path)
+    except _UNREADABLE as e:
+        raise zipfile.BadZipFile(f"Cannot open archive: {e}") from e
 
 
 def safe_zip_read(zf: zipfile.ZipFile, name: str, max_size: int | None = None) -> bytes:
@@ -33,6 +47,5 @@ def safe_zip_read(zf: zipfile.ZipFile, name: str, max_size: int | None = None) -
         raise too_large(f"Файл в архиве {name}", info.file_size, max_size)
     try:
         return zf.read(name)
-    except (zlib.error, EOFError, RuntimeError) as e:
-        # RuntimeError — файл зашифрован или сжат неизвестным способом.
+    except _UNREADABLE as e:
         raise zipfile.BadZipFile(f"Cannot read {name}: {e}") from e
