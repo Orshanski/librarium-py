@@ -218,13 +218,13 @@ describe("metadata cache handlers", () => {
     };
 
     beforeEach(() => {
-      for (const authorId of [2, 3]) {
-        store.set(`author/${authorId}`, "detail", { author: { id: authorId, tags: [] }, books: [makeBook(1, "Book")] }, {
+      for (const [authorId, bookId] of [[2, 1], [3, 5]]) {
+        store.set(`author/${authorId}`, "detail", { author: { id: authorId, tags: [] }, books: [makeBook(bookId, "Book")] }, {
           context: { kind: "book-list", key: `/authors/${authorId}`, source: "author-detail", authorId, sort: "addedDesc" },
         });
       }
-      for (const seriesId of [10, 11]) {
-        store.set(`series/${seriesId}`, "detail", { series: { id: seriesId, authors: [] }, books: [makeBook(1, "Book")] }, {
+      for (const [seriesId, bookId] of [[10, 1], [11, 5]]) {
+        store.set(`series/${seriesId}`, "detail", { series: { id: seriesId, authors: [] }, books: [makeBook(bookId, "Book")] }, {
           context: { kind: "book-list", key: `/series/${seriesId}`, source: "series-detail", seriesId, sort: "seriesNumber" },
         });
       }

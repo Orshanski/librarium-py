@@ -16,6 +16,9 @@ export function applyBookUpdate(writer: ProjectionWriter, payload: DomainEventMa
       payload.affected,
     );
     if (decision === "structural") return { delete: true };
+    if (decision === "summary-stale" && entry.value.books.some((row) => row.id === payload.book.id)) {
+      return { delete: true };
+    }
     return { value: patchBookList(entry.value, payload.book) };
   });
 }
