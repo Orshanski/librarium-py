@@ -191,9 +191,9 @@ def delete_tag(db: sqlite3.Connection, tag_id: int) -> None:
     зачистка tag_mappings перед удалением тега (без cascade-FK).
     """
     if not queries.tag_exists(db, id=tag_id):
-        raise NotFoundError("Тег не найден")
+        raise NotFoundError("Жанр не найден")
     count = queries.count_tag_books(db, id=tag_id)["c"]
     if count > 0:
-        raise BadInputError("Нельзя удалить тег с книгами")
+        raise BadInputError("Нельзя удалить жанр с книгами")
     queries.delete_tag_mappings_by_target(db, target=tag_id)
     queries.delete_tag_by_id(db, source=tag_id)

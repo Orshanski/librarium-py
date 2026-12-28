@@ -52,7 +52,7 @@ def get_tag_name(db: sqlite3.Connection, tag_id: int) -> str:
     успешного rename (payload события *Renamed)."""
     name = dal.get_tag_name(db, tag_id)
     if name is None:
-        raise NotFoundError("Тег не найден")
+        raise NotFoundError("Жанр не найден")
     return name
 
 
@@ -65,7 +65,7 @@ def rename_tag(db: sqlite3.Connection, tag_id: int, name: str) -> bool:
 
     Returns True если имя реально изменилось, False если no-op."""
     if not dal.tag_exists(db, tag_id):
-        raise NotFoundError("Тег не найден")
+        raise NotFoundError("Жанр не найден")
     normalized = dal.normalize_tag_name(name)
     current = dal.get_tag_name(db, tag_id)
     if current == normalized:
