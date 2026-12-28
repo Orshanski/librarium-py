@@ -5,8 +5,10 @@ const PRECACHE_ASSETS = "__PRECACHE_ASSETS__";
 
 self.addEventListener("install", (event) => {
   if (Array.isArray(PRECACHE_ASSETS)) {
+    // no-cache: иначе в новое хранилище попадут файлы прежней версии, сохранённые браузером.
+    const requests = PRECACHE_ASSETS.map((url) => new Request(url, { cache: "no-cache" }));
     event.waitUntil(
-      caches.open(CACHE_NAME).then((cache) => cache.addAll(PRECACHE_ASSETS)),
+      caches.open(CACHE_NAME).then((cache) => cache.addAll(requests)),
     );
   }
   self.skipWaiting();

@@ -1,15 +1,24 @@
 #!/usr/bin/env node
 /**
- * Post-build script: injects the list of built assets into sw.js for pre-caching.
- * Replaces __PRECACHE_ASSETS__ with an array of asset paths and
- * __CACHE_VERSION__ with a hash-based cache name.
+ * Post-build script: injects the list of built assets into sw.js for pre-caching
+ * and the build version (package.json, buildVersion) into sw.js, index.html and version.txt.
  */
 import { readFileSync, writeFileSync, readdirSync } from "fs";
-import { createHash } from "crypto";
 import { join } from "path";
 
 const DIST = join(import.meta.dirname, "../dist");
 const SW_PATH = join(DIST, "sw.js");
+const INDEX_PATH = join(DIST, "index.html");
+
+const { buildVersion } = JSON.parse(readFileSync(join(import.meta.dirname, "../package.json"), "utf-8"));
+if (!Number.isInteger(buildVersion)) {
+  throw new Error(`package.json: buildVersion must be an integer, got ${JSON.stringify(buildVersion)}`);
+}
+
+function replaceOrFail(text, place, replacement) {
+  if (!text.includes(place)) throw new Error(`Build output has no ${place}`);
+  return text.replace(place, () => replacement);
+}
 
 // Collect all files to pre-cache
 const assets = [];
@@ -36,23 +45,20 @@ try {
   }
 } catch {}
 
-// Generate cache version from asset list (changes when build output changes)
-const hash = createHash("md5").update(assets.join(",")).digest("hex").slice(0, 8);
-const cacheName = `librarium-v${hash}`;
+const cacheName = `librarium-v${buildVersion}`;
 
-// Read and patch sw.js
 let sw = readFileSync(SW_PATH, "utf-8");
-sw = sw.replace('"__PRECACHE_ASSETS__"', JSON.stringify(assets));
-sw = sw.replace('"__CACHE_VERSION__"', JSON.stringify(cacheName));
+sw = replaceOrFail(sw, '"__PRECACHE_ASSETS__"', JSON.stringify(assets));
+sw = replaceOrFail(sw, '"__CACHE_VERSION__"', JSON.stringify(cacheName));
+
+const html = replaceOrFail(
+  readFileSync(INDEX_PATH, "utf-8"),
+  "<head>",
+  `<head><meta name="build-version" content="${buildVersion}">`,
+);
+
 writeFileSync(SW_PATH, sw);
-
-// Write version.txt for update detection (fetched by client on navigation)
-writeFileSync(join(DIST, "version.txt"), hash);
-
-// Inject build version into index.html so JS knows its own version
-const INDEX_PATH = join(DIST, "index.html");
-let html = readFileSync(INDEX_PATH, "utf-8");
-html = html.replace("<head>", `<head><script>window.__BUILD_VERSION__="${hash}"</script>`);
 writeFileSync(INDEX_PATH, html);
+writeFileSync(join(DIST, "version.txt"), String(buildVersion));
 
 console.log(`SW precache: ${assets.length} assets, cache=${cacheName}`);

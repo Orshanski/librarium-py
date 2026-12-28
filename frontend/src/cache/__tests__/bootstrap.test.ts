@@ -1,5 +1,6 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { domainEvents } from "@/domain/events";
+import { readScrollEntries, writeScrollEntries } from "@/scroll/list-scroll-validity";
 import { metadataCache } from "../index";
 import { installMetadataCacheHandlersForApp } from "../bootstrap";
 
@@ -30,5 +31,50 @@ describe("installMetadataCacheHandlersForApp", () => {
 
     expect(metadataCache.get("publishers", "all")).toBeUndefined();
     expect(bookNotifications).toBe(2);
+  });
+});
+
+describe("копии ответов сервера при запуске страницы", () => {
+  const scroll = [{ url: "/", scrollTop: 100, version: 0 }];
+
+  // Перезагрузка вкладки: модули загружаются заново, sessionStorage остаётся.
+  async function openPage(version?: string) {
+    vi.resetModules();
+    document.head.innerHTML = version ? `<meta name="build-version" content="${version}">` : "";
+    const bootstrap = await import("../bootstrap");
+    bootstrap.installMetadataCacheHandlersForApp();
+    return (await import("../index")).metadataCache;
+  }
+
+  function saveCopies(cache: typeof metadataCache) {
+    cache.set("publishers", "all", { publishers: ["Old"] });
+    writeScrollEntries(scroll);
+  }
+
+  it("страница другой версии стирает копии и места прокрутки, следующий её запуск — нет", async () => {
+    saveCopies(await openPage("7"));
+
+    const updated = await openPage("8");
+    expect(updated.get("publishers", "all")).toBeUndefined();
+    expect(readScrollEntries()).toEqual([]);
+
+    saveCopies(updated);
+    const reopened = await openPage("8");
+    expect(reopened.get("publishers", "all")).toEqual({ publishers: ["Old"] });
+    expect(readScrollEntries()).toEqual(scroll);
+  });
+
+  it("копии без отметки о версии стираются", async () => {
+    saveCopies(metadataCache);
+
+    expect((await openPage("8")).get("publishers", "all")).toBeUndefined();
+    expect(readScrollEntries()).toEqual([]);
+  });
+
+  it("страница без номера (разработка) копии не трогает", async () => {
+    saveCopies(await openPage("7"));
+
+    expect((await openPage()).get("publishers", "all")).toEqual({ publishers: ["Old"] });
+    expect(readScrollEntries()).toEqual(scroll);
   });
 });
