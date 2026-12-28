@@ -8,8 +8,8 @@ from app.covers.picture import CoverPicture
 from app.exceptions import BadInputError
 from app.services import temp_files
 from app.services.temp_files import (
-    TempBook, TempCover, cleanup_old_uploads, delete_temp_files, find_temp_cover, save_temp_book, save_temp_cover,
-    temp_book, temp_cover,
+    TempBook, TempCover, cleanup_old_uploads, delete_temp_files, save_temp_book, save_temp_cover, temp_book,
+    temp_cover,
 )
 
 
@@ -33,17 +33,10 @@ def test_saved_files_are_found_by_their_number(uploads):
 
 
 def test_missing_files():
-    assert find_temp_cover("missing") is None
     with pytest.raises(BadInputError, match="Файл больше не хранится на сервере"):
         temp_book("missing")
     with pytest.raises(BadInputError, match="Новая обложка больше не хранится на сервере"):
         temp_cover("missing")
-
-
-def test_new_cover_takes_the_place_of_the_previous(uploads):
-    save_temp_cover("2", CoverPicture(b"first", "jpg"))
-    save_temp_cover("2", CoverPicture(b"second", "png"))
-    assert [p.name for p in uploads.iterdir()] == ["2-cover.png"]
 
 
 def test_delete_removes_book_and_cover_of_this_number_only(uploads):

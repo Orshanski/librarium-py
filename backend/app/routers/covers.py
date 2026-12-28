@@ -7,10 +7,10 @@ import logging
 from ..auth import CurrentUser, get_current_user, require_admin
 from ..config import MAX_COVER_SIZE
 from ..database import db_session
-from ..dtos import OkResponse
 from ..dtos.covers import CoverUploadResponse
 from ..file_size import too_large
 from ..services import cover_service
+from ..services.temp_files import temp_cover
 from ._file_responses import cover_response
 from ._validators import TempIdStr
 
@@ -26,7 +26,7 @@ def get_cover(
     db: Annotated[sqlite3.Connection, Depends(db_session)],
     full: int = 0,
 ):
-    return cover_response(db, book_id,full=bool(full))
+    return cover_response(db, book_id, full=bool(full))
 
 
 @router.post("/api/books/{book_id}/cover")
@@ -43,17 +43,10 @@ async def upload_cover(
         raise too_large("Файл обложки", size, MAX_COVER_SIZE)
 
     content = await file.read()
-    temp_url = cover_service.upload_temp(db, book_id, content, file.content_type or "")
-    return CoverUploadResponse(tempCoverUrl=temp_url)
+    temp_id = cover_service.upload_temp(db, book_id, content, file.content_type or "")
+    return CoverUploadResponse(coverTempId=temp_id, tempCoverUrl=cover_service.temp_cover_url(temp_id))
 
 
 @router.get("/api/uploads/cover/{temp_id}")
 def get_temp_cover(temp_id: TempIdStr, user: Annotated[CurrentUser, Depends(get_current_user)]):
-    path = cover_service.get_temp_cover_path(temp_id)
-    return FileResponse(path, headers={"Cache-Control": "no-cache"})
-
-
-@router.delete("/api/books/{book_id}/cover")
-def discard_cover(book_id: int, user: Annotated[CurrentUser, Depends(require_admin)], db: Annotated[sqlite3.Connection, Depends(db_session)]) -> OkResponse:
-    cover_service.discard_temp(db, book_id)
-    return OkResponse()
+    return FileResponse(temp_cover(temp_id).path, headers={"Cache-Control": "no-cache"})

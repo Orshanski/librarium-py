@@ -1,10 +1,8 @@
-"""Загруженные файлы, ещё не попавшие в книгу: где лежат, как называются, когда удаляются.
-
-Обложка, выбранная в правке, хранится под номером своей книги.
-"""
+"""Загруженные файлы, ещё не попавшие в книгу: где лежат, как называются, когда удаляются."""
 import logging
 import os
 import time
+import uuid
 from contextlib import suppress
 from dataclasses import dataclass
 
@@ -39,6 +37,10 @@ class TempCover:
     ext: str
 
 
+def new_temp_id() -> str:
+    return uuid.uuid4().hex[:8]
+
+
 def _book_path(temp_id: str, ext: str) -> str:
     return assert_within(UPLOADS_DIR, UPLOADS_DIR / f"{temp_id}.{ext}")
 
@@ -55,8 +57,6 @@ def save_temp_book(temp_id: str, ext: str, content: bytes) -> str:
 
 
 def save_temp_cover(temp_id: str, cover: CoverPicture) -> None:
-    """Сохранить обложку вместо прежней с тем же номером."""
-    delete_temp_cover(temp_id)
     with open(_cover_path(temp_id, cover.ext), "wb") as f:
         f.write(cover.data)
 
@@ -69,19 +69,12 @@ def temp_book(temp_id: str) -> TempBook:
     raise BadInputError("Файл больше не хранится на сервере, загрузите его заново")
 
 
-def find_temp_cover(temp_id: str) -> TempCover | None:
+def temp_cover(temp_id: str) -> TempCover:
     for ext in COVER_MEDIA_TYPES:
         path = _cover_path(temp_id, ext)
         if os.path.isfile(path):
             return TempCover(path, ext)
-    return None
-
-
-def temp_cover(temp_id: str) -> TempCover:
-    cover = find_temp_cover(temp_id)
-    if cover is None:
-        raise BadInputError("Новая обложка больше не хранится на сервере, выберите её заново")
-    return cover
+    raise BadInputError("Новая обложка больше не хранится на сервере, выберите её заново")
 
 
 def delete_temp_files(temp_id: str) -> None:
@@ -89,10 +82,6 @@ def delete_temp_files(temp_id: str) -> None:
     for ext in BOOK_EXTENSIONS:
         with suppress(FileNotFoundError):
             os.remove(_book_path(temp_id, ext))
-    delete_temp_cover(temp_id)
-
-
-def delete_temp_cover(temp_id: str) -> None:
     for ext in COVER_MEDIA_TYPES:
         with suppress(FileNotFoundError):
             os.remove(_cover_path(temp_id, ext))

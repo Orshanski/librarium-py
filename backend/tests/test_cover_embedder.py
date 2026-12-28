@@ -11,6 +11,7 @@ from lxml import etree
 from PIL import Image
 
 from app.covers.picture import to_jpeg
+from tests._helpers.covers import choose_cover
 from tests._helpers.embedding import embed_cover_epub, embed_cover_fb2
 from tests._helpers.images import make_jpeg
 
@@ -272,21 +273,17 @@ class TestConvertToJpeg:
 
 
 class TestCoverCommitIntegration:
-    """Integration: PUT /api/books/{id} с commitCover=True встраивает обложку в файлы книги."""
+    """Integration: PUT /api/books/{id} с coverTempId встраивает обложку в файлы книги."""
 
     def test_commit_cover_embeds_into_fb2(self, admin_client):
         from app.config import LIBRARY_DIR
 
         # Upload a new cover
         cover_bytes = make_jpeg(color="orange")
-        resp = admin_client.post(
-            "/api/books/1/cover",
-            files={"file": ("cover.jpg", BytesIO(cover_bytes), "image/jpeg")},
-        )
-        assert resp.status_code == 200
+        temp_id = choose_cover(admin_client, 1, cover_bytes)
 
         # Commit the cover
-        resp = admin_client.put("/api/books/1", json={"commitCover": True})
+        resp = admin_client.put("/api/books/1", json={"coverTempId": temp_id})
         assert resp.status_code == 200
 
         # Extract cover from FB2 file on disk and verify
@@ -307,12 +304,8 @@ class TestCoverCommitIntegration:
         )
         assert resp.status_code == 200
 
-        resp = admin_client.post(
-            f"/api/books/{book_id}/cover",
-            files={"file": ("cover.jpg", BytesIO(make_jpeg(color="teal")), "image/jpeg")},
-        )
-        assert resp.status_code == 200
-        resp = admin_client.put(f"/api/books/{book_id}", json={"commitCover": True})
+        temp_id = choose_cover(admin_client, book_id, make_jpeg(color="teal"))
+        resp = admin_client.put(f"/api/books/{book_id}", json={"coverTempId": temp_id})
         assert resp.status_code == 200
 
         files = admin_client.get(f"/api/books/{book_id}").json()["files"]

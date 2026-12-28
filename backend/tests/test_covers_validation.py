@@ -1,13 +1,14 @@
 """Cover upload validation: format, size, MIME checks."""
 
-import glob
 import os
+import time
 from pathlib import Path
 from unittest.mock import patch
 
 import pytest
 
 from tests._helpers import assert_error, assert_ok
+from tests._helpers.covers import choose_cover
 from tests._helpers.images import make_jpeg
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "books"
@@ -53,7 +54,7 @@ class TestCoverCommit:
         data = assert_ok(resp)
         assert "tempCoverUrl" in data
 
-        resp = admin_client.put("/api/books/2", json={"commitCover": True})
+        resp = admin_client.put("/api/books/2", json={"coverTempId": data["coverTempId"]})
         assert_ok(resp)
 
         # verify cover exists on disk (full=1 skips PIL thumb)
@@ -77,11 +78,11 @@ class TestCoverDiscard:
         assert resp.status_code == 200
 
         # discard
-        resp = admin_client.delete("/api/books/2/cover")
+        resp = admin_client.delete(f"/api/uploads/{upload_data['coverTempId']}")
         assert_ok(resp)
 
         # temp preview gone
-        assert_error(admin_client.get(temp_url), 404)
+        assert_error(admin_client.get(temp_url), 400, message_matches="Новая обложка больше не хранится")
 
         # original library cover still there
         resp = admin_client.get("/api/covers/2", params={"full": 1})
@@ -117,11 +118,11 @@ class TestCoverAuth:
         assert_error(resp, 403)
 
     def test_reader_cannot_commit_cover(self, reader_client):
-        resp = reader_client.put("/api/books/2", json={"commitCover": True})
+        resp = reader_client.put("/api/books/2", json={"coverTempId": "abc123"})
         assert_error(resp, 403)
 
     def test_reader_cannot_discard_cover(self, reader_client):
-        resp = reader_client.delete("/api/books/2/cover")
+        resp = reader_client.delete("/api/uploads/abc123")
         assert_error(resp, 403)
 
     def test_temp_preview_requires_auth(self, anon_client):
@@ -139,11 +140,11 @@ class TestCoverEdgeCases:
         assert_error(resp, 404)
 
     def test_commit_nonexistent_book(self, admin_client):
-        assert_error(admin_client.put("/api/books/999", json={"commitCover": True}), 404)
+        assert_error(admin_client.put("/api/books/999", json={"coverTempId": "abc123"}), 404)
 
     def test_commit_without_upload_returns_400(self, admin_client):
         """PUT /cover без предшествующего POST — теперь honest 400 (было silent 200)."""
-        resp = admin_client.put("/api/books/1", json={"commitCover": True})
+        resp = admin_client.put("/api/books/1", json={"coverTempId": "abc123"})
         assert_error(resp, 400)
 
     def test_temp_preview_non_alphanumeric_id(self, reader_client):
@@ -159,24 +160,23 @@ class TestCoverEdgeCases:
             )
         assert_error(resp, 400, message_matches="Файл обложки слишком большой: 5 КБ, можно не больше 2 КБ")
 
-    def test_upload_replaces_previous_temp(self, admin_client):
-        first_jpeg = make_jpeg(color="red")
-        second_jpeg = make_jpeg(color="blue")
+    def test_every_chosen_cover_has_its_own_address(self, admin_client):
+        """Две картинки, выбранные в одной правке, не путаются: каждая видна по своему адресу, сохраняется названная."""
+        pictures = [make_jpeg(color="red"), make_jpeg(color="blue")]
+        chosen = [
+            assert_ok(admin_client.post("/api/books/2/cover", files={"file": ("cover.jpg", picture, "image/jpeg")}))
+            for picture in pictures
+        ]
+        assert [admin_client.get(one["tempCoverUrl"]).content for one in chosen] == pictures
 
-        admin_client.post(
-            "/api/books/2/cover",
-            files={"file": ("cover1.jpg", first_jpeg, "image/jpeg")},
-        )
-        resp = admin_client.post(
-            "/api/books/2/cover",
-            files={"file": ("cover2.jpg", second_jpeg, "image/jpeg")},
-        )
-        assert_ok(resp)
+        assert_ok(admin_client.put("/api/books/2", json={"coverTempId": chosen[0]["coverTempId"]}))
+        assert admin_client.get("/api/covers/2?full=1").content == pictures[0]
 
-        uploads_dir = os.path.join(os.environ["DATA_DIR"], "uploads")
-        temp_covers = glob.glob(os.path.join(uploads_dir, "2-cover.*"))
-        assert len(temp_covers) == 1
-
-        preview = admin_client.get("/api/uploads/cover/2")
-        assert preview.status_code == 200
-        assert preview.content == second_jpeg
+    def test_abandoned_cover_leaves_with_the_next_upload(self, admin_client):
+        """Правку закрыли, не отменив: обложка старше часа удаляется при следующей загрузке."""
+        uploads = Path(os.environ["DATA_DIR"]) / "uploads"
+        abandoned = choose_cover(admin_client, 2, make_jpeg())
+        two_hours_ago = time.time() - 7200
+        os.utime(uploads / f"{abandoned}-cover.jpg", (two_hours_ago, two_hours_ago))
+        fresh = choose_cover(admin_client, 1, make_jpeg())
+        assert [p.name for p in uploads.iterdir()] == [f"{fresh}-cover.jpg"]

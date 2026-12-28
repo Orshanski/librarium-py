@@ -4,6 +4,7 @@ from typing import Any, cast
 
 from ..dtos.books import BookUpdateData
 from ..exceptions import BadInputError
+from ..series_number import parse_series_number
 from .entity_resolver import resolve_authors, resolve_series, resolve_tags
 
 _OPTIONAL = ("description", "language", "publisher", "pub_date", "isbn")
@@ -19,6 +20,8 @@ def prepare_fields(db: sqlite3.Connection, given: dict[str, Any]) -> BookUpdateD
     for name in _OPTIONAL:
         if name in fields:
             fields[name] = fields[name] or None
+    if isinstance(fields.get("series_number"), str):
+        fields["series_number"] = parse_series_number(fields["series_number"])
     if "author_ids" in fields:
         fields["author_ids"] = resolve_authors(db, fields["author_ids"])
     if "tag_ids" in fields:

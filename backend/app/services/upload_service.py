@@ -3,16 +3,16 @@ import io
 import logging
 import os
 import sqlite3
-import uuid
 import zipfile
 from dataclasses import dataclass
 from typing import cast
 
-from ..book_formats import BOOK_EXTENSIONS, file_extension
+from ..book_formats import BOOK_EXTENSIONS, file_extension, format_names
 from ..dtos.books import BookCreateData, DuplicateHit, DuplicateHitItem
 from ..dtos.upload import CreateBookMetadataIn, CreateBookMetadataOut, UploadParseResponse
 from ..exceptions import BadInputError
 from ..logging_utils import safe as safe_log
+from ..series_number import format_series_number
 from ..zip_utils import open_zip, safe_zip_read
 from ..parsers import parse_book, ParsedMetadata
 from ..enrichers import enrich_metadata, resolve_genres
@@ -26,7 +26,9 @@ from .book_file_writer import (
 )
 from .book_folder import change_folder
 from .book_item_builder import cover_url
-from .temp_files import cleanup_old_uploads, delete_temp_files, save_temp_book, save_temp_cover, temp_cover
+from .temp_files import (
+    cleanup_old_uploads, delete_temp_files, new_temp_id, save_temp_book, save_temp_cover, temp_cover,
+)
 
 log = logging.getLogger("librarium.services.upload")
 
@@ -48,7 +50,7 @@ def _extract_from_zip(content: bytes) -> tuple[bytes, str, str]:
                 if not _is_macos_junk(n) and file_extension(n) in BOOK_EXTENSIONS
             ]
             if len(book_files) == 0:
-                raise BadInputError(f"ZIP не содержит книг ({'/'.join(BOOK_EXTENSIONS)})")
+                raise BadInputError(f"ZIP не содержит книг, нужен {format_names(BOOK_EXTENSIONS)}")
             if len(book_files) > 1:
                 raise BadInputError(f"ZIP содержит несколько книг: {', '.join(book_files)}")
             book_name = book_files[0]
@@ -68,10 +70,6 @@ def _build_upload_response(
     duplicate: DuplicateHit | None,
 ) -> UploadParseResponse:
     """Assemble UploadParseResponse from parsed metadata and upload context."""
-    if meta.series_number:
-        series_number_str = str(meta.series_number).rstrip("0").rstrip(".")
-    else:
-        series_number_str = ""
     return UploadParseResponse(
         temp_id=temp_id,
         format=ext.upper(),
@@ -80,7 +78,7 @@ def _build_upload_response(
             title=meta.title,
             authors=", ".join(meta.authors),
             series=meta.series or "",
-            series_number=series_number_str,
+            series_number=format_series_number(meta.series_number),
             description=meta.description or "",
             language=meta.language or "",
             tags=", ".join(meta.genres),
@@ -108,7 +106,7 @@ async def upload_and_parse(db: sqlite3.Connection, content: bytes, filename: str
     Rollback: cleans up temp artifacts created by this call on failure.
     """
     ext = file_extension(filename)
-    temp_id = str(uuid.uuid4())[:8]
+    temp_id = new_temp_id()
     filename_hint = filename
 
     # Self-healing orphan GC: снести старые temp'ы до того как положим свои.
@@ -146,13 +144,6 @@ def create_book(
     db: sqlite3.Connection, temp_ids: list[str], cover_temp_id: str | None, metadata: CreateBookMetadataIn,
 ) -> int:
     """Create book from uploaded temp files: все файлы, обложка и сведения или ничего."""
-    series_number = None
-    if metadata.series_number:
-        try:
-            series_number = float(metadata.series_number)
-        except ValueError:
-            pass
-
     fields = prepare_fields(db, {
         "title": metadata.title,
         "description": metadata.description,
@@ -161,7 +152,7 @@ def create_book(
         "pub_date": metadata.pub_date,
         "isbn": metadata.isbn,
         "series_id": metadata.series,
-        "series_number": series_number,
+        "series_number": metadata.series_number,
         "author_ids": metadata.authors,
         "tag_ids": metadata.tags,
     })

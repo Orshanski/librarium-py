@@ -32,12 +32,12 @@ export interface BookUpdatePayload {
   pubDate: string | null;
   isbn: string | null;
   seriesId: number | string | null;
-  seriesNumber: number | null;
+  seriesNumber: string | null;
   authorIds: (number | string)[];
   tagIds: (number | string)[];
   addFormats: string[];
   deleteFormats: string[];
-  commitCover: boolean;
+  coverTempId: string | null;
 }
 
 export interface AddFormatResponse {

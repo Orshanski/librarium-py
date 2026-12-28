@@ -9,6 +9,7 @@ from app.enrichers.cover_fetcher import fetch_cover
 from app.parsers import parse_book
 from tests._helpers import assert_error, assert_ok
 from tests._helpers.books import make_epub
+from tests._helpers.covers import choose_cover
 from tests._helpers.http import answer, answering
 from tests._helpers.images import make_jpeg
 
@@ -62,8 +63,7 @@ class TestChosenByHand:
 
     def test_kind_is_read_from_content_and_not_from_name(self, admin_client):
         content = _picture("PNG")
-        assert_ok(_choose_by_hand(admin_client, content, "cover.jpg", "image/jpeg"))
-        assert_ok(admin_client.put("/api/books/2", json={"commitCover": True}))
+        assert_ok(admin_client.put("/api/books/2", json={"coverTempId": choose_cover(admin_client, 2, content)}))
         cover = admin_client.get("/api/covers/2?full=1")
         assert (cover.headers["content-type"], cover.content) == ("image/png", content)
 
@@ -83,6 +83,14 @@ class TestChosenByHand:
         # если Pillow разрешить дочитывать обрезанное (LOAD_TRUNCATED_IMAGES).
         resp = _choose_by_hand(admin_client, _halved(fmt), "cover.jpg", "image/jpeg")
         assert_error(resp, 400, message_matches="не является изображением или повреждён")
+
+
+    @pytest.mark.parametrize("content", [
+        _picture("AVIF"), _picture("ICO"), _picture("JPEG2000"), b"\x00\x00\x00\x18ftypheic" + bytes(40),
+    ], ids=["AVIF", "ICO", "JPEG 2000", "HEIC"])
+    def test_whole_picture_of_another_kind_is_not_called_damaged(self, admin_client, content):
+        resp = _choose_by_hand(admin_client, content, "cover.jpg", "image/jpeg")
+        assert_error(resp, 400, message_matches="Такой вид картинки не поддерживается")
 
 
 @pytest.mark.parametrize(("fmt", "ext"), [("JPEG", "jpg"), ("PNG", "png"), ("GIF", "gif")])
@@ -120,8 +128,8 @@ class TestTransparency:
         assert on_white(Image.new("RGBA", (10, 10), (0, 0, 0, 128))).getpixel((5, 5)) == (127, 127, 127)
 
     def test_thumbnail_is_white(self, admin_client):
-        assert_ok(_choose_by_hand(admin_client, _picture("PNG", "RGBA", self.CLEAR), "a.png", "image/png"))
-        assert_ok(admin_client.put("/api/books/2", json={"commitCover": True}))
+        temp_id = choose_cover(admin_client, 2, _picture("PNG", "RGBA", self.CLEAR), "image/png")
+        assert_ok(admin_client.put("/api/books/2", json={"coverTempId": temp_id}))
         thumb = admin_client.get("/api/covers/2").content
         assert Image.open(BytesIO(thumb)).convert("RGB").getpixel((50, 50)) == (255, 255, 255)
 

@@ -1,6 +1,7 @@
 from lxml import etree  # pyright: ignore[reportAttributeAccessIssue]  # lxml stubs miss etree
 from ..covers.epub import EpubCover
 from ..covers.epub_package import open_epub
+from ..series_number import parse_series_number
 from . import ParsedMetadata, normalize_language
 
 NS = {"dc": "http://purl.org/dc/elements/1.1/"}
@@ -60,11 +61,7 @@ def _extract_series(p: etree._Element) -> tuple[str | None, float | None]:
         contents = (meta.get("content") for meta in p.iterfind(f"{{*}}meta[@name='{name}']"))
         return next((content for content in contents if content is not None), None)
 
-    try:
-        series_number = float(named("calibre:series_index") or "")
-    except ValueError:
-        series_number = None
-    return named("calibre:series"), series_number
+    return named("calibre:series"), parse_series_number(named("calibre:series_index"))
 
 
 def _extract_isbn(p: etree._Element) -> str | None:

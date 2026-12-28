@@ -12,7 +12,8 @@ import pytest
 from app.config import LIBRARY_DIR
 from app.parsers import parse_book
 from tests._helpers import assert_error, assert_ok
-from tests._helpers.books import make_epub, page
+from tests._helpers.books import make_epub, make_fb2, page
+from tests._helpers.covers import choose_cover
 from tests._helpers.images import make_jpeg
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "books"
@@ -118,6 +119,50 @@ def test_damaged_book_is_refused(admin_client, name, content):
     assert set(UPLOADS.iterdir()) == before
 
 
+def test_fb2_with_a_large_picture_is_whole(admin_client, tmp_path):
+    """Вложение длиннее 10 млн знаков: предел у книги один, общий размер файла."""
+    picture = make_jpeg() + bytes(9 * 1024 * 1024)
+    book = make_fb2(tmp_path / "b.fb2", "<p>Текст</p>", {"a.jpg": picture}, '<coverpage><image l:href="#a.jpg"/></coverpage>')
+    uploaded = assert_ok(_upload(admin_client, book.read_bytes(), "b.fb2"))
+    assert admin_client.get(uploaded["coverUrl"]).content == picture
+
+    book_id = _create(admin_client, uploaded["tempId"])
+    _replace_cover(admin_client, book_id, make_jpeg(color="blue"))
+    cover = parse_book(str(LIBRARY_DIR / str(book_id) / "book.fb2"), "fb2").cover
+    assert cover is not None and cover.data == make_jpeg(color="blue")
+
+
+def _avalanche() -> str:
+    """Шесть сущностей, каждая вдесятеро больше прежней: вместе миллион раз по десять знаков."""
+    entities = '<!ENTITY a0 "xxxxxxxxxx">' + "".join(
+        f'<!ENTITY a{n} "{f"&a{n - 1};" * 10}">' for n in range(1, 7)
+    )
+    return f"<!DOCTYPE FictionBook [{entities}]>"
+
+
+@pytest.mark.parametrize("content", [
+    f'{_avalanche()}<FictionBook a="&a6;"/>',
+    f"{_avalanche()}<FictionBook>&a6;</FictionBook>",
+    "<a>" * 100_000 + "</a>" * 100_000,
+], ids=["лавина в атрибуте", "лавина в тексте", "вложенность"])
+def test_harmful_fb2_is_refused(admin_client, content):
+    # Зелёный и до правки; ловит отключение защиты вместе с пределом длины текста.
+    assert_error(_upload(admin_client, content.encode(), "b.fb2"), 400, message_matches="Файл книги повреждён")
+
+
+@pytest.mark.parametrize("title", ["&file;", '<x a="&file;"/>'], ids=["текст", "атрибут"])
+def test_fb2_does_not_read_files_of_the_server(admin_client, tmp_path, title):
+    # Зелёный и до правки; ловит разбор, подставляющий внешние сущности.
+    secret = tmp_path / "secret.txt"
+    secret.write_text("секрет")
+    content = (
+        f'<!DOCTYPE FictionBook [<!ENTITY file SYSTEM "{secret.as_uri()}">]><FictionBook><description><title-info>'
+        f"<book-title>Книга{title}</book-title></title-info></description></FictionBook>"
+    )
+    answer = _upload(admin_client, content.encode(), "b.fb2")
+    assert "секрет" not in answer.text
+
+
 def test_damaged_book_in_zip_is_refused(admin_client):
     archive = _zip({"book.fb2": "<FictionBook>"})
     assert_error(_upload(admin_client, archive, "book.zip"), 400, message_matches="Файл книги повреждён")
@@ -174,9 +219,7 @@ def test_damage_outside_the_description_is_not_refused(admin_client, broken, has
 
 
 def _replace_cover(client, book_id: int, cover: bytes) -> None:
-    chosen = {"file": ("new.jpg", cover, "image/jpeg")}
-    assert_ok(client.post(f"/api/books/{book_id}/cover", files=chosen))
-    assert_ok(client.put(f"/api/books/{book_id}", json={"commitCover": True}))
+    assert_ok(client.put(f"/api/books/{book_id}", json={"coverTempId": choose_cover(client, book_id, cover)}))
 
 
 def _create(client, temp_id: str) -> int:

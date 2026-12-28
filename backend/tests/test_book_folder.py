@@ -2,7 +2,6 @@
 import os
 import sqlite3
 import sys
-from io import BytesIO
 from pathlib import Path
 
 import pytest
@@ -14,6 +13,7 @@ from app.parsers import parse_book
 from app.services import book_folder
 from app.services.book_folder import change_folder
 from tests._helpers import assert_not_found, assert_ok, connect_test_db, fetch_all
+from tests._helpers.covers import choose_cover
 from tests._helpers.images import make_jpeg, make_png
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "books"
@@ -32,10 +32,6 @@ def no_raise(admin_client):
 def _upload(client, filename: str) -> str:
     with open(FIXTURES / filename, "rb") as f:
         return assert_ok(client.post("/api/upload", files={"file": (filename, f)}))["tempId"]
-
-
-def _choose_cover(client, book_id: int, picture: bytes) -> None:
-    assert_ok(client.post(f"/api/books/{book_id}/cover", files={"file": ("cover", BytesIO(picture), "image/png")}))
 
 
 def _files(folder: Path) -> dict[str, bytes]:
@@ -67,14 +63,12 @@ FAILURES = {
 
 class TestUpdateIsAllOrNothing:
     def _body(self, client) -> dict:
-        body = {
+        return {
             "title": "Новое название",
             "deleteFormats": ["FB2"],
             "addFormats": [_upload(client, "with-cover.fb2"), _upload(client, "minimal.epub")],
-            "commitCover": True,
+            "coverTempId": choose_cover(client, 2, make_png()),
         }
-        _choose_cover(client, 2, make_png())
-        return body
 
     def _assert_applied(self, client, body, db) -> None:
         assert_ok(client.put("/api/books/2", json=body))
@@ -180,8 +174,7 @@ class TestDatabaseKnowsWhereTheFileIs:
 
     def test_new_cover_is_in_the_downloaded_file(self, admin_client, db_test, tmp_path):
         picture = make_jpeg(color="orange")
-        _choose_cover(admin_client, 2, picture)
-        assert_ok(admin_client.put("/api/books/2", json={"commitCover": True}))
+        assert_ok(admin_client.put("/api/books/2", json={"coverTempId": choose_cover(admin_client, 2, picture)}))
 
         downloaded = tmp_path / "downloaded.fb2"
         downloaded.write_bytes(admin_client.get("/api/books/2/download?format=FB2").content)
@@ -196,23 +189,24 @@ class TestDatabaseKnowsWhereTheFileIs:
         assert not self.FILE.exists()
 
     def test_failure_leaves_the_file_and_its_path(self, admin_client, no_raise, db_test, monkeypatch):
-        _choose_cover(admin_client, 2, make_png())
+        temp_id = choose_cover(admin_client, 2, make_png())
         before = _state(db_test)
         target, error = FAILURES["commit"]
         with monkeypatch.context() as patched:
             patched.setattr(target, _fail(error))
-            assert no_raise.put("/api/books/2", json={"commitCover": True}).status_code == 500
+            assert no_raise.put("/api/books/2", json={"coverTempId": temp_id}).status_code == 500
         assert _state(db_test) == before
         assert self._path(db_test) == self.PATH
 
-    @pytest.mark.parametrize("body", [{"commitCover": True}, {"deleteFormats": ["FB2"]}], ids=["cover", "delete"])
-    def test_missing_file_does_not_stop_the_change(self, admin_client, db_test, body):
+    @pytest.mark.parametrize("change", ["cover", "delete"])
+    def test_missing_file_does_not_stop_the_change(self, admin_client, change):
         """Под именем нового файла лежит посторонний: его не трогает ни то, ни другое."""
         self.FILE.unlink()
         stray = LIBRARY / "2" / "book.fb2"
         stray.write_bytes((FIXTURES / "with-cover.fb2").read_bytes())
         before = stray.read_bytes()
-        _choose_cover(admin_client, 2, make_png())
+        temp_id = choose_cover(admin_client, 2, make_png())
+        body = {"coverTempId": temp_id} if change == "cover" else {"deleteFormats": ["FB2"]}
         assert_ok(admin_client.put("/api/books/2", json=body))
         assert stray.read_bytes() == before
 
@@ -289,8 +283,7 @@ class TestReplacedFile:
 class TestCover:
     def test_only_the_new_cover_is_left(self, admin_client):
         (LIBRARY / "2" / "cover.gif").write_bytes(b"left over")
-        _choose_cover(admin_client, 2, make_png())
-        assert_ok(admin_client.put("/api/books/2", json={"commitCover": True}))
+        assert_ok(admin_client.put("/api/books/2", json={"coverTempId": choose_cover(admin_client, 2, make_png())}))
         assert [name for name in _files(LIBRARY / "2") if name.startswith("cover")] == ["cover.png"]
 
     def test_unsuitable_file_does_not_deprive_the_others(self, admin_client):
@@ -299,8 +292,7 @@ class TestCover:
         fb2 = LIBRARY / "2" / "book.fb2"
         fb2.write_bytes(b"not a book")
         picture = make_jpeg(color="orange")
-        _choose_cover(admin_client, 2, picture)
-        assert_ok(admin_client.put("/api/books/2", json={"commitCover": True}))
+        assert_ok(admin_client.put("/api/books/2", json={"coverTempId": choose_cover(admin_client, 2, picture)}))
 
         assert fb2.read_bytes() == b"not a book"
         cover = parse_book(str(LIBRARY / "2" / "book.epub"), "epub").cover

@@ -44,10 +44,6 @@ export interface UploadOptions {
   signal?: AbortSignal;
 }
 
-export interface DeleteTempResponse {
-  ok: true;
-}
-
 export interface CreateBookResponse {
   bookId: number;
 }
@@ -110,8 +106,13 @@ export function uploadTempFile(
   });
 }
 
-export function deleteTempUpload(tempId: string): Promise<DeleteTempResponse> {
-  return client<DeleteTempResponse>("DELETE", `/api/uploads/${tempId}`);
+/** Неудача не мешает человеку: неудалённое сервер уберёт сам, `cleanup_old_uploads` в temp_files.py. */
+export async function deleteTempUpload(tempId: string): Promise<void> {
+  try {
+    await client("DELETE", `/api/uploads/${tempId}`);
+  } catch (err) {
+    console.warn("Upload cleanup failed:", err);
+  }
 }
 
 export function createBookFromUpload(

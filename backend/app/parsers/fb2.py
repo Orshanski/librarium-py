@@ -1,5 +1,6 @@
 from lxml import etree  # pyright: ignore[reportAttributeAccessIssue]  # lxml stubs miss etree
 from ..covers.fb2 import TITLE_INFO, elements, find_cover, read_fb2, texts
+from ..series_number import parse_series_number
 from . import ParsedMetadata, normalize_language
 
 _PUBLISH_INFO = "description/publish-info"
@@ -26,15 +27,7 @@ def _extract_series(tree: etree._Element) -> tuple[str | None, float | None]:
     seq = elements(tree, f"{TITLE_INFO}/sequence") or elements(tree, f"{_PUBLISH_INFO}/sequence")
     if not seq:
         return None, None
-    series = seq[0].get("name", "") or None
-    series_number: float | None = None
-    num = seq[0].get("number", "")
-    if num:
-        try:
-            series_number = float(num)
-        except ValueError:
-            pass
-    return series, series_number
+    return seq[0].get("name", "") or None, parse_series_number(seq[0].get("number"))
 
 
 def _extract_genres(tree: etree._Element) -> list[str]:

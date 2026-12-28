@@ -321,15 +321,49 @@ describe("book-edit-form — covers", () => {
     alertSpy.mockRestore();
   });
 
-  it("discard: after cover upload, clicking Cancel triggers DELETE /api/books/:id/cover", async () => {
+  it("обложку выбрали дважды: видна и сохраняется вторая, первая удаляется с сервера", async () => {
+    const user = userEvent.setup();
+    const chosen = ["first", "second"];
+    const deleted: unknown[] = [];
+    const onSave = vi.fn();
+    server.use(
+      mockCoverProxyOk(),
+      mockMetadataSearch(buildMetadataResult()),
+      http.post("/api/books/:id/cover", () => {
+        const id = chosen.shift();
+        return HttpResponse.json({ ok: true, coverTempId: id, tempCoverUrl: `/api/uploads/cover/${id}` });
+      }),
+      http.delete("/api/uploads/:id", ({ params }) => {
+        deleted.push(params.id);
+        return HttpResponse.json({ ok: true });
+      }),
+    );
+    renderWithProviders(
+      <BookEditForm book={mockBook} formats={mockFormats} isbn={null} options={mockOptions} onSave={onSave} />,
+    );
+    const cover = () => screen.getByRole("img", { name: /тестовая книга/i });
+
+    await openMetadataSearchAndApplyResult(user, "Новая книга");
+    await waitFor(() => expect(cover()).toHaveAttribute("src", "/api/uploads/cover/first"));
+    expect(deleted).toEqual([]);
+
+    await uploadCoverFile(user);
+    await waitFor(() => expect(cover()).toHaveAttribute("src", "/api/uploads/cover/second"));
+    await waitFor(() => expect(deleted).toEqual(["first"]));
+
+    await user.click(screen.getByRole("button", { name: /сохранить/i }));
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ coverTempId: "second" })));
+  });
+
+  it("discard: after cover upload, clicking Cancel deletes the chosen cover", async () => {
     const user = userEvent.setup();
     let deleteCalled = false;
 
     server.use(
       http.post("/api/books/:id/cover", () =>
-        HttpResponse.json({ ok: true, tempCoverUrl: "/api/uploads/cover/42" }),
+        HttpResponse.json({ ok: true, coverTempId: "42", tempCoverUrl: "/api/uploads/cover/42" }),
       ),
-      http.delete("/api/books/:id/cover", () => {
+      http.delete("/api/uploads/42", () => {
         deleteCalled = true;
         return HttpResponse.json({ ok: true });
       }),
@@ -511,7 +545,7 @@ describe("book-edit-form — books", () => {
     await waitFor(() => expect(capturedPayload).not.toBeNull());
     expect(capturedPayload!.addFormats).toEqual(["t1"]);
     expect(capturedPayload!.deleteFormats).toEqual([]);
-    expect(capturedPayload!.commitCover).toBe(false);
+    expect(capturedPayload!.coverTempId).toBeNull();
   });
 
   it("save_no_changes_still_sends_put", async () => {
@@ -531,7 +565,7 @@ describe("book-edit-form — books", () => {
     await waitFor(() => expect(capturedPayload).not.toBeNull());
     expect(capturedPayload!.addFormats).toEqual([]);
     expect(capturedPayload!.deleteFormats).toEqual([]);
-    expect(capturedPayload!.commitCover).toBe(false);
+    expect(capturedPayload!.coverTempId).toBeNull();
   });
 
   it("edits authors with the same token UI as tags and saves authors as an array", async () => {
@@ -679,7 +713,6 @@ describe("book-edit-form — books", () => {
 
     server.use(
       http.delete("/api/uploads/:tempId", () => { anyRequest = true; return HttpResponse.json({ ok: true }); }),
-      http.delete("/api/books/:id/cover", () => { anyRequest = true; return HttpResponse.json({ ok: true }); }),
     );
 
     renderWithProviders(
@@ -728,6 +761,65 @@ describe("book-edit-form — books", () => {
     expect(screen.queryAllByText(/^EPUB\s*—/i).length).toBe(1);
 
     alertSpy.mockRestore();
+  });
+
+  it("прежний EPUB удалён, новый добавлен: ещё один EPUB отклоняется сразу", async () => {
+    const alertSpy = vi.spyOn(window, "alert").mockImplementation(() => {});
+    const user = userEvent.setup();
+    const uploads = ["new", "extra"];
+    const deleted: unknown[] = [];
+    server.use(
+      http.post("/api/upload", () =>
+        HttpResponse.json({ tempId: uploads.shift(), format: "EPUB", metadata: {}, duplicate: null })),
+      http.delete("/api/uploads/:id", ({ params }) => {
+        deleted.push(params.id);
+        return HttpResponse.json({ ok: true });
+      }),
+    );
+    const twoFormats: BookFormat[] = [{ format: "EPUB", size: "1 MB" }, { format: "PDF", size: "2 MB" }];
+    renderWithProviders(
+      <BookEditForm book={mockBook} formats={twoFormats} isbn={null} options={mockOptions} onSave={vi.fn()} />,
+    );
+    const input = document.querySelector<HTMLInputElement>('input[type="file"]:not([accept="image/*"])')!;
+    await user.click(screen.getAllByRole("button").filter((b) => b.textContent === "Удалить")[0]);
+    await user.click(screen.getByTestId("confirm-dialog-submit"));
+
+    await user.upload(input, new File(["x"], "new.epub"));
+    await waitFor(() => expect(screen.getAllByText(/^EPUB\s*—/)).toHaveLength(1));
+    expect(alertSpy).not.toHaveBeenCalled();
+
+    await user.upload(input, new File(["x"], "extra.epub"));
+    await waitFor(() => expect(alertSpy).toHaveBeenCalledWith("Формат EPUB уже есть. Удалите старый перед загрузкой нового"));
+    await waitFor(() => expect(deleted).toEqual(["extra"]));
+    expect(screen.getAllByText(/^EPUB\s*—/)).toHaveLength(1);
+  });
+
+  it("два файла одного формата выбраны подряд, пока первый грузится: второй отклоняется", async () => {
+    const alertSpy = vi.spyOn(window, "alert").mockImplementation(() => {});
+    const user = userEvent.setup();
+    const uploads = ["one", "two"];
+    const answers: (() => void)[] = [];
+    server.use(
+      http.post("/api/upload", async () => {
+        const tempId = uploads.shift();
+        await new Promise<void>((resolve) => answers.push(resolve));
+        return HttpResponse.json({ tempId, format: "FB2", metadata: {}, duplicate: null });
+      }),
+      http.delete("/api/uploads/:id", () => HttpResponse.json({ ok: true })),
+    );
+    renderWithProviders(
+      <BookEditForm book={mockBook} formats={mockFormats} isbn={null} options={mockOptions} onSave={vi.fn()} />,
+    );
+    const input = document.querySelector<HTMLInputElement>('input[type="file"]:not([accept="image/*"])')!;
+    await user.upload(input, new File(["x"], "one.fb2"));
+    await user.upload(input, new File(["x"], "two.fb2"));
+    await waitFor(() => expect(answers).toHaveLength(2));
+
+    answers[0]();
+    await waitFor(() => expect(screen.getAllByText(/^FB2\s*—/)).toHaveLength(1));
+    answers[1]();
+    await waitFor(() => expect(alertSpy).toHaveBeenCalledWith("Формат FB2 уже есть. Удалите старый перед загрузкой нового"));
+    expect(screen.getAllByText(/^FB2\s*—/)).toHaveLength(1);
   });
 
   it("upload_replace_after_pending_delete_allowed", async () => {

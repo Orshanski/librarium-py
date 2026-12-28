@@ -4,6 +4,7 @@ from pathlib import Path
 import pytest
 
 from tests._helpers import assert_error, assert_ok, connect_test_db, login_client
+from tests._helpers.covers import choose_cover
 
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "books"
@@ -456,15 +457,9 @@ def test_update_book_commit_cover_publishes_cover_path_changed_field(
     admin_client,
     captured_domain_events,
 ):
-    with open(FIXTURES / "../test_cover.png", "rb") as f:
-        assert_ok(
-            admin_client.post(
-                "/api/books/2/cover",
-                files={"file": ("new.png", f, "image/png")},
-            )
-        )
+    temp_id = choose_cover(admin_client, 2, (FIXTURES / "../test_cover.png").read_bytes(), "image/png")
 
-    assert_ok(admin_client.put("/api/books/2", json={"commitCover": True}))
+    assert_ok(admin_client.put("/api/books/2", json={"coverTempId": temp_id}))
 
     assert captured_domain_events[0]["event"]["type"] == "bookUpdated"
     assert captured_domain_events[0]["event"]["payload"]["changedFields"] == ["coverPath"]

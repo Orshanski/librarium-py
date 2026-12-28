@@ -22,7 +22,7 @@ def test_zip_without_books_is_400(admin_client):
     buf.seek(0)
     resp = admin_client.post("/api/upload",
                              files={"file": ("empty.zip", buf, "application/octet-stream")})
-    assert_error(resp, 400, message_matches="fb2/epub/pdf")
+    assert_error(resp, 400, message_matches="ZIP не содержит книг, нужен FB2, EPUB или PDF")
 
 
 def test_zip_only_macos_junk_is_400(admin_client):
@@ -34,7 +34,7 @@ def test_zip_only_macos_junk_is_400(admin_client):
     buf.seek(0)
     resp = admin_client.post("/api/upload",
                              files={"file": ("junk.zip", buf, "application/octet-stream")})
-    assert_error(resp, 400, message_matches="fb2/epub/pdf")
+    assert_error(resp, 400, message_matches="ZIP не содержит книг")
 
 
 def test_file_size_limit_is_400(admin_client):

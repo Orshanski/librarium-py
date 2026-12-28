@@ -149,12 +149,12 @@ export default function BookEditPage() {
       pubDate: data.pubDate,
       isbn: data.isbn,
       seriesId,
-      seriesNumber: data.seriesNumber ? Number.parseFloat(data.seriesNumber) : null,
+      seriesNumber: data.seriesNumber,
       authorIds,
       tagIds,
       addFormats: data.addFormats,
       deleteFormats: data.deleteFormats,
-      commitCover: data.commitCover,
+      coverTempId: data.coverTempId,
     };
 
     await updateBook(Number(id), body);

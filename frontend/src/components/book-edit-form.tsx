@@ -5,7 +5,7 @@ import DesktopBookEditForm from "./desktop/desktop-book-edit-form";
 import { BookEditFormProps, MetadataPayload, NamedOption, TagOption } from "./book-edit-form.types";
 import type { ListOrigin } from "./breadcrumb-origin";
 import { fetchCoverProxy } from "../api/endpoints/metadata";
-import { uploadCover, discardCover } from "../api/endpoints/covers";
+import { uploadCover, type CoverUploadResponse } from "../api/endpoints/covers";
 import { deleteTempUpload } from "@/api/endpoints/upload";
 import { failureText } from "@/api/error-reason";
 import { useTempUpload } from "@/hooks/useTempUpload";
@@ -20,7 +20,7 @@ function splitCsv(s: string | null | undefined): string[] {
 export default function BookEditForm({ book, formats: initialFormats, isbn: initialIsbn, options, onSave, editOrigin }: Readonly<BookEditFormProps>) {
   const navigate = useNavigate();
   const uploadTemp = useTempUpload();
-  const [title,setTitle] = useState(book.title);
+  const [title, setTitle] = useState(book.title);
   const [authors, setAuthors] = useState<string[]>(() => book.authors.map((a) => a.name));
   const [authorSearch, setAuthorSearch] = useState("");
   const [seriesName, setSeriesName] = useState(book.series?.name ?? "");
@@ -38,13 +38,18 @@ export default function BookEditForm({ book, formats: initialFormats, isbn: init
   const [uploading, setUploading] = useState(false);
   const [uploadingCover, setUploadingCover] = useState(false);
   const [deleteFormatConfirm, setDeleteFormatConfirm] = useState<string | null>(null);
-  const [coverChanged, setCoverChanged] = useState(false);
+  const [coverTempId, setCoverTempId] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
   const [coverUrl, setCoverUrl] = useState(book.coverPath);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const coverInputRef = useRef<HTMLInputElement>(null);
   const [pendingAddFormats, setPendingAddFormats] = useState<{ tempId: string; format: string; size: number }[]>([]);
   const [pendingDeleteFormats, setPendingDeleteFormats] = useState<string[]>([]);
+  // Загрузка могла начаться раньше, чем закончилась другая: сверяться надо с тем, что в форме сейчас.
+  const formatsRef = useRef(formats);
+  formatsRef.current = formats;
+  const coverTempIdRef = useRef(coverTempId);
+  coverTempIdRef.current = coverTempId;
 
   const seriesOptions = options?.series.map((s: NamedOption) => ({ value: s.name })) || [];
   const languageOptions = options?.languages.map((l) => ({ value: l.name })) || [];
@@ -58,18 +63,10 @@ export default function BookEditForm({ book, formats: initialFormats, isbn: init
       const data = await uploadTemp(file);
       const fmtUpper = data.format.toUpperCase();
 
-      // Bug 2 guard: запретить duplicate формат если оригинал не помечен на удаление.
-      const existingDuplicate = formats.some(f => f.format.toUpperCase() === fmtUpper);
-      const markedForDelete = pendingDeleteFormats.includes(fmtUpper);
-      if (existingDuplicate && !markedForDelete) {
+      if (formatsRef.current.some((f) => f.format.toUpperCase() === fmtUpper)) {
         // Тем же текстом отказывает сервер: `formats_taken_error` в book_file_writer.py.
         alert(`Формат ${fmtUpper} уже есть. Удалите старый перед загрузкой нового`);
-        // Откат temp на сервере, чтобы не оставить orphan.
-        try {
-          await deleteTempUpload(data.tempId);
-        } catch {
-          // ignore: cleanup_old_uploads подчистит через час.
-        }
+        await deleteTempUpload(data.tempId);
         return;
       }
 
@@ -81,6 +78,12 @@ export default function BookEditForm({ book, formats: initialFormats, isbn: init
     } finally {
       setUploading(false);
     }
+  }
+
+  function chooseCover(uploaded: CoverUploadResponse) {
+    if (coverTempIdRef.current) void deleteTempUpload(coverTempIdRef.current);
+    setCoverUrl(uploaded.tempCoverUrl);
+    setCoverTempId(uploaded.coverTempId);
   }
 
   async function applyMetadata(data: MetadataPayload) {
@@ -98,8 +101,7 @@ export default function BookEditForm({ book, formats: initialFormats, isbn: init
       try {
         const blob = await fetchCoverProxy(data.coverUrl);
         const res = await uploadCover(book.id, blob, "cover.jpg");
-        setCoverUrl(res.tempCoverUrl);
-        setCoverChanged(true);
+        chooseCover(res);
       } catch (err) {
         alert(failureText("Не удалось загрузить обложку из метаданных", err));
       }
@@ -113,8 +115,7 @@ export default function BookEditForm({ book, formats: initialFormats, isbn: init
     setUploadingCover(true);
     try {
       const res = await uploadCover(book.id, file);
-      setCoverUrl(res.tempCoverUrl);
-      setCoverChanged(true);
+      chooseCover(res);
     } catch (err) {
       alert(failureText("Не удалось загрузить обложку", err));
     } finally {
@@ -140,7 +141,7 @@ export default function BookEditForm({ book, formats: initialFormats, isbn: init
         isbn: isbn || null,
         addFormats: pendingAddFormats.map(p => p.tempId),
         deleteFormats: pendingDeleteFormats,
-        commitCover: coverChanged,
+        coverTempId,
       });
     } catch (err: unknown) {
       alert(failureText("Не удалось сохранить книгу", err));
@@ -153,14 +154,9 @@ export default function BookEditForm({ book, formats: initialFormats, isbn: init
     const cancelTarget: ListOrigin =
       editOrigin?.bookOrigin ?? { type: "catalog", url: "/", label: "Каталог" };
 
-    const cleanups: Promise<unknown>[] = [];
-    for (const p of pendingAddFormats) {
-      cleanups.push(deleteTempUpload(p.tempId).catch(() => undefined));
-    }
-    if (coverChanged) {
-      cleanups.push(discardCover(book.id).catch(() => undefined));
-    }
-    await Promise.allSettled(cleanups);
+    const uploaded = pendingAddFormats.map((p) => p.tempId);
+    if (coverTempId) uploaded.push(coverTempId);
+    await Promise.all(uploaded.map(deleteTempUpload));
     navigate(`/book/${book.id}`, { replace: true, state: { origin: cancelTarget } });
   }
 
@@ -252,12 +248,7 @@ export default function BookEditForm({ book, formats: initialFormats, isbn: init
             const fmt = deleteFormatConfirm!;
             const pendingIdx = pendingAddFormats.findIndex(p => p.format === fmt);
             if (pendingIdx >= 0) {
-              const { tempId } = pendingAddFormats[pendingIdx];
-              try {
-                await deleteTempUpload(tempId);
-              } catch {
-                // ignore: cleanup_old_uploads подчистит через час
-              }
+              await deleteTempUpload(pendingAddFormats[pendingIdx].tempId);
               setPendingAddFormats(prev => prev.filter((_, i) => i !== pendingIdx));
             } else {
               setPendingDeleteFormats(prev => [...prev, fmt.toUpperCase()]);

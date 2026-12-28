@@ -18,13 +18,14 @@ class UpdateBookBody(BaseModel):
     publisher: str | None = None
     pub_date: str | None = None
     series_id: int | str | None = None
-    series_number: float | None = None
+    series_number: float | str | None = None
     author_ids: list[int | str] | None = None
     tag_ids: list[int | str] | None = None
     isbn: str | None = None
     add_formats: Annotated[list[TempIdStr], Field(max_length=10)] | None = None
     delete_formats: Annotated[list[FormatCode], Field(max_length=10)] | None = None
-    commit_cover: bool = False
+    cover_temp_id: TempIdStr | None = None
+    """Новая обложка, загруженная в этой правке."""
 
 
 class BookCreateData(TypedDict):

@@ -41,7 +41,6 @@ TRANSLATE = {"bookId": MISSING, "selectedText": "a", "paragraph": "a", "messages
     ("PUT", f"/api/books/{MISSING}", {"json": {"title": "X"}}),
     ("DELETE", f"/api/books/{MISSING}", {}),
     ("POST", f"/api/books/{MISSING}/cover", {"files": {"file": ("a.jpg", make_jpeg(), "image/jpeg")}}),
-    ("DELETE", f"/api/books/{MISSING}/cover", {}),
     ("POST", f"/api/books/{MISSING}/add-format", {"json": {"tempIds": ["gone1234"]}}),
     ("GET", f"/api/books/{MISSING}/download?format=epub", {}),
     ("GET", f"/api/books/{MISSING}/similar", {}),

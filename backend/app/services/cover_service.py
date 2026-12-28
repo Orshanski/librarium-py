@@ -8,7 +8,7 @@ from pathlib import Path
 from PIL import Image
 
 from ..cover_embedder import EMBEDDERS
-from ..covers.picture import NOT_A_PICTURE, on_white, read_cover, to_jpeg
+from ..covers.picture import on_white, read_cover, to_jpeg, why_not_a_cover
 from ..dal.books import (
     get_book_files, get_cover_path as dal_cover_path, require_book, update_book_file, update_cover_path,
 )
@@ -16,7 +16,7 @@ from ..exceptions import BadInputError, NotFoundError
 from ..logging_utils import safe as safe_log
 from . import thumb
 from .book_folder import FolderChange, stored_path
-from .temp_files import TempCover, cleanup_old_uploads, delete_temp_cover, find_temp_cover, save_temp_cover
+from .temp_files import TempCover, cleanup_old_uploads, new_temp_id, save_temp_cover
 
 log = logging.getLogger("librarium.services.covers")
 
@@ -26,7 +26,7 @@ _THUMB_HEIGHT = 300
 def upload_temp(db: sqlite3.Connection, book_id: int, content: bytes, media_type: str) -> str:
     """Validate image and save as temp cover; `media_type` — вид, объявленный браузером.
 
-    Returns temp cover URL path.
+    Отдаёт номер временного файла.
 
     Raises:
       NotFoundError: if book doesn't exist
@@ -41,9 +41,10 @@ def upload_temp(db: sqlite3.Connection, book_id: int, content: bytes, media_type
 
     cover = read_cover(content, media_type)
     if cover is None or cover.damaged:
-        raise BadInputError(NOT_A_PICTURE)
-    save_temp_cover(str(book_id), cover)
-    return temp_cover_url(str(book_id))
+        raise BadInputError(why_not_a_cover(content))
+    temp_id = new_temp_id()
+    save_temp_cover(temp_id, cover)
+    return temp_id
 
 
 def temp_cover_url(temp_id: str) -> str:
@@ -137,16 +138,3 @@ def get_thumb(book_id: int, cover_path: str) -> str | None:
         )
         return None
 
-
-def get_temp_cover_path(temp_id: str) -> str:
-    """Resolve temp cover path by temp_id. Raises NotFoundError if absent."""
-    cover = find_temp_cover(temp_id)
-    if cover is None:
-        raise NotFoundError("Temp cover not found")
-    return cover.path
-
-
-def discard_temp(db: sqlite3.Connection, book_id: int) -> None:
-    """Remove any temp cover files for a book. Raises NotFoundError if book doesn't exist."""
-    require_book(db, book_id)
-    delete_temp_cover(str(book_id))

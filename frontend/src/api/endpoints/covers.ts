@@ -1,8 +1,8 @@
 import { client } from "../client";
-import type { OkResponse } from "../types";
 
 export interface CoverUploadResponse {
   ok: true;
+  coverTempId: string;
   tempCoverUrl: string;
 }
 
@@ -27,8 +27,4 @@ export function uploadCover(
   const form = new FormData();
   form.append("file", file, filename);
   return client<CoverUploadResponse>("POST", `/api/books/${bookId}/cover`, { body: form });
-}
-
-export function discardCover(bookId: number): Promise<OkResponse> {
-  return client<OkResponse>("DELETE", `/api/books/${bookId}/cover`);
 }

@@ -1,6 +1,7 @@
 """Картинка обложки: вид по содержимому, рисунок SVG — растром."""
 import base64
 import logging
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from io import BytesIO
@@ -27,6 +28,15 @@ NOT_A_PICTURE = "Файл не является изображением или 
 _SVG_HEIGHT = 2868
 # Прочие виды не открываются: ради EPS, например, Pillow запускает Ghostscript.
 _READ_FORMATS = ("JPEG", "PNG", "GIF", "WEBP", "BMP", "TIFF")
+# Начало картинок, которые бывают у человека, но обложкой не принимаются.
+_OTHER_KINDS = re.compile(
+    rb"....ftyp(avi[fs]|hei[cfsx]|hev[cx]|mif1|msf1)"  # AVIF, HEIC
+    rb"|\x00\x00\x01\x00"  # ICO
+    rb"|\x00\x00\x00\x0cjP  |\xff\x4f\xff\x51"  # JPEG 2000
+    rb"|\x00\x00\x00\x0cJXL |\xff\x0a"  # JPEG XL
+    rb"|8BPS",  # PSD
+    re.DOTALL,
+)
 Image.MAX_IMAGE_PIXELS = 25_000_000
 
 LinkedFile = Callable[[str], bytes | None]
@@ -54,6 +64,11 @@ def read_cover(data: bytes, declared: str | None, linked: LinkedFile = lambda _a
         drawn = _rasterize(data, linked)
         return CoverPicture(drawn, "jpg") if drawn else None
     return _shown_everywhere(data)
+
+
+def why_not_a_cover(data: bytes) -> str:
+    """Причина для человека, почему картинка обложкой не принята."""
+    return "Такой вид картинки не поддерживается" if _OTHER_KINDS.match(data) else NOT_A_PICTURE
 
 
 def _shown_everywhere(data: bytes) -> CoverPicture | None:

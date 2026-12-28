@@ -189,7 +189,7 @@ class TestBookServiceUpdateBook:
 
     def test_update_commit_cover_without_pending_raises(self, db):
         with pytest.raises(BadInputError, match="Новая обложка больше не хранится"):
-            book_service.update_book(db, 1, UpdateBookBody(commitCover=True))  # pyright: ignore[reportCallIssue]
+            book_service.update_book(db, 1, UpdateBookBody(coverTempId="abc123"))  # pyright: ignore[reportCallIssue]
 
 
 # ---------- T3: cover_service migration ----------

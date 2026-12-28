@@ -30,8 +30,7 @@ async function saveGroup(g: BookGroup, metadata: UploadMetadata): Promise<SaveOu
 }
 
 function deleteTemp(file: UploadEntry) {
-  if (file.status !== "ready") return;
-  deleteTempUpload(file.tempId).catch((err) => console.warn("Upload cleanup failed:", err));
+  if (file.status === "ready") void deleteTempUpload(file.tempId);
 }
 
 export function useUploadGroups() {

@@ -5,7 +5,6 @@
 # Staged imports для Tasks 3-9: `logging`/`shutil`/`patch` — rollback-тесты,
 # `TestClient` — custom no_raise клиент, `assert_error`/`connect_test_db` —
 # error-path и DB-ассерты. Plan 2026-04-24-book-format-staging.md.
-import glob
 import logging  # noqa: F401  # used in Task 5 caplog tests
 import os  # noqa: F401  # used in Task 4+ FS assertions
 import shutil
@@ -15,6 +14,7 @@ from unittest.mock import patch
 from fastapi.testclient import TestClient
 
 from tests._helpers import assert_error, assert_ok, connect_test_db
+from tests._helpers.covers import choose_cover
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "books"
 
@@ -30,7 +30,7 @@ def _upload_temp(admin_client: TestClient, filename: str) -> str:
 
 
 def test_update_book_no_op(admin_client):
-    """Защитный edge case: PUT без metadata/массивов/commitCover → 200 OK.
+    """Защитный edge case: PUT без metadata/массивов/coverTempId → 200 OK.
 
     Штатный клиентский Save всегда шлёт полные metadata (BookEditPage.handleSave),
     так что этот тест проверяет защитную ветку — не штатный flow.
@@ -119,7 +119,7 @@ def test_update_book_delete_nonexistent_format_idempotent(admin_client, caplog):
 
 
 def test_update_book_commit_cover_happy(admin_client, db):
-    """commitCover: true применяет pending cover, temp-cover удалён."""
+    """coverTempId применяет выбранную обложку, временный файл удалён."""
     test_data = os.environ["DATA_DIR"]
     before = assert_ok(admin_client.get("/api/books/2"))["book"]
     # Wire `coverPath` is the API URL `/api/covers/{id}?t=<updated_at>` —
@@ -127,14 +127,9 @@ def test_update_book_commit_cover_happy(admin_client, db):
     db_cover_before = db.execute("SELECT cover_path FROM books WHERE id=2").fetchone()[0]
     assert db_cover_before.endswith("/cover.jpg")
 
-    with open(FIXTURES / "../test_cover.png", "rb") as f:
-        upload = admin_client.post(
-            "/api/books/2/cover",
-            files={"file": ("new.png", f, "image/png")},
-        )
-    assert_ok(upload)
+    temp_id = choose_cover(admin_client, 2, (FIXTURES / "../test_cover.png").read_bytes(), "image/png")
 
-    resp = admin_client.put("/api/books/2", json={"commitCover": True})
+    resp = admin_client.put("/api/books/2", json={"coverTempId": temp_id})
     assert assert_ok(resp) == {"ok": True}
     db_cover_after = db.execute("SELECT cover_path FROM books WHERE id=2").fetchone()[0]
     assert db_cover_after.endswith("/cover.png")
@@ -144,9 +139,7 @@ def test_update_book_commit_cover_happy(admin_client, db):
     get_resp = admin_client.get("/api/covers/2", params={"full": 1})
     assert get_resp.status_code == 200
 
-    uploads_dir = os.path.join(test_data, "uploads")
-    temp_covers = glob.glob(os.path.join(uploads_dir, "2-cover.*"))
-    assert temp_covers == [], f"Temp cover должен быть удалён: {temp_covers}"
+    assert os.listdir(os.path.join(test_data, "uploads")) == []
 
 
 # ---------------------------------------------------------------------------
@@ -154,18 +147,16 @@ def test_update_book_commit_cover_happy(admin_client, db):
 # ---------------------------------------------------------------------------
 
 def test_update_book_combo(admin_client):
-    """Metadata + addFormats + deleteFormats + commitCover — всё применилось."""
+    """Metadata + addFormats + deleteFormats + coverTempId — всё применилось."""
     test_data = os.environ["DATA_DIR"]
     temp_id = _upload_temp(admin_client, "minimal.epub")
-
-    with open(FIXTURES / "../test_cover.png", "rb") as f:
-        admin_client.post("/api/books/1/cover", files={"file": ("new.png", f, "image/png")})
+    cover = choose_cover(admin_client, 1, (FIXTURES / "../test_cover.png").read_bytes(), "image/png")
 
     resp = admin_client.put("/api/books/1", json={
         "title": "Combo Title",
         "addFormats": [temp_id],
         "deleteFormats": ["FB2"],
-        "commitCover": True,
+        "coverTempId": cover,
     })
     assert_ok(resp)
 
@@ -246,7 +237,7 @@ def test_update_book_add_conflict_existing_format(admin_client):
 
 
 def test_update_book_commit_cover_without_pending(admin_client):
-    resp = admin_client.put("/api/books/1", json={"commitCover": True})
+    resp = admin_client.put("/api/books/1", json={"coverTempId": "abc123"})
     assert_error(resp, 400, message_matches="Новая обложка больше не хранится на сервере")
 
 
@@ -346,9 +337,9 @@ def test_old_files_endpoints_removed(admin_client):
 
 
 def test_old_cover_commit_endpoint_removed(admin_client):
-    """PUT /api/books/:id/cover → 404/405."""
-    resp = admin_client.put("/api/books/1/cover")
-    assert resp.status_code in (404, 405)
+    """PUT и DELETE /api/books/:id/cover → 404/405."""
+    for method in ("PUT", "DELETE"):
+        assert admin_client.request(method, "/api/books/1/cover").status_code in (404, 405)
 
 
 # ---------------------------------------------------------------------------

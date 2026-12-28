@@ -149,7 +149,7 @@ class TestBuildUploadResponseSeriesNumber:
         assert self._build(None) == ""
 
     def test_zero(self):
-        assert self._build(0.0) == ""
+        assert self._build(0.0) == "0"
 
     def test_integer(self):
         assert self._build(1.0) == "1"

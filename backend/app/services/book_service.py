@@ -255,30 +255,25 @@ def update_book(
 
     Ничего не возвращает: клиент получает {ok}, а свежий снимок детали едет
     всем в payload события bookUpdated.
-    Последовательность шагов — spec 2026-04-24-book-format-staging-design.md §5.
     """
     dal.require_book(db, book_id)
 
-    given = body.model_dump(exclude_unset=True, exclude={"add_formats", "delete_formats", "commit_cover"})
+    given = body.model_dump(exclude_unset=True, exclude={"add_formats", "delete_formats", "cover_temp_id"})
     add_formats = body.add_formats or []
     delete_formats = body.delete_formats or []
-
-    # Шаг 0: no-op guard.
-    if not given and not add_formats and not delete_formats and not body.commit_cover:
+    if not given and not add_formats and not delete_formats and not body.cover_temp_id:
         return
 
-    # Шаг 1: валидация и резолвы — до любых side effects.
     current_detail = get_book(db, book_id, user_id)
     data = prepare_fields(db, given)
     new_books = temp_books(add_formats)
     taken = taken_formats(db, book_id, new_books, freed=delete_formats)
     if taken:
         raise formats_taken_error(taken, can_be_deleted=True)
-    new_cover = temp_cover(str(book_id)) if body.commit_cover else None
+    new_cover = temp_cover(body.cover_temp_id) if body.cover_temp_id else None
     resolved_deletes = _resolve_delete_formats(db, book_id, delete_formats)
     metadata_changed_fields = _metadata_changed_fields(body, data, current_detail)
 
-    # Шаг 2: файлы, обложка и сведения.
     with change_folder(db, book_id) as folder:
         for file in resolved_deletes:
             folder.remove_book(file["file_path"])
@@ -289,8 +284,7 @@ def update_book(
         # Всегда: updated_at меняется и при правке одних файлов.
         dal.update_book(db, book_id, data)
 
-    # Шаг 3: временные файлы больше не нужны.
-    forget_temp_after_commit(db, [*add_formats, str(book_id)] if new_cover else add_formats)
+    forget_temp_after_commit(db, [*add_formats, body.cover_temp_id] if body.cover_temp_id else add_formats)
 
     changed_fields = _changed_book_fields(
         metadata_changed_fields,

@@ -132,6 +132,27 @@ describe("BookEditPage", () => {
     expect(putBody).toMatchObject({ isbn: "9780000000000" });
   });
 
+  it.each([[0, "0"], [1.5, "1.5"], [null, null]])("номер в серии %s уходит на сервер как написан", async (number, sent) => {
+    setupAllHandlers();
+    let putBody: Record<string, unknown> | undefined;
+    server.use(
+      http.get("/api/books/:id", () => HttpResponse.json({
+        book: { ...mockBookDetail, seriesNumber: number }, files: [], identifiers: [],
+      })),
+      http.put("/api/books/:id", async ({ request }) => {
+        putBody = await request.json() as Record<string, unknown>;
+        return HttpResponse.json({ ok: true });
+      }),
+    );
+    renderWithProviders(
+      <Routes><Route path="/book/:id/edit" element={<BookEditPage />} /><Route path="/book/:id" element={null} /></Routes>,
+      { initialEntries: ["/book/42/edit"] },
+    );
+    await userEvent.click(await screen.findByRole("button", { name: /сохранить/i }));
+    await waitFor(() => expect(putBody).toBeDefined());
+    expect(putBody!.seriesNumber).toBe(sent);
+  });
+
   it("reorder-only save: порядок авторов и жанров доезжает в тело PUT", async () => {
     setupAllHandlers();
     const original = {
