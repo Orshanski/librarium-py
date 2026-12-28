@@ -31,7 +31,7 @@ function UpdateBanner({ onReload }: Readonly<{ onReload: () => void }>) {
         justifyContent: "center",
         gap: 12,
         padding: "8px 16px",
-        backgroundColor: "rgba(249, 190, 3, 0.1)",
+        backgroundColor: colors.accentBg,
         borderBottom: `1px solid rgba(249, 190, 3, 0.2)`,
         fontSize: 13,
         color: colors.text,

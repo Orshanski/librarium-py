@@ -1,4 +1,4 @@
-import { buttonLook, colors } from "../../theme";
+import { buttonLook, goldNotice } from "../../theme";
 import type { UploadDuplicate } from "@/api/endpoints/upload";
 import type { UploadDuplicateAction } from "../upload-form.types";
 
@@ -15,7 +15,7 @@ export default function DuplicateActionPicker({ duplicate, duplicateAction, onAc
     cursor: "pointer",
   });
   return (
-    <div style={{ padding: "8px 12px", borderRadius: 6, backgroundColor: "rgba(249, 190, 3, 0.08)", border: "1px solid rgba(249, 190, 3, 0.2)", fontSize: 13, color: colors.accent, marginBottom: 8 }}>
+    <div style={{ ...goldNotice, marginBottom: 8 }}>
       <div style={{ marginBottom: 6 }}>
         Похожая книга: {duplicate.title} ({duplicate.authors.map((a) => a.name).join(", ")})
       </div>

@@ -1,4 +1,4 @@
-import { colors } from "../../theme";
+import { colors, goldNotice } from "../../theme";
 import type { BookGroup, UploadDuplicateAction } from "../upload-form.types";
 import UploadFileBadge from "./UploadFileBadge";
 import DuplicateActionPicker from "./DuplicateActionPicker";
@@ -74,12 +74,7 @@ export default function UploadGroupCard({
       )}
 
       {isMergeSource && (
-        <div style={{
-          padding: "8px 12px", borderRadius: 6,
-          background: "rgba(249, 190, 3, 0.08)",
-          border: "1px solid rgba(249, 190, 3, 0.2)",
-          fontSize: 13, color: colors.accent, marginBottom: 12,
-        }}>
+        <div style={{ ...goldNotice, marginBottom: 12 }}>
           Выберите карточку для объединения ↓
         </div>
       )}

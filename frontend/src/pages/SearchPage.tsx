@@ -109,7 +109,7 @@ function SearchResults() {
               >
                 <div
                   style={{ display: "flex", justifyContent: "space-between", padding: "10px 16px", borderRadius: 6, transition: "background 0.1s" }}
-                  onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = "rgba(255,255,255,0.04)")}
+                  onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = colors.pageRowHover)}
                   onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = "transparent")}
                 >
                   <span style={{ fontSize: 14, color: colors.text }}>{a.name}</span>
@@ -134,7 +134,7 @@ function SearchResults() {
               >
                 <div
                   style={{ padding: "10px 16px", borderRadius: 6, transition: "background 0.1s" }}
-                  onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = "rgba(255,255,255,0.04)")}
+                  onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = colors.pageRowHover)}
                   onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = "transparent")}
                 >
                   <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 16 }}>

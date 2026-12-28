@@ -1,4 +1,4 @@
-import { colors, fonts, pillLook } from "../../theme";
+import { colors, dialogSurface, fonts, pillLook } from "../../theme";
 import { MetadataSearchViewProps, metadataProviders } from "../metadata-search.types";
 import { coverProxyUrl } from "../../api/endpoints/metadata";
 
@@ -28,19 +28,16 @@ export default function DesktopMetadataSearch({
 
       <div
         style={{
+          ...dialogSurface,
           position: "fixed",
           top: "5vh",
           left: "50%",
           transform: "translateX(-50%)",
           width: 700,
           maxHeight: "90vh",
-          backgroundColor: colors.sidebar,
-          border: `1px solid ${colors.border}`,
-          borderRadius: 12,
           zIndex: 201,
           display: "flex",
           flexDirection: "column",
-          boxShadow: "0 16px 48px rgba(0, 0, 0, 0.5)",
         }}
       >
         <div
