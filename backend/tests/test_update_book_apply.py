@@ -220,14 +220,14 @@ def test_update_book_replace_format(admin_client):
 
 def test_update_book_add_invalid_tempid(admin_client):
     resp = admin_client.put("/api/books/1", json={"addFormats": ["doesnotexistab"]})
-    assert_error(resp, 400, message_matches="Temp file not found")
+    assert_error(resp, 400, message_matches="Файл больше не хранится на сервере")
 
 
 def test_update_book_add_duplicate_tempid(admin_client):
     """Один и тот же tempId дважды → 409."""
     temp_id = _upload_temp(admin_client, "minimal.epub")
     resp = admin_client.put("/api/books/1", json={"addFormats": [temp_id, temp_id]})
-    assert_error(resp, 409)
+    assert_error(resp, 409, message_matches="Один и тот же файл")
 
 
 def test_update_book_add_duplicate_format_via_two_tempids(admin_client):
@@ -235,19 +235,19 @@ def test_update_book_add_duplicate_format_via_two_tempids(admin_client):
     t1 = _upload_temp(admin_client, "minimal.epub")
     t2 = _upload_temp(admin_client, "minimal.epub")
     resp = admin_client.put("/api/books/1", json={"addFormats": [t1, t2]})
-    assert_error(resp, 409)
+    assert_error(resp, 409, message_matches="несколько файлов формата EPUB")
 
 
 def test_update_book_add_conflict_existing_format(admin_client):
     """FB2 уже в книге + addFormats: [tempId_fb2] без deleteFormats → 409 (early conflict check)."""
     temp_id = _upload_temp(admin_client, "minimal.fb2")
     resp = admin_client.put("/api/books/1", json={"addFormats": [temp_id]})
-    assert_error(resp, 409)
+    assert_error(resp, 409, message_matches="Формат FB2 уже есть")
 
 
 def test_update_book_commit_cover_without_pending(admin_client):
     resp = admin_client.put("/api/books/1", json={"commitCover": True})
-    assert_error(resp, 400, message_matches="No pending cover")
+    assert_error(resp, 400, message_matches="Новая обложка больше не хранится на сервере")
 
 
 def test_update_book_max_length_exceeded(admin_client):
@@ -475,3 +475,35 @@ def test_update_book_replace_format_add_fail_restores_original(admin_client):
 
     # temp файл сохранён для повтора.
     assert os.path.exists(os.path.join(test_data, "uploads", f"{temp_id}.fb2"))
+
+
+def test_failure_in_the_middle_of_replacing_can_be_repeated(admin_client):
+    """Замена FB2 удалась, EPUB не скопировался: прежний FB2 на месте, тот же запрос потом проходит.
+
+    Ловит перенос временных файлов вместо копирования и потерянный возврат заменённого файла."""
+    book_dir = Path(os.environ["DATA_DIR"]) / "library" / "1"
+    original = (book_dir / "book.fb2").read_bytes()
+    body = {
+        "deleteFormats": ["FB2"],
+        "addFormats": [_upload_temp(admin_client, "with-cover.fb2"), _upload_temp(admin_client, "minimal.epub")],
+    }
+
+    from app.main import app
+    no_raise = TestClient(app, raise_server_exceptions=False, cookies=admin_client.cookies)
+    no_raise.headers.update({"X-Requested-With": "XMLHttpRequest"})
+
+    copyfile = shutil.copyfile
+
+    def no_space_for_epub(src, dst):
+        if str(dst).endswith(".epub"):
+            raise OSError("disk full")
+        return copyfile(src, dst)
+
+    with patch("shutil.copyfile", side_effect=no_space_for_epub):
+        assert_error(no_raise.put("/api/books/1", json=body), 500)
+    assert (book_dir / "book.fb2").read_bytes() == original
+    assert not list(book_dir.glob("*.bak")) and not (book_dir / "book.epub").exists()
+
+    assert_ok(admin_client.put("/api/books/1", json=body))
+    assert (book_dir / "book.fb2").read_bytes() == (FIXTURES / "with-cover.fb2").read_bytes()
+    assert (book_dir / "book.epub").exists()

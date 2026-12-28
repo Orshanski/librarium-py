@@ -1,13 +1,18 @@
 """Unit-тесты для book_file_writer helpers."""
 import os
+from contextlib import ExitStack
 
 import pytest
 
-from app.exceptions import ConflictError, NotFoundError
+from app.exceptions import BadInputError
+from app.services import book_file_writer
 from app.services.book_file_writer import (
+    TempBook,
     book_dir_and_dst,
-    prepare_book_format_path,
+    place_books,
     register_and_linearize,
+    taken_formats,
+    temp_books,
 )
 
 
@@ -29,20 +34,33 @@ class TestBookDirAndDst:
         assert (tmp_path / "42" / "marker.txt").read_bytes() == b"preserved"
 
 
-class TestPrepareBookFormatPath:
-    def test_missing_book_raises_not_found(self, db):
-        with pytest.raises(NotFoundError, match="Book not found"):
-            prepare_book_format_path(db, book_id=999999, fmt="FB2", ext="fb2")
+class TestTakenFormats:
+    """Baseline: у книги 1 есть FB2 и нет EPUB (см. seed.py)."""
+    BOOKS = [TempBook("a.fb2", "fb2"), TempBook("a.epub", "epub")]
 
-    def test_duplicate_format_raises_conflict(self, db):
-        # Baseline: book 1 имеет FB2 (см. seed.py).
-        with pytest.raises(ConflictError, match="Формат FB2 уже есть"):
-            prepare_book_format_path(db, book_id=1, fmt="FB2", ext="fb2")
+    def test_only_formats_of_the_book(self, db):
+        assert taken_formats(db, 1, self.BOOKS) == ["FB2"]
 
-    def test_happy_returns_dst(self, db):
-        # Book 1 имеет FB2, но не EPUB — новая регистрация должна пройти guard.
-        dst = prepare_book_format_path(db, book_id=1, fmt="EPUB", ext="epub")
-        assert dst.endswith("1/book.epub")
+    def test_format_being_deleted_is_free(self, db):
+        assert taken_formats(db, 1, self.BOOKS, freed=["FB2"]) == []
+
+
+class TestTempBooks:
+    def test_file_outside_uploads_is_refused(self, monkeypatch):
+        monkeypatch.setattr(book_file_writer, "find_temp_file", lambda _temp_id: "../evil.epub")
+        with pytest.raises(BadInputError, match="Path escapes allowed root"):
+            temp_books(["badtemp"])
+
+
+class TestPlaceBooks:
+    def test_destination_outside_library_is_refused(self, db, monkeypatch, tmp_path):
+        src = tmp_path / "safe.epub"
+        src.write_bytes(b"epub")
+        outside = tmp_path / "book.epub"
+        monkeypatch.setattr(book_file_writer, "book_dir_and_dst", lambda _book_id, _ext: (str(tmp_path), str(outside)))
+        with pytest.raises(BadInputError, match="Path escapes allowed root"), ExitStack() as stack:
+            place_books(db, 1, [TempBook(str(src), "epub")], stack)
+        assert not outside.exists()
 
 
 class TestRegisterAndLinearize:

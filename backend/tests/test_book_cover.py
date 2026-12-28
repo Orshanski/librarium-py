@@ -13,6 +13,7 @@ from tests._helpers.images import make_jpeg
 RED = make_jpeg(color="red")
 BLUE = make_jpeg(color="blue")
 NEW = make_jpeg(color="green")
+UNRECOGNIZED = "не картинка".encode()
 
 PICTURES = (
     '<item id="a" href="a.jpg" media-type="image/jpeg"/>'
@@ -120,6 +121,24 @@ class TestEpubLeadingPicture:
         assert _epub_cover(self._book(tmp_path, before + '<img src="a.jpg"/>')) is None
 
 
+class TestUnrecognizedPicture:
+    """Правило выбирает картинку, не глядя в неё: не распознана — обложки нет, следующая не ищется."""
+
+    def test_epub(self, tmp_path):
+        manifest = PAGE_1 + PICTURES.replace('id="b"', 'id="b" properties="cover-image"')
+        files = {"a.jpg": RED, "b.jpg": UNRECOGNIZED, "p1.xhtml": page('<img src="a.jpg"/>')}
+        meta = parse_book(str(make_epub(tmp_path / "b.epub", files, manifest, SPINE_1)), "epub")
+        assert (meta.cover_data, meta.cover_ext) == (None, None)
+
+    def test_fb2(self, tmp_path):
+        book = make_fb2(
+            tmp_path / "b.fb2", '<section><image l:href="#a"/><p>Т</p></section>', {"a": RED, "b": UNRECOGNIZED},
+            coverpage='<coverpage><image l:href="#b"/></coverpage>',
+        )
+        meta = parse_book(str(book), "fb2")
+        assert (meta.cover_data, meta.cover_ext) == (None, None)
+
+
 class TestSvgCover:
     ITEM = '<item id="s" href="img/cover.svg" media-type="image/svg+xml" properties="cover-image"/>'
 
@@ -144,6 +163,17 @@ class TestSvgCover:
             '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 20 20">'
             '<image width="20" height="20" xlink:href="../a.jpg"/></svg>',
             {"a.jpg": RED},
+        )
+        assert meta.cover_data is not None
+        r, g, b = _pixel(meta.cover_data, 0.5, 0.5)
+        assert r > 200 and g < 60 and b < 60
+
+    def test_unrecognized_picture_does_not_spoil_the_drawing(self, tmp_path):
+        meta = self._cover(
+            tmp_path,
+            '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 20 20">'
+            '<rect width="20" height="20" fill="#f00"/><image width="20" height="20" xlink:href="../a.jpg"/></svg>',
+            {"a.jpg": UNRECOGNIZED},
         )
         assert meta.cover_data is not None
         r, g, b = _pixel(meta.cover_data, 0.5, 0.5)

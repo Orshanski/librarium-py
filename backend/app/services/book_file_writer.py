@@ -1,21 +1,21 @@
-"""Helpers для записи формата книги в library-каталог.
+"""Загруженные файлы — в книгу: общее для новой книги, добавления форматов и правки.
 
-Используется тремя call sites:
-- book_service.update_book шаг 3 (file via shutil.copyfile из UPLOADS_DIR)
-- upload_service.add_formats (файлы из temp)
-- upload_service.create_book (новая книга из temp + опционально cover)
-
-Функции оставлены узкими: guards + path build, либо linearize + DAL. Rollback
-FS-операций — ответственность caller'а (через fs_utils context managers или
-ручной copied_dsts-cleanup в book_service.update_book).
+Порядок у всех один: `temp_books` находит файлы, `place_books` копирует их, `forget_temp_after_commit`
+удаляет временные, когда книга записана.
 """
 import os
 import sqlite3
+from collections.abc import Iterable
+from contextlib import ExitStack
+from dataclasses import dataclass
 
-from ..config import LIBRARY_DIR, db_path_for
+from ..config import LIBRARY_DIR, UPLOADS_DIR, db_path_for
 from ..dal import books as dal
+from ..database import add_after_commit_hook
 from ..exceptions import BadInputError, ConflictError, NotFoundError
+from ..fs_utils import assert_within, copy_with_rollback
 from ..pdf_linearize import linearize_pdf_in_place
+from .temp_cleanup import cleanup_temp_session, find_temp_file
 
 # Финальная защита от path-traversal: ext попадает в os.path.join() и любая
 # не-whitelisted строка (`../`, `/`, символы-разделители) даст путь за пределы
@@ -43,22 +43,71 @@ def book_dir_and_dst(book_id: int, ext: str) -> tuple[str, str]:
     return book_dir, dst
 
 
-def prepare_book_format_path(
-    db: sqlite3.Connection, book_id: int, fmt: str, ext: str
-) -> str:
-    """Проверить существование книги и уникальность формата, создать каталог,
-    вернуть dst-путь.
+@dataclass(frozen=True)
+class TempBook:
+    """Загруженный файл книги, ещё не попавший в неё."""
+    path: str
+    ext: str
 
-    Raises:
-        NotFoundError: если книга не существует.
-        ConflictError: если формат уже зарегистрирован у этой книги.
-    """
+    @property
+    def format(self) -> str:
+        return self.ext.upper()
+
+
+def require_stored(temp_file: str | None) -> str:
+    if temp_file is None:
+        raise BadInputError("Файл больше не хранится на сервере, загрузите его заново")
+    return temp_file
+
+
+def temp_books(temp_ids: list[str]) -> list[TempBook]:
+    """Загруженные файлы по их номерам; в одну книгу — не больше одного файла каждого формата."""
+    if len(set(temp_ids)) != len(temp_ids):
+        raise ConflictError("Один и тот же файл выбран несколько раз")
+    books: list[TempBook] = []
+    for temp_id in temp_ids:
+        name = require_stored(find_temp_file(temp_id))
+        books.append(TempBook(assert_within(UPLOADS_DIR, UPLOADS_DIR / name), name.rsplit(".", 1)[-1].lower()))
+    formats = [book.format for book in books]
+    repeated = next((fmt for fmt in formats if formats.count(fmt) > 1), None)
+    if repeated:
+        raise ConflictError(f"Выбрано несколько файлов формата {repeated}, а в книге может быть только один")
+    return books
+
+
+def require_book(db: sqlite3.Connection, book_id: int) -> None:
     if not dal.book_exists(db, book_id):
-        raise NotFoundError("Book not found")
-    if dal.book_file_exists(db, book_id, fmt):
-        raise ConflictError(f"Формат {fmt} уже есть")
-    _, dst = book_dir_and_dst(book_id, ext)
-    return dst
+        raise NotFoundError("Этой книги больше нет в библиотеке")
+
+
+def taken_formats(
+    db: sqlite3.Connection, book_id: int, books: list[TempBook], freed: Iterable[str] = (),
+) -> list[str]:
+    """Форматы файлов `books`, которые у книги уже есть; `freed` — форматы, которые из неё удаляются."""
+    taken = {file["format"] for file in dal.get_book_files(db, book_id)} - set(freed)
+    return [book.format for book in books if book.format in taken]
+
+
+def formats_taken_error(formats: list[str]) -> ConflictError:
+    label = "Формат" if len(formats) == 1 else "Форматы"
+    return ConflictError(f"{label} {', '.join(formats)} уже есть")
+
+
+def place_books(db: sqlite3.Connection, book_id: int, books: list[TempBook], stack: ExitStack) -> None:
+    """Скопировать файлы в книгу; откат копий — на `stack`. Временные файлы остаются: они нужны для повтора."""
+    for book in books:
+        dst = assert_within(LIBRARY_DIR, book_dir_and_dst(book_id, book.ext)[1])
+        stack.enter_context(copy_with_rollback(book.path, dst))
+        register_and_linearize(db, book_id, dst, book.ext)
+
+
+def forget_temp_after_commit(db: sqlite3.Connection, temp_ids: list[str]) -> None:
+    def forget() -> None:
+        for temp_id in temp_ids:
+            cleanup_temp_session(temp_id)
+
+    if not add_after_commit_hook(db, forget):
+        forget()
 
 
 def register_and_linearize(

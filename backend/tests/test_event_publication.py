@@ -488,15 +488,14 @@ def test_add_format_publishes_files_change(admin_client, captured_domain_events)
 
     assert_ok(admin_client.post("/api/books/1/add-format", json={"tempIds": [temp_id]}))
 
-    assert captured_domain_events == [
-        {
-            "scope": {"kind": "library"},
-            "event": {
-                "type": "bookUpdated",
-                "payload": {"book": {"id": 1}, "changedFields": ["files"]},
-            },
-        }
-    ]
+    [published] = captured_domain_events
+    assert published["scope"] == {"kind": "library"}
+    assert published["event"]["type"] == "bookUpdated"
+    payload = published["event"]["payload"]
+    assert payload["changedFields"] == ["files"]
+    assert payload["book"]["id"] == 1
+    assert "rating" not in payload["book"]
+    assert sorted(f["format"] for f in payload["detail"]["files"]) == ["EPUB", "FB2"]
 
 
 def test_invalid_add_format_publishes_nothing(admin_client, captured_domain_events):

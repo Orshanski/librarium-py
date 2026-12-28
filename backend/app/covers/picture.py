@@ -33,18 +33,19 @@ def stored_cover(data: bytes, media_type: str, linked: LinkedFile) -> tuple[byte
     if media_type == SVG_MEDIA_TYPE or b"<svg" in data[:1024]:
         drawn = _rasterize(data, linked)
         return (drawn, "jpg") if drawn else (None, None)
+    return _shown_everywhere(data) or (None, None)
+
+
+def _shown_everywhere(data: bytes) -> tuple[bytes, str] | None:
+    """Картинка в виде, который показывает любой браузер, и её расширение; None — не распознана."""
     try:
-        return _shown_everywhere(data)
-    except (OSError, Image.DecompressionBombError):
-        return data, MEDIA_TYPE_TO_EXT.get(media_type, "jpg")
-
-
-def _shown_everywhere(data: bytes) -> tuple[bytes, str]:
-    """Картинка в виде, который показывает любой браузер, и её расширение."""
-    with Image.open(BytesIO(data)) as image:
-        # MPO — JPEG с дополнительными кадрами, так пишут некоторые камеры.
-        ext = "jpg" if image.format == "MPO" else MEDIA_TYPE_TO_EXT.get(image.get_format_mimetype() or "")
-    return (data, ext) if ext else (to_jpeg(data), "jpg")
+        with Image.open(BytesIO(data)) as image:
+            # MPO — JPEG с дополнительными кадрами, так пишут некоторые камеры.
+            ext = "jpg" if image.format == "MPO" else MEDIA_TYPE_TO_EXT.get(image.get_format_mimetype() or "")
+        return (data, ext) if ext else (to_jpeg(data), "jpg")
+    except (OSError, Image.DecompressionBombError) as e:
+        log.warning("Cannot read cover picture: %s", safe_log(e))
+        return None
 
 
 def to_jpeg(image_bytes: bytes) -> bytes:
@@ -79,8 +80,9 @@ def _inline_pictures(root: etree._Element, linked: LinkedFile) -> None:
             if etree.QName(key).localname != "href" or address.startswith("data:"):
                 continue
             content = linked(address)
-            if content is None:
+            shown = _shown_everywhere(content) if content is not None else None
+            if shown is None:
                 del image.attrib[key]
                 continue
-            data, ext = _shown_everywhere(content)
+            data, ext = shown
             image.set(key, f"data:{COVER_MEDIA_TYPES[ext]};base64,{base64.b64encode(data).decode('ascii')}")

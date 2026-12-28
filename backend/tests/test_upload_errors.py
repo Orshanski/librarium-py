@@ -12,7 +12,7 @@ FIXTURES = Path(__file__).resolve().parent / "fixtures" / "books"
 def test_unsupported_format_is_400(admin_client):
     resp = admin_client.post("/api/upload",
                              files={"file": ("test.txt", b"hello", "application/octet-stream")})
-    assert_error(resp, 400, message_matches="unsupported format")
+    assert_error(resp, 400, message_matches="не поддерживается")
 
 
 def test_zip_without_books_is_400(admin_client):

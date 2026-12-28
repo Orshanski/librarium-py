@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 from unittest.mock import patch
 
+import pytest
 from starlette.testclient import TestClient
 
 from tests._helpers import assert_error, assert_ok, count_rows
@@ -73,7 +74,16 @@ def test_failed_save_leaves_nothing_and_can_be_repeated(admin_client, db_test, t
 
 def test_expired_file_is_explained(admin_client):
     body = {"tempIds": ["gone1234"], "coverTempId": None, "metadata": METADATA}
-    assert_error(admin_client.post("/api/books/create", json=body), 400, message_matches="загрузите книгу заново")
+    assert_error(admin_client.post("/api/books/create", json=body), 400, message_matches="загрузите его заново")
+
+
+@pytest.mark.parametrize("address", ["/api/books/1/add-format", "/api/books/create"])
+def test_two_files_of_one_format_are_not_called_existing(admin_client, tmp_path, address):
+    epub = _epub_with_cover(tmp_path)
+    body: dict = {"tempIds": [_upload(admin_client, epub)["tempId"], _upload(admin_client, epub)["tempId"]]}
+    if address.endswith("create"):
+        body["metadata"] = METADATA
+    assert_error(admin_client.post(address, json=body), 409, message_matches="несколько файлов формата EPUB")
 
 
 def test_new_format_is_added_and_existing_one_skipped(admin_client, tmp_path):

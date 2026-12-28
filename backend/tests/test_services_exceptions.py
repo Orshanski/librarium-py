@@ -125,7 +125,7 @@ class TestBookServiceGetBook:
 
 class TestBookServiceUpdateBook:
     def test_missing_book_raises_not_found(self, db):
-        with pytest.raises(NotFoundError, match="Book not found"):
+        with pytest.raises(NotFoundError, match="больше нет в библиотеке"):
             book_service.update_book(db, 999999, UpdateBookBody(title="whatever"))
 
     def test_update_existing_book_without_resolves(self, db):
@@ -187,59 +187,18 @@ class TestBookServiceUpdateBook:
         ).fetchall()]
         assert "FB2" not in formats
 
-    def test_update_rejects_restore_path_outside_library(self, db, tmp_path):
+    def test_update_rejects_restore_path_outside_library(self, tmp_path):
         outside_bak = tmp_path / "book.fb2.bak"
         outside_bak.write_bytes(b"not a library backup")
 
         with pytest.raises(BadInputError, match="Path escapes allowed root"):
-            book_service._apply_add_formats(  # pyright: ignore[reportPrivateUsage]
-                db,
-                1,
-                [("missing-temp", "/does/not/exist.epub", "EPUB", "epub")],
+            with book_service._restored_on_failure(  # pyright: ignore[reportPrivateUsage]
                 [(str(tmp_path / "book.fb2"), str(outside_bak))],
-            )
-
-    def test_update_rejects_add_format_source_outside_uploads(self, monkeypatch):
-        monkeypatch.setattr(book_service, "find_temp_file", lambda _tid: "../evil.epub")
-
-        with pytest.raises(BadInputError, match="Path escapes allowed root"):
-            book_service._resolve_add_formats(["badtemp"])  # pyright: ignore[reportPrivateUsage]
-
-    def test_update_rejects_add_format_destination_outside_library(
-        self,
-        db,
-        monkeypatch,
-        tmp_path,
-    ):
-        from app.config import UPLOADS_DIR
-
-        src = UPLOADS_DIR / "safe.epub"
-        src.write_bytes(b"epub")
-        outside_dst = tmp_path / "book.epub"
-        monkeypatch.setattr(
-            book_service,
-            "prepare_book_format_path",
-            lambda _db, _book_id, _fmt, _ext: str(outside_dst),
-        )
-
-        try:
-            with pytest.raises(BadInputError, match="Path escapes allowed root"):
-                book_service._apply_add_formats(  # pyright: ignore[reportPrivateUsage]
-                    db,
-                    1,
-                    [("safe", str(src), "EPUB", "epub")],
-                    [],
-                )
-        finally:
-            if src.exists():
-                src.unlink()
-
-    def test_library_path_rejects_path_outside_library(self, tmp_path):
-        with pytest.raises(BadInputError, match="Path escapes allowed root"):
-            book_service._library_path(tmp_path / "book.fb2")  # pyright: ignore[reportPrivateUsage]
+            ):
+                raise OSError("disk full")
 
     def test_update_commit_cover_without_pending_raises(self, db):
-        with pytest.raises(BadInputError, match="No pending cover"):
+        with pytest.raises(BadInputError, match="Новая обложка больше не хранится"):
             book_service.update_book(db, 1, UpdateBookBody(commitCover=True))  # pyright: ignore[reportCallIssue]
 
 

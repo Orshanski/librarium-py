@@ -1,6 +1,7 @@
 from pathlib import Path
 
 from app.parsers import parse_book
+from tests._helpers.images import make_jpeg, make_png
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "books"
 
@@ -408,7 +409,7 @@ class TestFb2FieldExtractors:
     # --- cover ---
 
     def test_fb2_cover_ns_binary(self):
-        img_bytes = b"\xff\xd8\xff\xe0JFIF"
+        img_bytes = make_jpeg()
         b64 = base64.b64encode(img_bytes).decode("ascii")
         tree = _build_fb2(
             title_info='<coverpage><image l:href="#c1"/></coverpage>',
@@ -419,7 +420,7 @@ class TestFb2FieldExtractors:
         assert ext == "jpg"
 
     def test_fb2_cover_no_ns_binary_fallback(self):
-        img_bytes = b"\xff\xd8\xff\xe0JFIF"
+        img_bytes = make_jpeg()
         b64 = base64.b64encode(img_bytes).decode("ascii")
         # binary без FB2-namespace — попадёт в no-ns fallback ветку
         tree = _build_fb2(
@@ -431,7 +432,7 @@ class TestFb2FieldExtractors:
         assert ext == "jpg"
 
     def test_fb2_cover_png(self):
-        img_bytes = b"\x89PNG\r\n"
+        img_bytes = make_png()
         b64 = base64.b64encode(img_bytes).decode("ascii")
         tree = _build_fb2(
             title_info='<coverpage><image l:href="#cpng"/></coverpage>',
@@ -441,16 +442,14 @@ class TestFb2FieldExtractors:
         assert data == img_bytes
         assert ext == "png"
 
-    def test_fb2_cover_unknown_content_type(self):
+    def test_fb2_cover_unrecognized_picture(self):
         img_bytes = b"TIFF_DATA"
         b64 = base64.b64encode(img_bytes).decode("ascii")
         tree = _build_fb2(
             title_info='<coverpage><image l:href="#ctiff"/></coverpage>',
             binaries='<binary xmlns="http://www.gribuser.ru/xml/fictionbook/2.0" id="ctiff" content-type="image/tiff">' + b64 + '</binary>',
         )
-        data, ext = fb2_extract_cover(tree)
-        assert data == img_bytes
-        assert ext == "jpg"
+        assert fb2_extract_cover(tree) == (None, None)
 
     def test_fb2_cover_missing_coverpage(self):
         tree = _build_fb2()

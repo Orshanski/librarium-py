@@ -36,7 +36,7 @@ async def upload_file(
     ext = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
 
     if ext not in BOOK_EXTENSIONS and ext != "zip":
-        raise BadInputError(f"Unsupported format: {ext}")
+        raise BadInputError("Формат файла не поддерживается, нужен FB2, EPUB, PDF или ZIP")
 
     # Check size before reading into memory
     file.file.seek(0, 2)

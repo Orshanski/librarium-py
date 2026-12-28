@@ -26,7 +26,7 @@ def test_reader_cannot_delete_book(reader_client):
 
 def test_update_nonexistent_book_is_404(admin_client):
     assert_error(admin_client.put("/api/books/999999", json={"title": "X"}),
-                 404, message_matches="not found")
+                 404, message_matches="больше нет в библиотеке")
 
 
 def test_delete_nonexistent_book_is_404(admin_client):
