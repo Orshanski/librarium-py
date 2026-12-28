@@ -51,6 +51,72 @@ describe("листание и смена главы", () => {
     });
   }
 
+  const chapter = () => paginator.getContents()[0].index;
+  const finished = (jump: Promise<unknown>) =>
+    Promise.race([jump.then(() => true), settle(800).then(() => false)]);
+
+  // «Страницы» зелёные и до правки; ловят край книги, потерянный при сведении режимов.
+  describe.each(["scrolled", "paginated"] as const)("край книги, %s", (flow) => {
+    beforeEach(() => open(flow));
+    const step = (dir: number) => (dir < 0 ? paginator.prev() : paginator.next());
+
+    it.each([
+      ["в начале", -1, 0, undefined],
+      ["в конце", 1, 2, undefined],
+      ["в начале, перед ним глава linear=no", -1, 1, 0],
+      ["в конце, за ним глава linear=no", 1, 1, 2],
+    ])("лишний шаг %s ничего не делает, движок отвечает дальше", async (_, dir, index, skipped) => {
+      if (skipped != null) book.sections[skipped].linear = "no";
+      await paginator.goTo({ index, anchor: dir < 0 ? 0 : 1 });
+      if (flow === "scrolled" && dir > 0) layout.scrollTo(1200);
+      await settle();
+      const edge = layout.offset();
+      loaded.length = 0;
+      reasons.length = 0;
+
+      await step(dir);
+      await step(dir);
+      expect(layout.offset()).toBe(edge);
+      expect(loaded).toEqual([]);
+      expect(reasons).toEqual([]);
+
+      await step(-dir);
+      expect(layout.offset()).not.toBe(edge);
+      expect(chapter()).toBe(index);
+      const other = index === 1 ? 2 - skipped! : 1;
+      expect(await finished(paginator.goTo({ index: other, anchor: 0 }))).toBe(true);
+      expect(chapter()).toBe(other);
+    });
+  });
+
+  // Зелёный и до правки; ловит версию, которая в «Скролле» считает краем книги предпоследний экран.
+  it.each([
+    ["последний шаг вперёд", 2, 900, 1200, () => paginator.next()],
+    ["последний шаг назад", 0, 300, 0, () => paginator.prev()],
+  ])("«Скролл»: %s доводит до самого края книги", async (_, index, from, edge, step) => {
+    await open("scrolled");
+    await paginator.goTo({ index, anchor: 0 });
+    layout.scrollTo(from);
+    await settle();
+    await step();
+
+    expect(layout.offset()).toBe(edge);
+    expect(chapter()).toBe(index);
+  });
+
+  it("ошибка внутри шага не оставляет движок занятым", async () => {
+    await open("scrolled");
+    layout.scrollTo(1200);
+    await settle();
+    book.sections[1].load = () => Promise.resolve(42 as unknown as string);
+    await expect(paginator.next()).rejects.toThrow("is not string");
+
+    expect(await finished(paginator.goTo({ index: 2, anchor: 0 }))).toBe(true);
+    expect(chapter()).toBe(2);
+    await paginator.next();
+    expect(layout.offset()).toBe(600);
+  });
+
   describe("«Скролл»", () => {
     beforeEach(() => open("scrolled"));
 
@@ -166,10 +232,6 @@ describe("листание и смена главы", () => {
 
   describe("глава грузится", () => {
     beforeEach(() => open("paginated"));
-
-    const chapter = () => paginator.getContents()[0].index;
-    const finished = (jump: Promise<unknown>) =>
-      Promise.race([jump.then(() => true), settle(800).then(() => false)]);
 
     /** После загрузки всё работает: палец и шаг листают по странице. */
     async function expectPagesTurn() {
@@ -309,7 +371,7 @@ describe("листание и смена главы", () => {
       expect(layout.offset()).toBe(800);
     });
 
-    // Первый случай зелёный и до правки. Ловят загрузку, которая после отказа числится идущей.
+    // Оба зелёные и до правки. Ловят загрузку, которая после отказа числится идущей.
     it.each([
       ["файла нет",() => Promise.reject(new Error("нет файла"))],
       ["вместо адреса пришло не то", () => Promise.resolve(42 as unknown as string)],

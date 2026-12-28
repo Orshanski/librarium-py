@@ -1255,23 +1255,17 @@ export class Paginator extends HTMLElement {
     }
     #scrollPrev(distance) {
         if (!this.#view) return true
-        if (this.scrolled) {
-            if (this.start > 0) return this.#scrollTo(
-                Math.max(0, this.start - (distance ?? this.size)), 'page', true)
-            return true
-        }
+        if (this.scrolled && this.start > 0) return this.#scrollTo(
+            Math.max(0, this.start - (distance ?? this.size)), 'page', true)
         if (this.atStart) return
-        return this.#turnToPage(this.page - 1, 'page')
+        return this.scrolled || this.#turnToPage(this.page - 1, 'page')
     }
     #scrollNext(distance) {
         if (!this.#view) return true
-        if (this.scrolled) {
-            if (this.viewSize - this.end > 2) return this.#scrollTo(
-                Math.min(this.viewSize, distance ? this.start + distance : this.end), 'page', true)
-            return true
-        }
+        if (this.scrolled && this.viewSize - this.end > 2) return this.#scrollTo(
+            Math.min(this.viewSize, distance ? this.start + distance : this.end), 'page', true)
         if (this.atEnd) return
-        return this.#turnToPage(this.page + 1, 'page')
+        return this.scrolled || this.#turnToPage(this.page + 1, 'page')
     }
     get atStart() {
         return this.#adjacentIndex(-1) == null && this.page <= 1
@@ -1292,11 +1286,14 @@ export class Paginator extends HTMLElement {
     async #turnPage(dir, distance) {
         if (this.#locked) return
         this.#locked = true
-        while (this.#loading) await this.#loading
-        const shouldGo = await (dir < 0 ? this.#scrollPrev(distance) : this.#scrollNext(distance))
-        if (shouldGo) await this.#goToAdjacent(dir)
-        if (shouldGo || !this.hasAttribute('animated')) await wait(100)
-        this.#locked = false
+        try {
+            while (this.#loading) await this.#loading
+            const shouldGo = await (dir < 0 ? this.#scrollPrev(distance) : this.#scrollNext(distance))
+            if (shouldGo) await this.#goToAdjacent(dir)
+            if (shouldGo || !this.hasAttribute('animated')) await wait(100)
+        } finally {
+            this.#locked = false
+        }
     }
     prev(distance) {
         return this.#turnPage(-1, distance)

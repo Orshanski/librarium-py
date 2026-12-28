@@ -23,7 +23,9 @@ export const settle = (ms = 320) => new Promise<void>((resolve) => { setTimeout(
 
 /** `firstCfi` — собственный адрес первого раздела; у обложки это `__cover__`. */
 export function makeTestBook(firstCfi?: string) {
-  const section = (id: string, cfi?: string) => ({ id, cfi, size: 1000, load: async () => "about:blank" });
+  const section = (id: string, cfi?: string): {
+    id: string; cfi?: string; size: number; linear?: string; load: () => Promise<string>;
+  } => ({ id, cfi, size: 1000, load: async () => "about:blank" });
   return {
     dir: "ltr",
     sections: SECTIONS.map((id, index) => section(id, index === 0 ? firstCfi : undefined)),
