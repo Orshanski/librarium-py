@@ -7,6 +7,7 @@ UPLOAD_EXTENSIONS = (*BOOK_EXTENSIONS, "zip")
 
 
 def file_extension(filename: str) -> str:
+    """Расширение без точки; на страницах то же отвечает `utils/upload-formats.ts`."""
     return os.path.splitext(filename)[1][1:].lower()
 
 

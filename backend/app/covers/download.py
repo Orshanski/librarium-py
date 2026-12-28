@@ -7,7 +7,7 @@ import httpx
 
 from ..config import MAX_COVER_SIZE
 from ..exceptions import BadInputError, ForbiddenError, UpstreamError
-from ..file_size import format_size
+from ..file_size import too_large
 from ..logging_utils import safe as safe_log
 from ..ssrf import is_safe_url
 from .picture import picture_type
@@ -64,14 +64,10 @@ def _picture(response: httpx.Response) -> tuple[bytes, str]:
         raise BadInputError("Response is not an image")
     declared = response.headers.get("content-length", "")
     if declared.isdigit() and int(declared) > MAX_COVER_SIZE:
-        raise _too_large()
+        raise too_large("Файл обложки", int(declared), MAX_COVER_SIZE)
     content = bytearray()
     for chunk in response.iter_bytes():
         content += chunk
         if len(content) > MAX_COVER_SIZE:
-            raise _too_large()
+            raise too_large("Файл обложки", None, MAX_COVER_SIZE)
     return bytes(content), media_type
-
-
-def _too_large() -> BadInputError:
-    return BadInputError(f"Файл обложки слишком большой, можно не больше {format_size(MAX_COVER_SIZE)}")

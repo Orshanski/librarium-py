@@ -19,10 +19,14 @@ from ..logging_utils import safe as safe_log
 log = logging.getLogger("librarium.services.book_folder")
 
 _LIBRARY_ROOT = os.path.realpath(str(LIBRARY_DIR))
-_LIBRARY_ROOT_PREFIX = _LIBRARY_ROOT + os.sep
+LIBRARY_ROOT_PREFIX = _LIBRARY_ROOT + os.sep
 
 Write = Callable[[str], object]
 """Записывает файл целиком по данному пути."""
+
+
+def book_dir(book_id: int) -> str:
+    return os.path.join(_LIBRARY_ROOT, str(int(book_id)))
 
 
 @dataclass(frozen=True)
@@ -40,7 +44,7 @@ class FolderChange:
 
     def __init__(self, book_id: int) -> None:
         self.book_id = int(book_id)
-        self._dir = os.path.join(_LIBRARY_ROOT, str(self.book_id))
+        self._dir = book_dir(self.book_id)
         self._dir_is_new = not os.path.isdir(self._dir)
         # У каждого изменения имена свои: копию, оставшуюся от прерванного, следующее не тронет.
         self._mark = uuid.uuid4().hex
@@ -142,8 +146,8 @@ def change_folder(db: sqlite3.Connection, book_id: int) -> Generator[FolderChang
 
 
 def delete_folder(book_id: int) -> None:
-    path = os.path.normpath(os.path.join(_LIBRARY_ROOT, str(int(book_id))))
-    if not path.startswith(_LIBRARY_ROOT_PREFIX):
+    path = os.path.normpath(book_dir(book_id))
+    if not path.startswith(LIBRARY_ROOT_PREFIX):
         raise BadInputError(f"Path escapes allowed root: {path}")
     if os.path.isdir(path):
         shutil.rmtree(path)
@@ -170,20 +174,20 @@ def _quietly(action: Callable[..., object], *args: str) -> None:
 
 def _copy(source: str, target: str) -> None:
     source, target = os.path.normpath(source), os.path.normpath(target)
-    if not source.startswith(_LIBRARY_ROOT_PREFIX) or not target.startswith(_LIBRARY_ROOT_PREFIX):
+    if not source.startswith(LIBRARY_ROOT_PREFIX) or not target.startswith(LIBRARY_ROOT_PREFIX):
         raise BadInputError(f"Path escapes allowed root: {target}")
     shutil.copy2(source, target)
 
 
 def _replace(source: str, target: str) -> None:
     source, target = os.path.normpath(source), os.path.normpath(target)
-    if not source.startswith(_LIBRARY_ROOT_PREFIX) or not target.startswith(_LIBRARY_ROOT_PREFIX):
+    if not source.startswith(LIBRARY_ROOT_PREFIX) or not target.startswith(LIBRARY_ROOT_PREFIX):
         raise BadInputError(f"Path escapes allowed root: {target}")
     os.replace(source, target)
 
 
 def _remove(path: str) -> None:
     path = os.path.normpath(path)
-    if not path.startswith(_LIBRARY_ROOT_PREFIX):
+    if not path.startswith(LIBRARY_ROOT_PREFIX):
         raise BadInputError(f"Path escapes allowed root: {path}")
     Path(path).unlink(missing_ok=True)

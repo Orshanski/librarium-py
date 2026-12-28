@@ -1,7 +1,8 @@
-/** Расширение строчными буквами, без точки; пусто — у имени его нет. */
+/** Расширение строчными буквами, без точки; пусто — его нет, как у «.fb2». На сервере то же отвечает `book_formats.file_extension`. */
 export function fileExtension(name: string): string {
-  const dot = name.lastIndexOf(".");
-  return dot < 0 ? "" : name.slice(dot + 1).toLowerCase();
+  const visible = name.replace(/^\.+/, "");
+  const dot = visible.lastIndexOf(".");
+  return dot < 0 ? "" : visible.slice(dot + 1).toLowerCase();
 }
 
 /** «FB2, EPUB, PDF или ZIP»; на сервере то же пишет `book_formats.format_names`. */

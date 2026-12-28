@@ -16,5 +16,7 @@ def _round_half_up(size: int, unit: int) -> int:
     return (2 * size + unit) // (2 * unit)
 
 
-def too_large(what: str, size: int, limit: int) -> BadInputError:
-    return BadInputError(f"{what} слишком большой: {format_size(size)}, можно не больше {format_size(limit)}")
+def too_large(what: str, size: int | None, limit: int) -> BadInputError:
+    """`size` — None, если файл не дочитан и его размер неизвестен."""
+    named = "" if size is None else f": {format_size(size)}"
+    return BadInputError(f"{what} слишком большой{named}, можно не больше {format_size(limit)}")

@@ -226,7 +226,7 @@ class TestReplacedFile:
 
     def test_path_outside_library_is_refused(self, db, monkeypatch):
         book = self._book()
-        monkeypatch.setattr(book_folder, "_LIBRARY_ROOT_PREFIX", "/nonexistent/library/root/")
+        monkeypatch.setattr(book_folder, "LIBRARY_ROOT_PREFIX", "/nonexistent/library/root/")
         with pytest.raises(BadInputError, match="Path escapes allowed root"), change_folder(db, 1) as folder:
             folder.put_book("fb2", self._write)
         assert book.read_bytes() == self.OLD

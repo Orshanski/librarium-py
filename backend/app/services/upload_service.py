@@ -48,7 +48,7 @@ def _extract_from_zip(content: bytes) -> tuple[bytes, str, str]:
                 if not _is_macos_junk(n) and file_extension(n) in BOOK_EXTENSIONS
             ]
             if len(book_files) == 0:
-                raise BadInputError("ZIP не содержит книг (fb2/epub/pdf)")
+                raise BadInputError(f"ZIP не содержит книг ({'/'.join(BOOK_EXTENSIONS)})")
             if len(book_files) > 1:
                 raise BadInputError(f"ZIP содержит несколько книг: {', '.join(book_files)}")
             book_name = book_files[0]
