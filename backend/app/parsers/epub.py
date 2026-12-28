@@ -1,22 +1,11 @@
-import zipfile
-import zlib
-import logging
 from lxml import etree  # pyright: ignore[reportAttributeAccessIssue]  # lxml stubs miss etree
-from ..covers.epub import EpubCover, EpubPackage
-from ..exceptions import BadInputError
-from ..logging_utils import safe as safe_log
-from . import DAMAGED_BOOK, ParsedMetadata, cover_or_none, normalize_language
-
-log = logging.getLogger(__name__)
+from ..covers.epub import EpubCover, open_epub
+from . import ParsedMetadata, cover_or_none, normalize_language
 
 NS = {
     "pkg": "http://www.idpf.org/2007/opf",
     "dc": "http://purl.org/dc/elements/1.1/",
 }
-# RuntimeError — файл в архиве зашифрован или сжат неизвестным способом.
-_DAMAGED = (
-    zipfile.BadZipFile, zlib.error, EOFError, RuntimeError, etree.XMLSyntaxError, KeyError, IndexError,
-)
 
 
 def _extract_title(p: etree._Element) -> str:
@@ -103,24 +92,17 @@ def _extract_isbn(p: etree._Element) -> str | None:
 
 
 def parse_epub(file_path: str) -> ParsedMetadata:
-    try:
-        with zipfile.ZipFile(file_path) as zf:
-            package = EpubPackage(zf)
-            opf = package.opf
-            p = opf.xpath("/pkg:package/pkg:metadata", namespaces=NS)[0]
-
-            meta = ParsedMetadata()
-            meta.title = _extract_title(p)
-            meta.authors = _extract_authors(p)
-            meta.language = _extract_language(p)
-            meta.description = _extract_description(p)
-            meta.genres = _extract_genres(p)
-            meta.publisher = _extract_publisher(p)
-            meta.pub_date = _extract_pub_date(p)
-            meta.series, meta.series_number = _extract_series(opf)
-            meta.isbn = _extract_isbn(p)
-            meta.cover_data, meta.cover_ext = cover_or_none("EPUB", lambda: EpubCover(package).find())
-            return meta
-    except _DAMAGED as e:
-        log.warning("Cannot parse EPUB: %s", safe_log(e))
-        raise BadInputError(DAMAGED_BOOK) from e
+    meta = ParsedMetadata()
+    with open_epub(file_path) as (_, package):
+        p = package.metadata
+        meta.title = _extract_title(p)
+        meta.authors = _extract_authors(p)
+        meta.language = _extract_language(p)
+        meta.description = _extract_description(p)
+        meta.genres = _extract_genres(p)
+        meta.publisher = _extract_publisher(p)
+        meta.pub_date = _extract_pub_date(p)
+        meta.series, meta.series_number = _extract_series(package.opf)
+        meta.isbn = _extract_isbn(p)
+        meta.cover_data, meta.cover_ext = cover_or_none("EPUB", lambda: EpubCover(package).find())
+    return meta

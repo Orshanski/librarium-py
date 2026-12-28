@@ -52,8 +52,6 @@ class ParsedMetadata:
     cover_ext: str | None = None
 
 
-DAMAGED_BOOK = "Файл книги повреждён"
-
 Cover = tuple[bytes | None, str | None]
 
 
@@ -79,7 +77,7 @@ def _init_parsers():
 
 
 def parse_book(file_path: str, ext: str) -> ParsedMetadata:
-    """Parse book file structure; повреждённый файл — BadInputError.
+    """Parse book file structure; повреждённый файл — DamagedBookError.
     Genre resolution happens in enrich_metadata(), not here."""
     if not _PARSERS:
         _init_parsers()

@@ -2,9 +2,9 @@ import logging
 from lxml import etree  # pyright: ignore[reportAttributeAccessIssue]  # lxml stubs miss etree
 from .. import xml_safe
 from ..covers.fb2 import find_cover
-from ..exceptions import BadInputError
+from ..exceptions import DamagedBookError
 from ..logging_utils import safe as safe_log
-from . import DAMAGED_BOOK, Cover, ParsedMetadata, cover_or_none, normalize_language
+from . import Cover, ParsedMetadata, cover_or_none, normalize_language
 
 log = logging.getLogger(__name__)
 
@@ -22,7 +22,7 @@ def _read_fb2_tree(file_path: str) -> etree._Element:
         return xml_safe.fromstring(raw)
     except etree.XMLSyntaxError as e:
         log.warning("Cannot parse FB2: %s", safe_log(e))
-        raise BadInputError(DAMAGED_BOOK) from e
+        raise DamagedBookError from e
 
 
 def _extract_title(tree: etree._Element) -> str:

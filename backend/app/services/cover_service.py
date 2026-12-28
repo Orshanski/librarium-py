@@ -1,7 +1,6 @@
 import logging
 import os
 import sqlite3
-import zipfile
 from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
@@ -23,21 +22,17 @@ log = logging.getLogger("librarium.services.covers")
 
 _THUMB_HEIGHT = 300
 
-# Legitimate best-effort failure modes для embed_cover: FS I/O, повреждённые
-# архивы / XML, non-UTF-8 байты в OPF/container.xml, domain-ограничения
-# (FB2 без title-info). Программные баги (AttributeError, TypeError,
+# Legitimate best-effort failure modes для embed_cover: FS I/O, повреждённый
+# XML в FB2, domain-ограничения. Программные баги (AttributeError, TypeError,
 # чистый ValueError из-под нашего кода) НЕ маскируются — падают наверх.
 #
-# Carve-out: BadInputError — domain exception embed_cover_fb2 при FB2 без
-# <title-info>. Хоть формально он наследует ValueError, семантически это
-# malformed data (как XMLSyntaxError), не программный баг — поэтому здесь.
+# Carve-out: BadInputError — повреждённый EPUB и FB2 без <title-info>. Хоть
+# формально он наследует ValueError, семантически это malformed data (как
+# XMLSyntaxError), не программный баг — поэтому здесь.
 # По lxml: LxmlSyntaxError — корневой для XMLSyntaxError и ParseError;
 # ParserError — отдельная ветка (parser state issues), тоже data-quality.
 _EMBED_BEST_EFFORT_EXCEPTIONS = (
     OSError,
-    UnicodeDecodeError,
-    zipfile.BadZipFile,
-    zipfile.LargeZipFile,
     etree.LxmlSyntaxError,
     etree.ParserError,
     BadInputError,

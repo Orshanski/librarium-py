@@ -13,7 +13,7 @@ from lxml import etree  # pyright: ignore[reportAttributeAccessIssue]  # lxml st
 
 from . import xml_safe
 from .config import LIBRARY_DIR
-from .covers.epub import EpubCover, EpubPackage, resolve
+from .covers.epub import EpubCover, EpubPackage, open_epub, resolve
 from .covers.fb2 import attachments, cover_image, picture_id
 from .covers.picture import SVG_MEDIA_TYPE, to_jpeg
 from .exceptions import BadInputError
@@ -72,8 +72,7 @@ def embed_cover_epub(file_path: Path, cover_bytes: bytes) -> None:
     Картинка, названная книгой, заменяется на своём месте. Рисунок SVG и картинка из начала текста остаются
     как есть: новая обложка добавляется файлом, и книга называет её вместо прежней.
     """
-    with zipfile.ZipFile(str(file_path), "r") as zf:
-        package = EpubPackage(zf)
+    with open_epub(file_path) as (zf, package):
         choice = EpubCover(package).choice
         item = package.item(choice.address) if choice is not None and choice.named else None
         if item is not None and item.media_type != SVG_MEDIA_TYPE:
@@ -112,18 +111,17 @@ def _name_new_cover(package: EpubPackage) -> str:
                 item.element.set("properties", " ".join(others))
             else:
                 del item.element.attrib["properties"]
-    metadata = package.opf.find("{*}metadata")
-    for meta in metadata.findall("{*}meta[@name='cover']"):
-        metadata.remove(meta)
+    for meta in package.metadata.findall("{*}meta[@name='cover']"):
+        package.metadata.remove(meta)
 
     ids = {item.element.get("id") for item in package.items}
     item_id = _free_name("cover-image", lambda name: name in ids)
     href = _free_name("cover", lambda name: package.has_file(resolve(f"{name}.jpg", package.opf_path))) + ".jpg"
     etree.SubElement(
-        package.opf.find("{*}manifest"), f"{{{OPF_NS}}}item",
+        package.manifest, f"{{{OPF_NS}}}item",
         {"id": item_id, "href": href, "media-type": _IMAGE_JPEG, "properties": "cover-image"},
     )
-    etree.SubElement(metadata, f"{{{OPF_NS}}}meta", name="cover", content=item_id)
+    etree.SubElement(package.metadata, f"{{{OPF_NS}}}meta", name="cover", content=item_id)
     return resolve(href, package.opf_path)
 
 

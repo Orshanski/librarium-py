@@ -2,20 +2,28 @@
 
 Перенос из ReaderEngine: EPUB/EPUBCoverPicture.swift, EPUBPackage.swift, EPUBPath.swift, EPUBReadingPages.swift.
 """
+import logging
 import posixpath
 import zipfile
-from collections.abc import Iterator
+from collections.abc import Generator, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
+from pathlib import Path
 from urllib.parse import quote, unquote, urlsplit
 
 from lxml import etree  # pyright: ignore[reportAttributeAccessIssue]  # lxml stubs miss etree
 
 from .. import xml_safe
+from ..exceptions import DamagedBookError
+from ..logging_utils import safe as safe_log
 from ..zip_utils import safe_zip_read
 from .picture import SVG_MEDIA_TYPE, stored_cover
 from .rule import Choice, attribute, choose, local_name
 
+log = logging.getLogger("librarium.covers.epub")
+
 _CONTAINER_NS = {"n": "urn:oasis:names:tc:opendocument:xmlns:container"}
+_OPF_NS = {"n": "http://www.idpf.org/2007/opf"}
 _HEADINGS = frozenset({"h1", "h2", "h3", "h4", "h5", "h6"})
 _IMAGES = frozenset({"img", "image"})
 _NOT_SHOWN = frozenset({"script", "style", "template"})
@@ -42,20 +50,26 @@ class _Reference:
 
 
 class EpubPackage:
-    """Описание книги (OPF). Повреждённое — KeyError, IndexError или XMLSyntaxError."""
+    """Описание книги (OPF); открывает его `open_epub`."""
 
     def __init__(self, zf: zipfile.ZipFile) -> None:
         self._zf = zf
         self._names = frozenset(zf.namelist())
-        container = xml_safe.fromstring(safe_zip_read(zf, "META-INF/container.xml"))
-        self.opf_path: str = container.xpath("n:rootfiles/n:rootfile/@full-path", namespaces=_CONTAINER_NS)[0]
-        self.opf = xml_safe.fromstring(safe_zip_read(zf, self.opf_path))
+        try:
+            container = xml_safe.fromstring(safe_zip_read(zf, "META-INF/container.xml"))
+            self.opf_path: str = container.xpath("n:rootfiles/n:rootfile/@full-path", namespaces=_CONTAINER_NS)[0]
+            self.opf = xml_safe.fromstring(safe_zip_read(zf, self.opf_path))
+            self.metadata: etree._Element = self.opf.xpath("n:metadata", namespaces=_OPF_NS)[0]
+            self.manifest: etree._Element = self.opf.xpath("n:manifest", namespaces=_OPF_NS)[0]
+        except (KeyError, IndexError, etree.XMLSyntaxError) as e:
+            log.warning("Cannot read EPUB package: %s", safe_log(e))
+            raise DamagedBookError from e
         self.items = [
             ManifestItem(
                 element, resolve(element.get("href", ""), self.opf_path),
                 element.get("media-type", ""), tuple(element.get("properties", "").split()),
             )
-            for element in self.opf.iterfind("{*}manifest/{*}item")
+            for element in self.manifest.iterfind("{*}item")
         ]
         self._by_id = {item.element.get("id"): item for item in self.items}
         self._by_path = {item.path: item for item in reversed(self.items)}
@@ -85,7 +99,7 @@ class EpubPackage:
 
     def described_cover(self) -> ManifestItem | None:
         """Картинка, названная обложкой в описании книги."""
-        meta = next((m.get("content", "") for m in self.opf.iterfind("{*}metadata/{*}meta[@name='cover']")), "")
+        meta = next((m.get("content", "") for m in self.metadata.iterfind("{*}meta[@name='cover']")), "")
         guide = next((r.path for r in self._guide() if "cover" in r.types), "")
         candidates = (
             next((item for item in self.items if "cover-image" in item.properties and item.is_image), None),
@@ -112,6 +126,18 @@ class EpubPackage:
         if nav is None:
             return []
         return [_Reference(_epub_types(a), resolve(a.get("href", ""), navigation.path)) for a in nav.iter("{*}a")]
+
+
+@contextmanager
+def open_epub(path: str | Path) -> Generator[tuple[zipfile.ZipFile, EpubPackage]]:
+    """Архив книги и её описание; нечитаемое, в том числе внутри with-блока, — DamagedBookError."""
+    try:
+        with zipfile.ZipFile(path) as zf:
+            yield zf, EpubPackage(zf)
+    except (zipfile.BadZipFile, UnicodeDecodeError) as e:
+        # UnicodeDecodeError — испорчены имена файлов в оглавлении архива.
+        log.warning("Cannot read EPUB archive: %s", safe_log(e))
+        raise DamagedBookError from e
 
 
 def resolve(address: str, base: str) -> str:
