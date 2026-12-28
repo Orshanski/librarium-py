@@ -89,10 +89,8 @@ export default function App() {
       wasOfflineRef.current = true;
     } else if (online && wasOfflineRef.current && !isReading) {
       wasOfflineRef.current = false;
-      // Synchronous safety-clear of the in-memory metadata cache singleton.
-      // Without this, CatalogPage on re-mount would short-circuit useCachedResource
-      // on stale data (cache/useCachedResource.ts:48) and never refetch.
-      // SSE onopen also invalidates later — this clear runs earlier and unconditionally.
+      // Пока не было сети, копии ответов устарели: без очистки каталог показал бы их и не спросил сервер.
+      // Поток событий при открытии стирает их тоже, но позже.
       clearServerCopies();
       navigate("/", { replace: true });
     }
