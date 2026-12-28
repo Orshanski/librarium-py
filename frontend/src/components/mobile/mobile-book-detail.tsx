@@ -1,4 +1,4 @@
-import { colors, fonts } from "../../theme";
+import { colors, fonts, pillLook } from "../../theme";
 import BookActionButton from "../book-action-button";
 import BookDescription from "../book-description";
 import { BookDetailViewProps } from "../book-detail.types";
@@ -33,9 +33,7 @@ const PILL_TOKENS = {
     padding: "5px 12px",
     fontSize: 12,
     borderRadius: 14,
-    background: "rgba(255, 255, 255, 0.06)",
-    border: `1px solid ${colors.border}`,
-    color: colors.textSecondary,
+    ...pillLook.unselected,
   },
   gap: 6,
   marginBottom: 16,

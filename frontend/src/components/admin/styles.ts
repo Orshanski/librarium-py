@@ -42,9 +42,7 @@ export const btnStyle: React.CSSProperties = {
   fontFamily: "inherit",
   borderRadius: 6,
   cursor: "pointer",
-  border: `1px solid ${colors.border}`,
-  background: "none",
-  color: colors.textSecondary,
+  ...buttonLook.unselected,
   transition: "all 0.15s",
 };
 

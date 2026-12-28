@@ -1,4 +1,4 @@
-import { colors } from "../theme";
+import { buttonLook, colors } from "../theme";
 
 export const sharedBookEditInputStyle: React.CSSProperties = {
   width: "100%",
@@ -19,9 +19,7 @@ export const sharedBookEditLabelStyle: React.CSSProperties = {
 };
 
 export const sharedBookEditButtonStyle: React.CSSProperties = {
-  background: "none",
-  border: `1px solid ${colors.border}`,
-  color: colors.textSecondary,
+  ...buttonLook.unselected,
   cursor: "pointer",
   fontFamily: "inherit",
 };

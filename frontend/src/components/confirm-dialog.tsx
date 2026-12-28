@@ -1,4 +1,4 @@
-import { colors, dialogSurface } from "../theme";
+import { buttonLook, colors, dialogSurface } from "../theme";
 
 export default function ConfirmDialog({
   message,
@@ -24,9 +24,8 @@ export default function ConfirmDialog({
         </div>
         <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
           <button onClick={onCancel} style={{
-            padding: "8px 20px", fontSize: 13, fontFamily: "inherit", borderRadius: 6,
-            border: `1px solid ${colors.border}`, backgroundColor: "transparent",
-            color: colors.textSecondary, cursor: "pointer",
+            ...buttonLook.unselected,
+            padding: "8px 20px", fontSize: 13, fontFamily: "inherit", borderRadius: 6, cursor: "pointer",
           }}>
             Отмена
           </button>

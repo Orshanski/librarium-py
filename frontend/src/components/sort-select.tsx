@@ -1,4 +1,4 @@
-import { colors } from "../theme";
+import { pillLook } from "../theme";
 
 export interface SortOption {
   key: string;
@@ -19,13 +19,11 @@ export default function SortSelect({
       value={value}
       onChange={(e) => onChange(e.target.value)}
       style={{
+        ...pillLook.unselected,
         height: 30,
-        backgroundColor: "rgba(255, 255, 255, 0.06)",
-        border: `1px solid ${colors.border}`,
         borderRadius: 16,
         padding: "0 24px 0 12px",
         fontSize: 13,
-        color: colors.textSecondary,
         fontFamily: "inherit",
         cursor: "pointer",
         outline: "none",

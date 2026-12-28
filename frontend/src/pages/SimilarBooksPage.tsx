@@ -10,7 +10,7 @@ import { toChipRating } from "../components/book-card-tokens";
 import { useBookCardWidth } from "../components/use-book-card-width";
 import type { BookContextOrigin } from "../components/breadcrumb-origin";
 import { readOriginFromState } from "../components/breadcrumb-origin";
-import { colors } from "../theme";
+import { buttonLook, colors } from "../theme";
 import { useIsMobile } from "../responsive";
 import { getBook } from "../api/endpoints/books";
 import { getSimilar } from "../api/endpoints/similar";
@@ -112,12 +112,10 @@ export default function SimilarBooksPage() {
           <button
             onClick={() => globalThis.location.reload()}
             style={{
+              ...buttonLook.unselected,
               marginTop: 12,
               padding: "8px 20px",
-              border: `1px solid ${colors.border}`,
               borderRadius: 6,
-              background: "transparent",
-              color: colors.textSecondary,
               fontSize: 13,
               cursor: "pointer",
               fontFamily: "inherit",
