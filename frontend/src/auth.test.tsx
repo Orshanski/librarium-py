@@ -9,6 +9,7 @@ import userEvent from "@testing-library/user-event";
 import { initDB, _resetDB, saveProgress, getProgress } from "./utils/offline-storage";
 import { metadataCache } from "./cache";
 import { STORAGE_PREFIX } from "./cache/storage/persistence";
+import { readScrollEntries, writeScrollEntries } from "./scroll/list-scroll-validity";
 
 // Consumer renders the `loading` state explicitly so tests can distinguish
 // "initial render before fetch completes" from "fetch done, anon result".
@@ -210,7 +211,8 @@ describe("auth provider — выход забывает локальные по�
 });
 
 describe("auth provider — выход забывает кэш метаданных (q4fg)", () => {
-  it("после выхода кэш пуст и в памяти, и в sessionStorage", async () => {
+  it("после выхода кэш пуст и в памяти, и в sessionStorage, места прокрутки стёрты", async () => {
+    writeScrollEntries([{ url: "/", scrollTop: 100 }]);
     server.use(http.post("/api/auth/logout", () => HttpResponse.json({ ok: true })));
     metadataCache.set("books", "/api/books?sort=addedDesc", { books: [{ id: 1, isRead: true, rating: 5 }] });
     // Снимок пространства, ещё не поднятый в память: чистка обязана снести и его.
@@ -227,5 +229,6 @@ describe("auth provider — выход забывает кэш метаданн�
 
     expect(metadataCache.get("books", "/api/books?sort=addedDesc")).toBeUndefined();
     expect(sessionStorage.getItem(STORAGE_PREFIX + "shelves")).toBeNull();
+    expect(readScrollEntries()).toEqual([]);
   });
 });

@@ -14,7 +14,6 @@ export type ScrollEntry = {
   url: string;
   scrollTop: number;
   context?: ScrollContext;
-  version: number;
 };
 
 type EventBus = typeof domainEvents;
@@ -257,6 +256,5 @@ function isScrollEntry(value: unknown): value is ScrollEntry {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const entry = value as Record<string, unknown>;
   return typeof entry.url === "string"
-    && typeof entry.scrollTop === "number"
-    && typeof entry.version === "number";
+    && typeof entry.scrollTop === "number";
 }

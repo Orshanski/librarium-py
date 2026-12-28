@@ -290,7 +290,7 @@ describe("useServerEvents", () => {
 
   it("handles reset by clearing metadata and scroll state, refreshing offline snapshots, then storing resumeAfterEventId", async () => {
     metadataCache.set("books", "catalog", { books: [{ id: 1 }], hasMore: false });
-    writeScrollEntries([{ url: "/", scrollTop: 100, version: 1 }]);
+    writeScrollEntries([{ url: "/", scrollTop: 100 }]);
 
     render(<Harness enabled={true} userId={2} />);
     FakeEventSource.instances[0].emitReset({
@@ -310,7 +310,7 @@ describe("useServerEvents", () => {
       payload.bookId === 7 ? firstApplication.promise : Promise.resolve()
     ));
     metadataCache.set("books", "catalog", { books: [{ id: 1 }], hasMore: false });
-    writeScrollEntries([{ url: "/", scrollTop: 100, version: 1 }]);
+    writeScrollEntries([{ url: "/", scrollTop: 100 }]);
 
     try {
       render(<Harness enabled={true} userId={2} />);
@@ -328,7 +328,7 @@ describe("useServerEvents", () => {
       expect(localStorage.getItem("librarium_sse_last_applied_event_id:user:2")).toBeNull();
       expect(metadataCache.get("books", "catalog")).toEqual({ books: [{ id: 1 }], hasMore: false });
       expect(readScrollEntries()).toEqual([
-        expect.objectContaining({ url: "/", scrollTop: 100, version: 1 }),
+        expect.objectContaining({ url: "/", scrollTop: 100 }),
       ]);
 
       firstApplication.resolve();
@@ -387,14 +387,14 @@ describe("useServerEvents", () => {
 
   it("clears persisted metadata and scroll state on reconnect after an error", () => {
     metadataCache.set("books", "catalog", { books: [{ id: 1 }], hasMore: false });
-    writeScrollEntries([{ url: "/", scrollTop: 100, version: 1 }]);
+    writeScrollEntries([{ url: "/", scrollTop: 100 }]);
 
     render(<Harness enabled={true} userId={2} />);
     FakeEventSource.instances[0].onopen?.();
 
     expect(metadataCache.get("books", "catalog")).toEqual({ books: [{ id: 1 }], hasMore: false });
     expect(readScrollEntries()).toEqual([
-      expect.objectContaining({ url: "/", scrollTop: 100, version: 1 }),
+      expect.objectContaining({ url: "/", scrollTop: 100 }),
     ]);
 
     FakeEventSource.instances[0].onerror?.();
@@ -406,7 +406,7 @@ describe("useServerEvents", () => {
 
   it("keeps persisted metadata and scroll state across normal disable and enable", () => {
     metadataCache.set("books", "catalog", { books: [{ id: 1 }], hasMore: false });
-    writeScrollEntries([{ url: "/", scrollTop: 100, version: 1 }]);
+    writeScrollEntries([{ url: "/", scrollTop: 100 }]);
 
     const { rerender } = render(<Harness enabled={true} userId={2} />);
     FakeEventSource.instances[0].onopen?.();
@@ -419,7 +419,7 @@ describe("useServerEvents", () => {
 
     expect(metadataCache.get("books", "catalog")).toEqual({ books: [{ id: 1 }], hasMore: false });
     expect(readScrollEntries()).toEqual([
-      expect.objectContaining({ url: "/", scrollTop: 100, version: 1 }),
+      expect.objectContaining({ url: "/", scrollTop: 100 }),
     ]);
   });
 
@@ -467,7 +467,7 @@ describe("useServerEvents", () => {
   it("clears persisted metadata and scroll state when PWA offline shell reconnects", async () => {
     sessionStorage.setItem("librarium_pwa_debug", "1");
     metadataCache.set("books", "catalog", { books: [{ id: 1 }], hasMore: false });
-    writeScrollEntries([{ url: "/", scrollTop: 100, version: 1 }]);
+    writeScrollEntries([{ url: "/", scrollTop: 100 }]);
 
     renderAuthenticatedApp("/");
     await waitFor(() => expect(FakeEventSource.instances).toHaveLength(1));
@@ -475,7 +475,7 @@ describe("useServerEvents", () => {
 
     expect(metadataCache.get("books", "catalog")).toEqual({ books: [{ id: 1 }], hasMore: false });
     expect(readScrollEntries()).toEqual([
-      expect.objectContaining({ url: "/", scrollTop: 100, version: 1 }),
+      expect.objectContaining({ url: "/", scrollTop: 100 }),
     ]);
 
     act(() => {
@@ -501,7 +501,7 @@ describe("useServerEvents", () => {
     sessionStorage.setItem("librarium_pwa_debug", "1");
     mockOnlineStatus(false);
     metadataCache.set("books", "catalog", { books: [{ id: 1 }], hasMore: false });
-    writeScrollEntries([{ url: "/", scrollTop: 100, version: 1 }]);
+    writeScrollEntries([{ url: "/", scrollTop: 100 }]);
 
     renderAuthenticatedApp("/");
 

@@ -6,7 +6,7 @@ import type { User } from "./api/types";
 import { ApiError } from "./api/errors";
 import { errorReason } from "./api/error-reason";
 import { clearAllProgress } from "./utils/offline-storage";
-import { metadataCache } from "./cache";
+import { clearServerCopies } from "./cache/clear-server-copies";
 
 const LOCALSTORAGE_AUTH_KEY = "librarium_user";
 const LOCALSTORAGE_AUTH_SCHEMA_VERSION = 1;
@@ -90,7 +90,7 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
     await clearAllProgress().catch((err) => console.warn("Failed to clear reading progress:", err));
     // Кэш метаданных несёт оценки и «прочитано» ушедшего — следующему вошедшему они достаться не должны.
     try {
-      metadataCache.clear();
+      clearServerCopies();
     } catch (err) {
       console.warn("Failed to clear metadata cache:", err);
     }

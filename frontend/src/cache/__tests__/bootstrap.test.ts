@@ -35,7 +35,7 @@ describe("installMetadataCacheHandlersForApp", () => {
 });
 
 describe("копии ответов сервера при запуске страницы", () => {
-  const scroll = [{ url: "/", scrollTop: 100, version: 0 }];
+  const scroll = [{ url: "/", scrollTop: 100 }];
 
   // Перезагрузка вкладки: модули загружаются заново, sessionStorage остаётся.
   async function openPage(version?: string) {

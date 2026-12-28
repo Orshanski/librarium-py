@@ -45,16 +45,16 @@ describe("useScrollRestore", () => {
     );
     const stack = JSON.parse(sessionStorage.getItem(STACK_KEY) || "[]");
     expect(stack).toHaveLength(1);
-    expect(stack[0]).toMatchObject({ url: "/catalog", scrollTop: 0, version: 0, context: CATALOG_CONTEXT });
+    expect(stack[0]).toMatchObject({ url: "/catalog", scrollTop: 0, context: CATALOG_CONTEXT });
   });
 
   it("state=null на mount: стек ЗАМЕЩАЕТСЯ одной записью (wipe предыдущих)", () => {
     sessionStorage.setItem(
       STACK_KEY,
       JSON.stringify([
-        { url: "/authors", scrollTop: 300, version: 0 },
-        { url: "/authors/1", scrollTop: 150, version: 0 },
-        { url: "/book/42", scrollTop: 0, version: 0 },
+        { url: "/authors", scrollTop: 300 },
+        { url: "/authors/1", scrollTop: 150 },
+        { url: "/book/42", scrollTop: 0 },
       ]),
     );
     render(
@@ -63,16 +63,16 @@ describe("useScrollRestore", () => {
       </MemoryRouter>,
     );
     const stack = JSON.parse(sessionStorage.getItem(STACK_KEY) || "[]");
-    expect(stack).toEqual([{ url: "/catalog", scrollTop: 0, context: CATALOG_CONTEXT, version: 0 }]);
+    expect(stack).toEqual([{ url: "/catalog", scrollTop: 0, context: CATALOG_CONTEXT }]);
   });
 
   it("state!=null, URL есть в стеке: trim до [0, i+1), scrollTop применяется", () => {
     sessionStorage.setItem(
       STACK_KEY,
       JSON.stringify([
-        { url: "/authors", scrollTop: 300, version: 0 },
-        { url: "/authors/1", scrollTop: 150, version: 0 },
-        { url: "/book/42", scrollTop: 0, version: 0 },
+        { url: "/authors", scrollTop: 300 },
+        { url: "/authors/1", scrollTop: 150 },
+        { url: "/book/42", scrollTop: 0 },
       ]),
     );
     render(
@@ -88,7 +88,7 @@ describe("useScrollRestore", () => {
   it("browser back POP restores scroll even when returned entry has null state", () => {
     sessionStorage.setItem(
       STACK_KEY,
-      JSON.stringify([{ url: "/catalog", scrollTop: 420, version: 0, context: CATALOG_CONTEXT }]),
+      JSON.stringify([{ url: "/catalog", scrollTop: 420, context: CATALOG_CONTEXT }]),
     );
 
     function BackHarness() {
@@ -120,14 +120,14 @@ describe("useScrollRestore", () => {
 
     expect(main.scrollTop).toBe(420);
     expect(JSON.parse(sessionStorage.getItem(STACK_KEY) || "[]")).toEqual([
-      { url: "/catalog", scrollTop: 420, version: 0, context: CATALOG_CONTEXT },
+      { url: "/catalog", scrollTop: 420, context: CATALOG_CONTEXT },
     ]);
   });
 
   it("initial POP direct load wipes stale stack instead of restoring old scroll", () => {
     sessionStorage.setItem(
       STACK_KEY,
-      JSON.stringify([{ url: "/catalog", scrollTop: 420, version: 0, context: CATALOG_CONTEXT }]),
+      JSON.stringify([{ url: "/catalog", scrollTop: 420, context: CATALOG_CONTEXT }]),
     );
 
     render(
@@ -138,14 +138,14 @@ describe("useScrollRestore", () => {
 
     expect(main.scrollTop).toBe(0);
     expect(JSON.parse(sessionStorage.getItem(STACK_KEY) || "[]")).toEqual([
-      { url: "/catalog", scrollTop: 0, context: CATALOG_CONTEXT, version: 0 },
+      { url: "/catalog", scrollTop: 0, context: CATALOG_CONTEXT },
     ]);
   });
 
   it("state!=null, URL отсутствует в стеке: push, цепочка растёт", () => {
     sessionStorage.setItem(
       STACK_KEY,
-      JSON.stringify([{ url: "/authors", scrollTop: 100, version: 0 }]),
+      JSON.stringify([{ url: "/authors", scrollTop: 100 }]),
     );
     render(
       <MemoryRouter initialEntries={[{ pathname: "/authors/1", state: { origin: { type: "author", url: "/authors", label: "Авторы" } } }]}>
@@ -167,7 +167,6 @@ describe("useScrollRestore", () => {
     fireEvent.click(main);
     const stack = JSON.parse(sessionStorage.getItem(STACK_KEY) || "[]");
     expect(stack[0].scrollTop).toBe(420);
-    expect(stack[0].version).toBe(0);
     expect(stack[0].context).toEqual(CATALOG_CONTEXT);
   });
 
@@ -206,7 +205,7 @@ describe("useScrollRestore", () => {
   it("ready=false: сохранённый scrollTop не применяется (не перезаписывает пользовательскую позицию)", () => {
     sessionStorage.setItem(
       STACK_KEY,
-      JSON.stringify([{ url: "/catalog", scrollTop: 200, version: 0 }]),
+      JSON.stringify([{ url: "/catalog", scrollTop: 200 }]),
     );
     main.scrollTop = 50;
     render(
@@ -217,7 +216,7 @@ describe("useScrollRestore", () => {
     expect(main.scrollTop).toBe(50);
   });
 
-  it("version больше не блокирует доменно-валидный scroll", () => {
+  it("запись прежнего вида, с полем version, читается", () => {
     sessionStorage.setItem(
       STACK_KEY,
       JSON.stringify([{ url: "/catalog", scrollTop: 200, version: 1 }]),
@@ -237,7 +236,6 @@ describe("useScrollRestore", () => {
         {
           url: "/catalog",
           scrollTop: 240,
-          version: 0,
           context: CATALOG_CONTEXT,
         },
       ]),
@@ -264,7 +262,6 @@ describe("useScrollRestore", () => {
         {
           url: "/catalog",
           scrollTop: 240,
-          version: 0,
           context: CATALOG_CONTEXT,
         },
       ]),
@@ -292,8 +289,8 @@ describe("useScrollRestore", () => {
     sessionStorage.setItem(
       STACK_KEY,
       JSON.stringify([
-        { url: "/", scrollTop: 500, version: 0, context: CATALOG_CONTEXT },
-        { url: "/shelves/3", scrollTop: 240, version: 0, context: shelfContext },
+        { url: "/", scrollTop: 500, context: CATALOG_CONTEXT },
+        { url: "/shelves/3", scrollTop: 240, context: shelfContext },
       ]),
     );
 
@@ -308,15 +305,15 @@ describe("useScrollRestore", () => {
     fireEvent.click(main);
 
     expect(JSON.parse(sessionStorage.getItem(STACK_KEY) || "[]")).toEqual([
-      { url: "/", scrollTop: 500, version: 0, context: CATALOG_CONTEXT },
+      { url: "/", scrollTop: 500, context: CATALOG_CONTEXT },
     ]);
   });
 
   it.each([
     ["невалидный JSON", "{ not json"],
     ["валидный JSON, не массив", '{"not":"array"}'],
-    ["массив без version", '[{"url":"/x","scrollTop":10}]'],
-    ["элемент с неверными типами", '[{"url":42,"scrollTop":"10","version":"0"}]'],
+    ["массив без scrollTop", '[{"url":"/x"}]'],
+    ["элемент с неверными типами", '[{"url":42,"scrollTop":"10"}]'],
   ])("битая схема (%s): стек сбрасывается, push со scrollTop 0", (_, raw) => {
     sessionStorage.setItem(STACK_KEY, raw);
     render(
@@ -325,15 +322,15 @@ describe("useScrollRestore", () => {
       </MemoryRouter>,
     );
     const stack = JSON.parse(sessionStorage.getItem(STACK_KEY) || "[]");
-    expect(stack).toEqual([{ url: "/catalog", scrollTop: 0, context: CATALOG_CONTEXT, version: 0 }]);
+    expect(stack).toEqual([{ url: "/catalog", scrollTop: 0, context: CATALOG_CONTEXT }]);
   });
 
   it("sidebar-подобный переход (navigate без state): стек wipe, catalog-cache НЕ трогается", () => {
     sessionStorage.setItem(
       STACK_KEY,
       JSON.stringify([
-        { url: "/", scrollTop: 300, version: 0 },
-        { url: "/authors", scrollTop: 100, version: 0 },
+        { url: "/", scrollTop: 300 },
+        { url: "/authors", scrollTop: 100 },
       ]),
     );
     sessionStorage.setItem(
@@ -369,7 +366,7 @@ describe("useScrollRestore", () => {
 
     // sidebar-переход wipe стек:
     const stack = JSON.parse(sessionStorage.getItem(STACK_KEY) || "[]");
-    expect(stack).toEqual([{ url: "/", scrollTop: 0, context: CATALOG_CONTEXT, version: 0 }]);
+    expect(stack).toEqual([{ url: "/", scrollTop: 0, context: CATALOG_CONTEXT }]);
     // catalog-cache НЕ трогается (дорого):
     const cache = JSON.parse(sessionStorage.getItem("librarium_catalog_cache") || "{}");
     expect(cache["/"]).toBeDefined();

@@ -3,7 +3,6 @@ import { useLocation, useNavigationType } from "react-router-dom";
 import type { ScrollContext } from "@/domain/read-models";
 import { readScrollEntries, writeScrollEntries, type ScrollEntry } from "@/scroll/list-scroll-validity";
 
-const STACK_ENTRY_VERSION = 0;
 let hasSeenRouterNavigation = false;
 
 export function __resetScrollRestoreForTests(): void {
@@ -21,7 +20,7 @@ function findMain(): HTMLElement | null {
 }
 
 function createCurrentEntry(url: string, context?: ScrollContext): ScrollEntry {
-  return { url, scrollTop: 0, context, version: STACK_ENTRY_VERSION };
+  return { url, scrollTop: 0, context };
 }
 
 function isHistoryReturn(navigationType: string, stack: ScrollEntry[], url: string): boolean {
@@ -87,7 +86,6 @@ function saveCurrentScroll(url: string, context?: ScrollContext): void {
     ...current,
     scrollTop: mainEl.scrollTop,
     context,
-    version: STACK_ENTRY_VERSION,
   };
   writeScrollEntries(stack);
 }

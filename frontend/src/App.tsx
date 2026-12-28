@@ -6,7 +6,7 @@ import OfflineShell from "./components/OfflineShell";
 import { useOnlineStatus } from "./hooks/useOnlineStatus";
 import { useIsPwa } from "./hooks/useIsPwa";
 import { useServerEvents } from "./sse/useServerEvents";
-import { metadataCache } from "./cache";
+import { clearServerCopies } from "./cache/clear-server-copies";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { isReadingFlag, clearReadingFlag } from "./utils/readerFlag";
 import { getLastReadBook } from "./utils/offline-storage";
@@ -93,7 +93,7 @@ export default function App() {
       // Without this, CatalogPage on re-mount would short-circuit useCachedResource
       // on stale data (cache/useCachedResource.ts:48) and never refetch.
       // SSE onopen also invalidates later — this clear runs earlier and unconditionally.
-      metadataCache.clear();
+      clearServerCopies();
       navigate("/", { replace: true });
     }
   }, [showOffline, online, navigate]);
