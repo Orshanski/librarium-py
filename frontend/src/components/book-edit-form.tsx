@@ -62,6 +62,7 @@ export default function BookEditForm({ book, formats: initialFormats, isbn: init
       const existingDuplicate = formats.some(f => f.format.toUpperCase() === fmtUpper);
       const markedForDelete = pendingDeleteFormats.includes(fmtUpper);
       if (existingDuplicate && !markedForDelete) {
+        // Тем же текстом отказывает сервер: `formats_taken_error` в book_file_writer.py.
         alert(`Формат ${fmtUpper} уже есть. Удалите старый перед загрузкой нового`);
         // Откат temp на сервере, чтобы не оставить orphan.
         try {

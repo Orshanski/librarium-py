@@ -163,8 +163,62 @@ def test_answer_goes_after_the_commit(admin_client, captured_domain_events, meth
     assert len(captured_domain_events) == 1
 
 
+class TestDatabaseKnowsWhereTheFileIs:
+    """Путь файла в базе отличается от того, под которым книга кладёт новый файл."""
+    PATH = "data/library/2/renamed.fb2"
+    FILE = LIBRARY / "2" / "renamed.fb2"
+
+    @pytest.fixture(autouse=True)
+    def renamed(self, admin_client, db_test):
+        (LIBRARY / "2" / "book.fb2").unlink()
+        self.FILE.write_bytes((FIXTURES / "with-cover.fb2").read_bytes())
+        db_test.execute("UPDATE book_files SET file_path = ? WHERE book_id = 2 AND format = 'FB2'", (self.PATH,))
+        db_test.commit()
+
+    def _path(self, db) -> str:
+        return fetch_all(db, "SELECT file_path FROM book_files WHERE book_id = 2 AND format = 'FB2'")[0][0]
+
+    def test_new_cover_is_in_the_downloaded_file(self, admin_client, db_test, tmp_path):
+        picture = make_jpeg(color="orange")
+        _choose_cover(admin_client, 2, picture)
+        assert_ok(admin_client.put("/api/books/2", json={"commitCover": True}))
+
+        downloaded = tmp_path / "downloaded.fb2"
+        downloaded.write_bytes(admin_client.get("/api/books/2/download?format=FB2").content)
+        cover = parse_book(str(downloaded), "fb2").cover
+        assert cover is not None and cover.data == picture
+        size = fetch_all(db_test, "SELECT file_size FROM book_files WHERE book_id = 2 AND format = 'FB2'")[0][0]
+        assert size == downloaded.stat().st_size
+        assert [name for name in _files(LIBRARY / "2") if name.endswith(".fb2")] == [Path(self._path(db_test)).name]
+
+    def test_deleted_format_leaves_the_disk(self, admin_client):
+        assert_ok(admin_client.put("/api/books/2", json={"deleteFormats": ["FB2"]}))
+        assert not self.FILE.exists()
+
+    def test_failure_leaves_the_file_and_its_path(self, admin_client, no_raise, db_test, monkeypatch):
+        _choose_cover(admin_client, 2, make_png())
+        before = _state(db_test)
+        target, error = FAILURES["commit"]
+        with monkeypatch.context() as patched:
+            patched.setattr(target, _fail(error))
+            assert no_raise.put("/api/books/2", json={"commitCover": True}).status_code == 500
+        assert _state(db_test) == before
+        assert self._path(db_test) == self.PATH
+
+    @pytest.mark.parametrize("body", [{"commitCover": True}, {"deleteFormats": ["FB2"]}], ids=["cover", "delete"])
+    def test_missing_file_does_not_stop_the_change(self, admin_client, db_test, body):
+        """Под именем нового файла лежит посторонний: его не трогает ни то, ни другое."""
+        self.FILE.unlink()
+        stray = LIBRARY / "2" / "book.fb2"
+        stray.write_bytes((FIXTURES / "with-cover.fb2").read_bytes())
+        before = stray.read_bytes()
+        _choose_cover(admin_client, 2, make_png())
+        assert_ok(admin_client.put("/api/books/2", json=body))
+        assert stray.read_bytes() == before
+
+
 class TestReplacedFile:
-    OLD= b"old " * 100
+    OLD = b"old " * 100
     NEW = b"new " * 100
 
     def _book(self) -> Path:
@@ -191,7 +245,7 @@ class TestReplacedFile:
         sys.settrace(look)
         try:
             with change_folder(db, 1) as folder:
-                folder.remove_book("fb2")
+                folder.remove_book("data/library/1/book.fb2")
                 folder.put_book("fb2", self._write)
         finally:
             sys.settrace(None)

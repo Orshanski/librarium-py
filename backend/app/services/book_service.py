@@ -217,9 +217,9 @@ def get_book_card_item_or_none(db: sqlite3.Connection, book_id: int, user_id: in
 
 def _resolve_delete_formats(
     db: sqlite3.Connection, book_id: int, delete_formats: list[str],
-) -> list[tuple[str, BookFileLookup]]:
+) -> list[BookFileLookup]:
     """Идемпотентный резолв: пропускает форматы, которых нет (с info-логом)."""
-    resolved: list[tuple[str, BookFileLookup]] = []
+    resolved: list[BookFileLookup] = []
     for fmt_code in delete_formats:
         row = dal.get_book_file(db, book_id, fmt_code)
         if row is None:
@@ -228,7 +228,7 @@ def _resolve_delete_formats(
                 int(book_id), safe_log(str(fmt_code)),
             )
             continue
-        resolved.append((fmt_code, row))
+        resolved.append(row)
     return resolved
 
 
@@ -280,9 +280,9 @@ def update_book(
 
     # Шаг 2: файлы, обложка и сведения.
     with change_folder(db, book_id) as folder:
-        for fmt_code, row in resolved_deletes:
-            folder.remove_book(fmt_code.lower())
-            dal.delete_book_file(db, row["id"])
+        for file in resolved_deletes:
+            folder.remove_book(file["file_path"])
+            dal.delete_book_file(db, file["id"])
         place_books(db, folder, new_books)
         if new_cover:
             cover_service.replace_cover(db, folder, new_cover)

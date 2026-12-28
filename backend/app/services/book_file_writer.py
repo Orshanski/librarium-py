@@ -36,7 +36,10 @@ def taken_formats(
 
 
 def formats_taken_error(formats: list[str], *, can_be_deleted: bool) -> ConflictError:
-    """`can_be_deleted` — человек может удалить старый файл там, где добавляет новый."""
+    """`can_be_deleted` — человек может удалить старый файл там, где добавляет новый.
+
+    Тот же текст для одного формата показывает `components/book-edit-form.tsx`.
+    """
     one = len(formats) == 1
     text = f"{'Формат' if one else 'Форматы'} {', '.join(formats)} уже есть"
     if can_be_deleted:

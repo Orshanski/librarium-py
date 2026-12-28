@@ -53,16 +53,16 @@ class FolderChange:
         self._at_end: list[Callable[[], object]] = []
         self._ended = False
 
-    def book_path(self, ext: str) -> str:
+    def put_book(self, ext: str, write: Write) -> StoredFile:
         if ext not in BOOK_EXTENSIONS:
             raise BadInputError(f"Unsupported book extension: {ext!r}")
-        return os.path.join(self._dir, f"book.{ext}")
+        return self._put(os.path.join(self._dir, f"book.{ext}"), write)
 
-    def put_book(self, ext: str, write: Write) -> StoredFile:
-        return self._put(self.book_path(ext), write)
-
-    def remove_book(self, ext: str) -> None:
-        self._removed.add(self.book_path(ext))
+    def remove_book(self, db_path: str) -> None:
+        """Убрать файл `book_files.file_path`; файла может уже не быть."""
+        path = stored_path(db_path)
+        if path:
+            self._removed.add(path)
 
     def put_cover(self, ext: str, write: Write) -> StoredFile:
         """Поставить обложку вместо всех прежних."""

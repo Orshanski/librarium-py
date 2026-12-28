@@ -10,7 +10,7 @@ from PIL import Image
 from ..cover_embedder import EMBEDDERS
 from ..covers.picture import on_white, read_cover, to_jpeg
 from ..dal.books import (
-    get_book_files, get_cover_path as dal_cover_path, require_book, update_book_file_size, update_cover_path,
+    get_book_files, get_cover_path as dal_cover_path, require_book, update_book_file, update_cover_path,
 )
 from ..exceptions import BadInputError, NotFoundError
 from ..logging_utils import safe as safe_log
@@ -66,13 +66,18 @@ def replace_cover(db: sqlite3.Connection, folder: FolderChange, cover: TempCover
         embed = EMBEDDERS.get(ext)
         if embed is None:
             continue
+        source = stored_path(file["file_path"])
+        if source is None:
+            log.warning("No %s file of book=%d to embed cover into", str(ext), int(folder.book_id))
+            continue
         try:
-            stored = folder.put_book(ext, partial(embed, folder.book_path(ext), jpeg))
+            stored = folder.put_book(ext, partial(embed, source, jpeg))
         except (OSError, BadInputError) as e:
             log.warning("Failed to embed cover into %s of book=%d: %s", str(ext), int(folder.book_id), safe_log(e))
             continue
-        # Файл переписан — размер в карточке должен совпадать с тем, что отдаёт скачивание.
-        update_book_file_size(db, file["id"], stored.size)
+        update_book_file(db, file["id"], stored.db_path, stored.size)
+        if stored.db_path != file["file_path"]:
+            folder.remove_book(file["file_path"])
 
 
 def get_cover_path(db: sqlite3.Connection, book_id: int) -> str:

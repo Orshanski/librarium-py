@@ -281,7 +281,8 @@ def delete_book_file(db: sqlite3.Connection, file_id: int) -> None:
     queries.delete_book_file(db, id=file_id)
 
 
-def update_book_file_size(db: sqlite3.Connection, file_id: int, file_size: int) -> None:
+def update_book_file(db: sqlite3.Connection, file_id: int, file_path: str, file_size: int) -> None:
+    queries.update_book_file_path(db, id=file_id, file_path=file_path)
     queries.update_book_file_size(db, id=file_id, file_size=file_size)
 
 

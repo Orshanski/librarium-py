@@ -12,6 +12,7 @@ export function useTempUpload() {
     if (uploadLimits) {
       const { maxUploadSize, uploadExtensions } = uploadLimits;
       if (!uploadExtensions.includes(fileExtension(file.name))) {
+        // Тем же текстом отказывает сервер: `upload_file` в routers/upload.py.
         throw new UnknownError(400, `Формат файла не поддерживается, нужен ${formatNames(uploadExtensions)}`);
       }
       if (file.size > maxUploadSize) {

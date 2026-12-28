@@ -34,6 +34,7 @@ async def upload_file(
 ):
     filename = file.filename or "unknown"
     if file_extension(filename) not in UPLOAD_EXTENSIONS:
+        # Тот же текст до отправки файла показывает `hooks/useTempUpload.ts`.
         raise BadInputError(f"Формат файла не поддерживается, нужен {format_names(UPLOAD_EXTENSIONS)}")
 
     # Check size before reading into memory
