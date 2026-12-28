@@ -61,11 +61,9 @@ export default function BookEditForm({ book, formats: initialFormats, isbn: init
     setUploading(true);
     try {
       const data = await uploadTemp(file);
-      const fmtUpper = data.format.toUpperCase();
-
-      if (formatsRef.current.some((f) => f.format.toUpperCase() === fmtUpper)) {
+      if (formatsRef.current.some((f) => f.format === data.format)) {
         // Тем же текстом отказывает сервер: `formats_taken_error` в book_file_writer.py.
-        alert(`Формат ${fmtUpper} уже есть. Удалите старый перед загрузкой нового`);
+        alert(`Формат ${data.format} уже есть. Удалите старый перед загрузкой нового`);
         await deleteTempUpload(data.tempId);
         return;
       }
@@ -251,7 +249,7 @@ export default function BookEditForm({ book, formats: initialFormats, isbn: init
               await deleteTempUpload(pendingAddFormats[pendingIdx].tempId);
               setPendingAddFormats(prev => prev.filter((_, i) => i !== pendingIdx));
             } else {
-              setPendingDeleteFormats(prev => [...prev, fmt.toUpperCase()]);
+              setPendingDeleteFormats(prev => [...prev, fmt]);
             }
             setFormats(prev => prev.filter(x => x.format !== fmt));
             setDeleteFormatConfirm(null);

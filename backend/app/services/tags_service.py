@@ -46,14 +46,9 @@ def get_tag(
 def get_tag_name(db: sqlite3.Connection, tag_id: int) -> str:
     """Return tag name by id. Raises NotFoundError if tag does not exist.
 
-    Spec-уровневый контракт `→ str` (не `str | None`): обёртка над
-    dal.get_tag_name (которая возвращает str | None), raise'ит NotFoundError
-    при None. Используется register_entity_crud для re-read имени после
+    Используется register_entity_crud для re-read имени после
     успешного rename (payload события *Renamed)."""
-    name = dal.get_tag_name(db, tag_id)
-    if name is None:
-        raise NotFoundError("Жанр не найден")
-    return name
+    return dal.require_tag_name(db, tag_id)
 
 
 def rename_tag(db: sqlite3.Connection, tag_id: int, name: str) -> bool:
@@ -64,10 +59,8 @@ def rename_tag(db: sqlite3.Connection, tag_id: int, name: str) -> bool:
     осознанная асимметрия с rename_series.
 
     Returns True если имя реально изменилось, False если no-op."""
-    if not dal.tag_exists(db, tag_id):
-        raise NotFoundError("Жанр не найден")
+    current = dal.require_tag_name(db, tag_id)
     normalized = dal.normalize_tag_name(name)
-    current = dal.get_tag_name(db, tag_id)
     if current == normalized:
         return False
     if dal.queries.get_tag_id_by_name(db, name=normalized):

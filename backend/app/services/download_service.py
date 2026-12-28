@@ -2,6 +2,7 @@
 import sqlite3
 from dataclasses import dataclass
 
+from ..book_formats import format_code
 from ..dal import books as dal
 from ..exceptions import NotFoundError
 from .book_folder import stored_path
@@ -15,7 +16,7 @@ _MEDIA_TYPES = {
 
 def media_type_for(fmt: str) -> str:
     """Медиатип файла книги по коду формата."""
-    return _MEDIA_TYPES.get(fmt.upper(), "application/octet-stream")
+    return _MEDIA_TYPES.get(format_code(fmt), "application/octet-stream")
 
 
 @dataclass
@@ -44,7 +45,7 @@ def resolve_download(db: sqlite3.Connection, book_id: int, fmt: str) -> Download
     book = dal.require_book_row(db, book_id)
 
     files = dal.get_book_files(db, book_id)
-    target = next((f for f in files if f["format"].upper() == fmt.upper()), None)
+    target = next((f for f in files if format_code(f["format"]) == format_code(fmt)), None)
     if not target:
         raise NotFoundError("У книги нет файла этого формата")
 

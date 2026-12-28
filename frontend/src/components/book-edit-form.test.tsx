@@ -30,7 +30,7 @@ const mockBook: BookDetail = {
   updatedAt: "2024-01-01T00:00:00Z",
 };
 
-const mockFormats: BookFormat[] = [{ format: "epub", size: "1 MB" }];
+const mockFormats: BookFormat[] = [{ format: "EPUB", size: "1 MB" }];
 
 const mockOptions: BookEditOptions = {
   authors: [],
@@ -460,7 +460,7 @@ describe("book-edit-form — books", () => {
       }),
     );
 
-    const twoFormats: BookFormat[] = [{ format: "epub", size: "1 MB" }, { format: "pdf", size: "2 MB" }];
+    const twoFormats: BookFormat[] = [{ format: "EPUB", size: "1 MB" }, { format: "PDF", size: "2 MB" }];
     renderWithProviders(
       <BookEditForm book={mockBook} formats={twoFormats} isbn={null} options={mockOptions} onSave={vi.fn()} />,
     );
@@ -493,7 +493,7 @@ describe("book-edit-form — books", () => {
       }),
     );
 
-    const twoFormats: BookFormat[] = [{ format: "epub", size: "1 MB" }, { format: "fb2", size: "500 KB" }];
+    const twoFormats: BookFormat[] = [{ format: "EPUB", size: "1 MB" }, { format: "FB2", size: "500 KB" }];
     renderWithProviders(
       <BookEditForm book={mockBook} formats={twoFormats} isbn={null} options={mockOptions} onSave={vi.fn()} />,
     );
@@ -832,7 +832,7 @@ describe("book-edit-form — books", () => {
     );
 
     // Используем книгу с двумя форматами — кнопка удаления рендерится только если formats.length > 1.
-    const twoFormats: BookFormat[] = [{ format: "epub", size: "1 MB" }, { format: "pdf", size: "2 MB" }];
+    const twoFormats: BookFormat[] = [{ format: "EPUB", size: "1 MB" }, { format: "PDF", size: "2 MB" }];
     renderWithProviders(
       <BookEditForm book={mockBook} formats={twoFormats} isbn={null} options={mockOptions} onSave={vi.fn()} />,
     );
