@@ -10,10 +10,9 @@ import { colors } from "../theme";
 import type { Book, BookFormat } from "../types";
 import { getBook, listBooks, type BookFileInfo, type BookIdentifier } from "@/api/endpoints/books";
 import { fullCoverUrl } from "@/api/endpoints/covers";
-import { NotFoundError } from "@/api/errors";
 import { formatSize } from "@/utils/format-size";
 import { useOfflineBookIds } from "../hooks/useOfflineBookIds";
-import { metadataCache, useCachedResource } from "@/cache";
+import { loadById, metadataCache, useCachedResource } from "@/cache";
 
 const FALLBACK_ORIGIN: ListOrigin = { type: "catalog", url: "/", label: "Каталог" };
 
@@ -65,11 +64,7 @@ export default function BookPage() {
     metadataCache,
     `book/${bookId}`,
     "detail",
-    (signal) => (
-      !id || Number.isNaN(bookId)
-        ? Promise.reject(new NotFoundError(404, "Not found"))
-        : getBook(bookId, signal)
-    ),
+    (signal) => loadById(bookId, () => getBook(bookId, signal)),
   );
   const book = bookResource.data?.book ?? null;
   const files: BookFileInfo[] = bookResource.data?.files || [];
@@ -83,23 +78,22 @@ export default function BookPage() {
   );
   const seriesBooks = useMemo(() => seriesResource.data?.books || [], [seriesResource.data]);
   const offlineSeriesBookIds = useOfflineBookIds();
-  const loading = bookResource.loading;
-  const notFound = bookResource.error instanceof NotFoundError || !id || Number.isNaN(bookId);
+  const { loading, loadError } = bookResource;
 
   if (loading) {
     return <StatusScreen title="..." message="Загрузка..." crumb={crumb} />;
   }
 
-  if (bookResource.error && !notFound) {
+  if (loadError) {
     return (
       <>
         <PageHeader title="Не удалось загрузить" breadcrumb={crumb} />
-        <LoadFailureNotice error={bookResource.error} />
+        <LoadFailureNotice error={loadError} />
       </>
     );
   }
 
-  if (notFound || !book) {
+  if (!book) {
     return <StatusScreen title="Книга не найдена" message="Книга не найдена" crumb={crumb} />;
   }
 

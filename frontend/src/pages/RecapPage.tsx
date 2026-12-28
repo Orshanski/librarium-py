@@ -14,8 +14,7 @@ import { useIsMobile } from "../responsive";
 import { getBook } from "../api/endpoints/books";
 import { fullCoverUrl } from "../api/endpoints/covers";
 import { fetchRecap, type RecapDocument } from "../api/endpoints/recap";
-import { NotFoundError } from "@/api/errors";
-import { metadataCache, useCachedResource } from "@/cache";
+import { loadById, metadataCache, useCachedResource } from "@/cache";
 
 type Tab = "recap" | "retell";
 
@@ -160,11 +159,7 @@ export default function RecapPage() {
     metadataCache,
     `book/${bookId}`,
     "detail",
-    (signal) => (
-      !id || Number.isNaN(bookId)
-        ? Promise.reject(new NotFoundError(404, "Not found"))
-        : getBook(bookId, signal)
-    ),
+    (signal) => loadById(bookId, () => getBook(bookId, signal)),
   );
   const book = bookResource.data?.book ?? null;
   const bookLoading = bookResource.loading;
@@ -290,11 +285,11 @@ export default function RecapPage() {
     );
   }
 
-  if (bookResource.error && !(bookResource.error instanceof NotFoundError)) {
+  if (bookResource.loadError) {
     return (
       <>
         <PageHeader title="Не удалось загрузить" breadcrumb={crumb} />
-        <LoadFailureNotice error={bookResource.error} />
+        <LoadFailureNotice error={bookResource.loadError} />
       </>
     );
   }

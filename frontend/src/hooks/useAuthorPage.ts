@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useCallback } from "react";
 import { useParams, useNavigate, useLocation } from "react-router-dom";
 import { domainEvents } from "@/domain/events";
-import { metadataCache, useCachedResource } from "@/cache";
+import { loadById, metadataCache, useCachedResource } from "@/cache";
 import { authorScrollContext } from "@/scroll/contexts";
 import { useScrollRestore } from "./useScrollRestore";
 import { useOfflineBookIds } from "./useOfflineBookIds";
@@ -11,7 +11,6 @@ import { readOriginFromState } from "@/components/breadcrumb-origin";
 import type { ListOrigin } from "@/components/breadcrumb-origin";
 import { getAuthor } from "@/api/endpoints/authors";
 import type { Author } from "@/api/endpoints/authors";
-import { NotFoundError } from "@/api/errors";
 import type { Book } from "@/types";
 
 const EMPTY_BOOKS: Book[] = [];
@@ -50,7 +49,6 @@ export function useAuthorPage(): UseAuthorPageResult {
 
   const authorId = Number(id);
   const pathnameWithSearch = usePathnameWithSearch();
-  const isInvalidId = !id || Number.isNaN(authorId);
 
   const scrollContext = useEntityScrollContext(authorScrollContext, pathnameWithSearch, authorId);
 
@@ -70,11 +68,7 @@ export function useAuthorPage(): UseAuthorPageResult {
     metadataCache,
     `author/${authorId}`,
     "detail",
-    (signal) => (
-      isInvalidId
-        ? Promise.reject(new NotFoundError(404, "Not found"))
-        : getAuthor(authorId, signal)
-    ),
+    (signal) => loadById(authorId, () => getAuthor(authorId, signal)),
     { context: scrollContext },
   );
 
@@ -92,11 +86,7 @@ export function useAuthorPage(): UseAuthorPageResult {
 
   const books: Book[] = authorResource.data?.books ?? EMPTY_BOOKS;
 
-  const loading = authorResource.loading;
-  const notFound = authorResource.error instanceof NotFoundError || isInvalidId;
-  // Сбой запроса — это НЕ «нет такого»: сервер моргнул или пропала сеть.
-  // Сообщать «не найдено» в этом случае значит вводить читателя в заблуждение.
-  const loadError = notFound ? undefined : authorResource.error;
+  const { loading, notFound, loadError } = authorResource;
 
   useScrollRestore(!loading, scrollContext);
 
@@ -106,7 +96,6 @@ export function useAuthorPage(): UseAuthorPageResult {
   // React-рендер от useCachedResource асинхронный → navigate уходит до возврата страницы
   // в состояние «Автор не найден». Если этот порядок изменится, инвариант сломается.
   useEffect(() => {
-    if (isInvalidId) return undefined;
     const unsubscribeMerged = domainEvents.subscribe("authorMerged", (payload) => {
       if (payload.sourceId === authorId) {
         navigate(`/authors/${payload.targetId}`);

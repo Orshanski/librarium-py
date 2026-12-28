@@ -12,8 +12,7 @@ import type { BookDetail, BookFormat } from "../types";
 import { getBook, updateBook, type BookFileInfo, type BookIdentifier } from "@/api/endpoints/books";
 import { fullCoverUrl } from "@/api/endpoints/covers";
 import { listFilterOptions, listPublishers } from "@/api/endpoints/filters";
-import { metadataCache, useCachedResource } from "@/cache";
-import { NotFoundError } from "@/api/errors";
+import { loadById, metadataCache, useCachedResource } from "@/cache";
 import { formatSize } from "@/utils/format-size";
 
 const FALLBACK_BOOK_ORIGIN: ListOrigin = { type: "catalog", url: "/", label: "Каталог" };
@@ -31,11 +30,7 @@ export default function BookEditPage() {
     metadataCache,
     `book/${bookId}`,
     "detail",
-    (signal) => (
-      !id || Number.isNaN(bookId)
-        ? Promise.reject(new NotFoundError(404, "Not found"))
-        : getBook(bookId, signal)
-    ),
+    (signal) => loadById(bookId, () => getBook(bookId, signal)),
   );
   const authorsResource = useCachedResource(
     metadataCache,
@@ -110,11 +105,11 @@ export default function BookEditPage() {
     );
   }
 
-  if (bookResource.error && !(bookResource.error instanceof NotFoundError)) {
+  if (bookResource.loadError) {
     return (
       <>
         <PageHeader title="Не удалось загрузить" breadcrumb={crumb} />
-        <LoadFailureNotice error={bookResource.error} />
+        <LoadFailureNotice error={bookResource.loadError} />
       </>
     );
   }

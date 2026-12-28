@@ -158,7 +158,6 @@ describe("useTagPage", () => {
   it("invalid id (NaN) → notFound true, no fetch", async () => {
     const { result } = renderHook(() => useTagPage(), { wrapper: invalidWrapper });
 
-    // notFound should be true immediately (NaN id)
     await waitFor(() => {
       expect(result.current.notFound).toBe(true);
     });

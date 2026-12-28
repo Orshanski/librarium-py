@@ -51,10 +51,7 @@ export default function TagPage() {
     [tag, pathnameWithSearch],
   );
 
-  // Загрузка кончилась, а жанра нет — это либо 404, либо сбой запроса (500, обрыв
-  // сети): useCachedResource в обоих случаях даёт loading === false и пустые данные.
-  // Без этой ветки страница застревала бы с заголовком «...» и пустым телом.
-  if (notFound || (!loading && !loadError && !tag)) {
+  if (notFound) {
     return (
       <>
         <PageHeader title="Жанр не найден" breadcrumb={{ label: "Жанры", href: "/tags" }} />

@@ -36,8 +36,7 @@ export default function SeriesPage() {
   const offlineBookIds = useOfflineBookIds();
   const cardWidth = useBookCardWidth();
 
-  // См. TagPage: загрузка кончилась, данных нет — 404 или сбой запроса.
-  if (notFound || (!loading && !loadError && !series)) {
+  if (notFound) {
     return (
       <>
         <PageHeader title="Серия не найдена" breadcrumb={crumb} />

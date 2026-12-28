@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { NotFoundError } from "@/api/errors";
 import type { BookListContext } from "@/domain/read-models";
 import type { MetadataCacheStore } from "./store";
 
@@ -6,11 +7,20 @@ export type CachedResourceResult<T> = {
   data: T | undefined;
   loading: boolean;
   error: Error | undefined;
+  /** Того, что загружали, нет: удалено (в том числе на другом устройстве) или номер в адресе негодный. */
+  notFound: boolean;
+  /** Сбой: сервер или сеть. Отдельно от notFound, иначе читатель ждал бы восстановления удалённого. */
+  loadError: Error | undefined;
 };
 
 export type CachedResourceOptions = {
   context?: BookListContext;
 };
+
+/** Загрузка по номеру из адреса страницы: негодный номер (NaN) — «такого нет», сервер не спрашивается. */
+export function loadById<T>(id: number, load: () => Promise<T>): Promise<T> {
+  return Number.isNaN(id) ? Promise.reject(new NotFoundError(404, "Not found")) : load();
+}
 
 export function useCachedResource<T>(
   store: MetadataCacheStore,
@@ -66,6 +76,7 @@ export function useCachedResource<T>(
     return () => controller.abort();
   }, [store, namespace, cacheKey, resourceId, data, invalidationVersion]);
 
-  const error = errorState?.resourceId === resourceId ? errorState.error : undefined;
-  return { data, loading: data === undefined && !error, error: data === undefined ? error : undefined };
+  const error = data === undefined && errorState?.resourceId === resourceId ? errorState.error : undefined;
+  const notFound = error instanceof NotFoundError;
+  return { data, loading: data === undefined && !error, error, notFound, loadError: notFound ? undefined : error };
 }

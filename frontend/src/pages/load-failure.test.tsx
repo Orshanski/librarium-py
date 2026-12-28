@@ -28,19 +28,21 @@ interface Case {
   request: string;
   /** Что страница говорила бы вместо сбоя: такого нет или ничего не нашлось. */
   untrue: RegExp;
+  /** Что говорит страница одной сущности, когда её нет. */
+  missing?: string;
 }
 
 const CASES: Case[] = [
   { name: "каталог", page: <CatalogPage />, route: "/", request: "/api/books", untrue: /Ничего не найдено/ },
   { name: "авторы", page: <AuthorsPage />, route: "/authors", request: "/api/authors", untrue: /не найдены/ },
   { name: "серии", page: <SeriesListPage />, route: "/series", request: "/api/series", untrue: /Ничего не найдено/ },
-  { name: "книга", page: <BookPage />, route: "/x/:id", request: "/api/books/42", untrue: /не найдена/ },
-  { name: "правка", page: <BookEditPage />, route: "/x/:id", request: "/api/books/42", untrue: /не найдена/ },
-  { name: "рекап", page: <RecapPage />, route: "/x/:id", request: "/api/books/42", untrue: /не найден/ },
-  { name: "автор", page: <AuthorPage />, route: "/x/:id", request: "/api/authors/42", untrue: /не найден/ },
-  { name: "серия", page: <SeriesPage />, route: "/x/:id", request: "/api/series/42", untrue: /не найден/ },
-  { name: "жанр", page: <TagPage />, route: "/x/:id", request: "/api/tags/42", untrue: /не найден/ },
-  { name: "полка", page: <ShelfPage />, route: "/x/:id", request: "/api/shelves/42", untrue: /не найден|нет книг/ },
+  { name: "книга", page: <BookPage />, route: "/x/:id", request: "/api/books/42", untrue: /не найдена/, missing: "Книга не найдена" },
+  { name: "правка", page: <BookEditPage />, route: "/x/:id", request: "/api/books/42", untrue: /не найдена/, missing: "Книга не найдена" },
+  { name: "рекап", page: <RecapPage />, route: "/x/:id", request: "/api/books/42", untrue: /не найден/, missing: "Книга не найдена" },
+  { name: "автор", page: <AuthorPage />, route: "/x/:id", request: "/api/authors/42", untrue: /не найден/, missing: "Автор не найден" },
+  { name: "серия", page: <SeriesPage />, route: "/x/:id", request: "/api/series/42", untrue: /не найден/, missing: "Серия не найдена" },
+  { name: "жанр", page: <TagPage />, route: "/x/:id", request: "/api/tags/42", untrue: /не найден/, missing: "Жанр не найден" },
+  { name: "полка", page: <ShelfPage />, route: "/x/:id", request: "/api/shelves/42", untrue: /не найден|нет книг/, missing: "Полка не найдена" },
 ];
 
 function failing(request: string, response: () => Response) {
@@ -51,10 +53,10 @@ function failing(request: string, response: () => Response) {
   );
 }
 
-function open(page: ReactElement, route: string) {
+function open(page: ReactElement, route: string, id = "42") {
   renderWithProviders(
     <Routes><Route path={route} element={page} /></Routes>,
-    { initialEntries: [route.replace(":id", "42")] },
+    { initialEntries: [route.replace(":id", id)] },
   );
 }
 
@@ -68,6 +70,32 @@ describe.each(CASES)("$name не загрузилась", ({ page, route, reques
     open(page, route);
     expect(await screen.findByRole("alert")).toHaveTextContent(/^Не удалось загрузить\. Нет связи с сервером$/);
     expect(screen.queryByText(untrue)).toBeNull();
+  });
+});
+
+describe.each(CASES.filter((c) => c.missing))("$name: такого нет", ({ page, route, request, missing }) => {
+  async function expectMissing() {
+    expect((await screen.findAllByText(missing!)).length).toBe(2);
+    expect(screen.queryByText(/Не удалось загрузить/)).toBeNull();
+  }
+
+  // Зелёный и до правки; ловит владельца, принявшего 404 за сбой.
+  it("удалено", async () => {
+    failing(request, () => HttpResponse.json({ detail: "Не найдено" }, { status: 404 }));
+    open(page, route);
+    await expectMissing();
+  });
+
+  // До правки красный только у полки; у остальных ловит загрузку без loadById.
+  it("негодный номер в адресе — ответ тот же, сервер не спрашивается", async () => {
+    const asked: string[] = [];
+    failing(request.replace("42", ":id"), () => {
+      asked.push(request);
+      return HttpResponse.json({ detail: "Не найдено" }, { status: 422 });
+    });
+    open(page, route, "abc");
+    await expectMissing();
+    expect(asked).toEqual([]);
   });
 });
 

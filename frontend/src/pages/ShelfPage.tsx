@@ -38,9 +38,7 @@ export default function ShelfPage() {
   const offlineBookIds = useOfflineBookIds();
   const cardWidth = useBookCardWidth();
 
-  // Загрузка кончилась, а полки нет — 404 или сбой запроса. Раньше здесь возвращался
-  // null, то есть пустой экран без объяснения; теперь читатель видит, что случилось.
-  if (notFound || (!loading && !loadError && !shelf)) {
+  if (notFound) {
     return (
       <>
         <PageHeader title="Полка не найдена" />

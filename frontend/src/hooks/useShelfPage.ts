@@ -3,9 +3,8 @@ import { useSearchParams, useNavigate } from "react-router-dom";
 import { getShelf, deleteShelf, removeBookFromShelf, type ShelfSummary, type ShelfProgressEntry } from "@/api/endpoints/shelves";
 import { SORT_CONFIG, shelfSortConfigKey, sortOptionsFor, type SortOption } from "../config/sort";
 import { shelfScrollContext } from "@/scroll/contexts";
-import { metadataCache, useCachedResource } from "@/cache";
+import { loadById, metadataCache, useCachedResource } from "@/cache";
 import { failureText } from "@/api/error-reason";
-import { NotFoundError } from "@/api/errors";
 import { useScrollRestore } from "./useScrollRestore";
 import { usePathnameWithSearch } from "./usePathnameWithSearch";
 import { useRefreshOnReadingNowOnline } from "./useRefreshOnReadingNowOnline";
@@ -42,19 +41,13 @@ export function useShelfPage(shelfId: number): UseShelfPageResult {
     metadataCache,
     `shelf/${shelfId}`,
     locationKey,
-    (signal) => getShelf(shelfId, { sort }, signal),
+    (signal) => loadById(shelfId, () => getShelf(shelfId, { sort }, signal)),
   );
 
   const shelf = shelfResource.data?.shelf ?? null;
   const books = shelfResource.data?.books ?? [];
   const progressByBookId = shelfResource.data?.progressByBookId ?? {};
-  const loading = shelfResource.loading;
-  // «Полки нет» и «запрос упал» — разные вещи, и путать их нельзя: удалённая на другом
-  // устройстве полка должна сказать «не найдена», а не «не удалось загрузить», иначе
-  // читатель будет ждать восстановления, которого не будет. Битый идентификатор в
-  // адресе (/shelves/abc) — тоже «нет такой», а не сбой.
-  const notFound = shelfResource.error instanceof NotFoundError || Number.isNaN(shelfId);
-  const loadError = notFound ? undefined : shelfResource.error;
+  const { loading, notFound, loadError } = shelfResource;
 
   // scrollContext мемоизирован — зависимость в useEffect ниже опирается на стабильность ссылки.
   const scrollContext = useMemo(

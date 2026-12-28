@@ -29,8 +29,7 @@ export default function AuthorPage() {
 
   const [showAdmin, setShowAdmin] = useState(false);
 
-  // См. TagPage: загрузка кончилась, данных нет — 404 или сбой запроса.
-  if (notFound || (!loading && !loadError && !author)) {
+  if (notFound) {
     return (
       <>
         <PageHeader title="Автор не найден" breadcrumb={crumb} />
