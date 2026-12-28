@@ -131,3 +131,16 @@ def test_similar_book_comes_with_its_cover(admin_client):
 
     without = _upload(admin_client, FIXTURES / "duplicate.fb2")["duplicate"]
     assert (without["id"], without["coverUrl"]) == (1, None)
+
+
+def test_book_without_cover_in_the_database_has_none(admin_client, db_test, tmp_path):
+    # Ловит возврат к поиску обложки на диске: у OPDS и загрузки ответ должен быть один, из `books.cover_path`.
+    db_test.execute("UPDATE books SET cover_path = NULL WHERE id = 2")
+    db_test.commit()
+    assert _upload(admin_client, FIXTURES / "with-cover.fb2")["duplicate"]["coverUrl"] is None
+
+    epub = _upload(admin_client, _epub_with_cover(tmp_path))
+    assert_ok(admin_client.post("/api/books/2/add-format", json={
+        "tempIds": [epub["tempId"]], "coverTempId": epub["tempId"],
+    }))
+    assert admin_client.get("/api/covers/2?full=1").content == COVER

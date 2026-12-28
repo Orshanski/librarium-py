@@ -145,6 +145,7 @@ class DuplicateHit(TypedDict):
     """Строка из `find_duplicates_by_title` — субмножество колонок книги для upload-dedup UI."""
     id: int
     title: str
+    cover_path: str | None
     updated_at: str
     authors: list[AuthorRef]
 

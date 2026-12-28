@@ -17,7 +17,7 @@ from ..zip_utils import safe_zip_read
 from ..parsers import parse_book, ParsedMetadata
 from ..enrichers import enrich_metadata, resolve_genres
 from ..dal.books import (
-    create_book as dal_create_book, add_book_identifier, find_duplicates_by_title,
+    create_book as dal_create_book, add_book_identifier, find_duplicates_by_title, get_book_by_id,
 )
 from . import cover_service
 from .book_file_writer import (
@@ -146,7 +146,7 @@ def _duplicate_item(row: DuplicateHit) -> DuplicateHitItem:
         id=row["id"],
         title=row["title"],
         authors=row["authors"],
-        cover_url=cover_url(row["id"], row["updated_at"]) if cover_service.has_cover(row["id"]) else None,
+        cover_url=cover_url(row["id"], row["updated_at"]) if row["cover_path"] else None,
     )
 
 
@@ -278,7 +278,9 @@ def add_formats(
     if not new_books:
         raise formats_taken_error(skipped)
 
-    temp_cover = _temp_cover(cover_temp_id) if cover_temp_id and not cover_service.has_cover(book_id) else None
+    row = get_book_by_id(db, book_id)
+    has_cover = row is not None and bool(row["cover_path"])
+    temp_cover = _temp_cover(cover_temp_id) if cover_temp_id and not has_cover else None
     with ExitStack() as stack:
         _place_files(db, book_id, new_books, temp_cover, stack)
 

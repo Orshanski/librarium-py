@@ -1,7 +1,5 @@
 import { useState } from "react";
-import {
-  uploadTempFile, deleteTempUpload, createBookFromUpload,
-} from "@/api/endpoints/upload";
+import { deleteTempUpload, createBookFromUpload } from "@/api/endpoints/upload";
 import { addFormats } from "@/api/endpoints/books";
 import { errorReason } from "@/api/error-reason";
 import type { BookGroup, SaveOutcome, UploadEntry, UploadDuplicateAction } from "./upload-form.types";
@@ -9,6 +7,7 @@ import {
   coverFile, groupKey, mergeMeta, splitByFormat, updateFileInGroups,
 } from "./upload-form.helpers";
 import { formatSize } from "@/utils/format-size";
+import { useTempUpload } from "@/hooks/useTempUpload";
 
 async function saveGroup(g: BookGroup): Promise<SaveOutcome> {
   const { kept, repeated } = splitByFormat(g.files);
@@ -29,6 +28,7 @@ async function saveGroup(g: BookGroup): Promise<SaveOutcome> {
 }
 
 export function useUploadGroups() {
+  const uploadTemp = useTempUpload();
   const [groups, setGroups] = useState<BookGroup[]>([]);
   const [mergeSource, setMergeSource] = useState<string | null>(null);
 
@@ -66,7 +66,7 @@ export function useUploadGroups() {
 
   async function uploadFile(id: string, file: File) {
     try {
-      const result = await uploadTempFile(file, {
+      const result = await uploadTemp(file, {
         onProgress: (pct) => bumpProgress(id, pct),
       });
 

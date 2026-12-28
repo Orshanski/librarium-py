@@ -6,9 +6,10 @@ import sqlite3
 from fastapi import APIRouter, Request, Response, Depends
 
 from ..auth import CurrentUser, get_current_user, get_client_ip, decode_token, COOKIE_NAME
+from .. import config
 from ..config import JWT_EXPIRE_HOURS
 from ..database import db_session
-from ..dtos.auth import AuthUserResponse, AuthLoginResponse, AuthLogoutResponse, LoginRequest
+from ..dtos.auth import AuthLoginResponse, AuthLogoutResponse, AuthMeResponse, LoginRequest
 from ..logging_utils import safe as safe_log
 from ..services import auth_service
 
@@ -35,12 +36,15 @@ def login(
         max_age=JWT_EXPIRE_HOURS * 3600,
         path="/",
     )
-    return AuthLoginResponse(user=user)
+    return AuthLoginResponse(user=user, maxUploadSize=config.MAX_BOOK_SIZE)
 
 
-@router.get("/me", response_model=AuthUserResponse)
-def me(user: Annotated[CurrentUser, Depends(get_current_user)], db: Annotated[sqlite3.Connection, Depends(db_session)]):
-    return auth_service.get_me(db, user.user_id)
+@router.get("/me")
+def me(
+    user: Annotated[CurrentUser, Depends(get_current_user)], db: Annotated[sqlite3.Connection, Depends(db_session)],
+) -> AuthMeResponse:
+    account = auth_service.get_me(db, user.user_id)
+    return AuthMeResponse(**account.model_dump(), maxUploadSize=config.MAX_BOOK_SIZE)
 
 
 @router.post("/logout")

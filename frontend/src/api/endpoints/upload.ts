@@ -1,10 +1,6 @@
 import { client } from "../client";
-import { OfflineError, responseError, TooLargeError } from "../errors";
-import { formatSize } from "@/utils/format-size";
+import { OfflineError, responseError } from "../errors";
 import type { AuthorRef } from "@/types";
-
-/** Байты. Столько же пропускают Cloudflare, nginx и сервер (`MAX_BOOK_SIZE`). */
-const MAX_UPLOAD_SIZE = 100 * 1048576;
 
 export interface UploadMetadata {
   title: string;
@@ -59,11 +55,6 @@ export function uploadTempFile(
   file: File,
   opts: UploadOptions = {},
 ): Promise<UploadResponse> {
-  if (file.size > MAX_UPLOAD_SIZE) {
-    return Promise.reject(new TooLargeError(
-      413, `Файл слишком большой: ${formatSize(file.size)}, можно не больше ${formatSize(MAX_UPLOAD_SIZE)}`,
-    ));
-  }
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open("POST", "/api/upload");

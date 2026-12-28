@@ -38,6 +38,16 @@ def test_me_authenticated(admin_client):
     assert assert_ok(resp)["username"] == "admin"
 
 
+def test_upload_limit_comes_with_login_and_me(client, monkeypatch):
+    from app import config
+
+    monkeypatch.setattr(config, "MAX_BOOK_SIZE", 12345)
+    login = assert_ok(client.post("/api/auth/login", json={"username": "admin", "password": "admin123"}))
+    assert login["maxUploadSize"] == 12345
+    assert "maxUploadSize" not in login["user"]
+    assert assert_ok(client.get("/api/auth/me"))["maxUploadSize"] == 12345
+
+
 def test_me_unauthenticated(anon_client):
     resp = anon_client.get("/api/auth/me")
     assert_error(resp, 401)

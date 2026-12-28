@@ -196,10 +196,6 @@ def first_cover(db: sqlite3.Connection, book_id: int, temp_file: str) -> Generat
         yield
 
 
-def has_cover(book_id: int) -> bool:
-    return find_cover(str(LIBRARY_DIR / str(book_id))) is not None
-
-
 def find_cover(book_dir: str) -> str | None:
     """Find cover file in book directory, excluding backups."""
     if not os.path.isdir(book_dir):

@@ -6,8 +6,9 @@ import { BookEditFormProps, MetadataPayload, NamedOption, TagOption } from "./bo
 import type { ListOrigin } from "./breadcrumb-origin";
 import { fetchCoverProxy } from "../api/endpoints/metadata";
 import { uploadCover, discardCover } from "../api/endpoints/covers";
-import { uploadTempFile, deleteTempUpload } from "@/api/endpoints/upload";
+import { deleteTempUpload } from "@/api/endpoints/upload";
 import { errorReason } from "@/api/error-reason";
+import { useTempUpload } from "@/hooks/useTempUpload";
 import { formatSize } from "@/utils/format-size";
 
 /** Split a comma-separated string into trimmed non-empty array. */
@@ -18,7 +19,8 @@ function splitCsv(s: string | null | undefined): string[] {
 
 export default function BookEditForm({ book, formats: initialFormats, isbn: initialIsbn, options, onSave, editOrigin }: Readonly<BookEditFormProps>) {
   const navigate = useNavigate();
-  const [title, setTitle] = useState(book.title);
+  const uploadTemp = useTempUpload();
+  const [title,setTitle] = useState(book.title);
   const [authors, setAuthors] = useState<string[]>(() => book.authors.map((a) => a.name));
   const [authorSearch, setAuthorSearch] = useState("");
   const [seriesName, setSeriesName] = useState(book.series?.name ?? "");
@@ -53,7 +55,7 @@ export default function BookEditForm({ book, formats: initialFormats, isbn: init
   async function uploadFile(file: File) {
     setUploading(true);
     try {
-      const data = await uploadTempFile(file);
+      const data = await uploadTemp(file);
       const fmtUpper = data.format.toUpperCase();
 
       // Bug 2 guard: запретить duplicate формат если оригинал не помечен на удаление.

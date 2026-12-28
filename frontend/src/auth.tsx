@@ -15,6 +15,8 @@ interface StoredAuth {
 
 interface AuthContextValue {
   user: User | null;
+  /** Наибольший размер файла книги, байты; null — сервер его ещё не назвал. */
+  maxUploadSize: number | null;
   loading: boolean;
   login: (username: string, password: string) => Promise<string | null>;
   logout: () => Promise<void>;
@@ -28,15 +30,17 @@ export function useAuth() {
 
 export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
   const [user, setUser] = useState<User | null>(null);
+  const [maxUploadSize, setMaxUploadSize] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     authApi
       .getMe()
-      .then((data) => {
-        setUser(data);
+      .then(({ maxUploadSize: limit, ...me }) => {
+        setUser(me);
+        setMaxUploadSize(limit ?? null);
         try {
-          const entry: StoredAuth = { schemaVersion: LOCALSTORAGE_AUTH_SCHEMA_VERSION, user: data };
+          const entry: StoredAuth = { schemaVersion: LOCALSTORAGE_AUTH_SCHEMA_VERSION, user: me };
           localStorage.setItem(LOCALSTORAGE_AUTH_KEY, JSON.stringify(entry));
         } catch {}
       })
@@ -62,6 +66,7 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
     try {
       const data = await authApi.login({ username, password });
       setUser(data.user);
+      setMaxUploadSize(data.maxUploadSize ?? null);
       return null;
     } catch (e: unknown) {
       return e instanceof Error ? e.message : "Ошибка входа";
@@ -85,7 +90,7 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
   }
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, logout }}>
+    <AuthContext.Provider value={{ user, maxUploadSize, loading, login, logout }}>
       {children}
     </AuthContext.Provider>
   );

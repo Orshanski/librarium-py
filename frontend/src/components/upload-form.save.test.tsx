@@ -5,6 +5,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { server } from "@/test/msw/server";
 import { renderWithProviders } from "@/test/render";
+import { ProtectedRoute } from "@/auth";
 import UploadForm from "./upload-form";
 import type { SavedFiles, UploadMetadata, UploadResponse } from "@/api/endpoints/upload";
 
@@ -168,15 +169,32 @@ describe("Файл не загрузился", () => {
     expect(await screen.findByText("Нет связи с сервером")).toBeInTheDocument();
   });
 
-  it("файл больше предела не отправляется, названы его размер и предел", async () => {
+  const ACCOUNT = { id: 1, username: "admin", displayName: null, email: null, role: "admin" };
+
+  async function uploadBigFile(me: object) {
     let sent = false;
-    server.use(http.post("/api/upload", () => { sent = true; return HttpResponse.json({}); }));
+    server.use(
+      http.get("/api/auth/me", () => HttpResponse.json(me)),
+      http.post("/api/upload", () => { sent = true; return HttpResponse.json({ detail: "Отказ сервера" }, { status: 400 }); }),
+    );
     const file = new File(["x"], "big.pdf");
-    Object.defineProperty(file, "size", { value: 125.4 * 1048576 });
-    const { container } = renderWithProviders(<UploadForm />);
+    Object.defineProperty(file, "size", { value: 60.4 * 1048576 });
+    const { container } = renderWithProviders(<ProtectedRoute><UploadForm /></ProtectedRoute>);
+    await screen.findByTestId("upload-dropzone");
     await userEvent.upload(container.querySelector('input[type="file"]') as HTMLInputElement, file);
-    expect(await screen.findByText("Файл слишком большой: 125.4 MB, можно не больше 100.0 MB")).toBeInTheDocument();
-    expect(sent).toBe(false);
+    return () => sent;
+  }
+
+  it("файл больше предела, названного сервером, не отправляется", async () => {
+    const sent = await uploadBigFile({ ...ACCOUNT, maxUploadSize: 50 * 1048576 });
+    expect(await screen.findByText("Файл слишком большой: 60.4 MB, можно не больше 50.0 MB")).toBeInTheDocument();
+    expect(sent()).toBe(false);
+  });
+
+  it("предел неизвестен — решает сервер", async () => {
+    const sent = await uploadBigFile(ACCOUNT);
+    expect(await screen.findByText("Отказ сервера")).toBeInTheDocument();
+    expect(sent()).toBe(true);
   });
 });
 

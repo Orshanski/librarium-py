@@ -6,13 +6,18 @@ export interface LoginBody {
   password: string;
 }
 
-export interface LoginResponse {
+interface ServerLimits {
+  /** Наибольший размер файла книги, байты. */
+  maxUploadSize: number;
+}
+
+export interface LoginResponse extends ServerLimits {
   ok: true;
   user: User;
 }
 
-export function getMe(): Promise<User> {
-  return client<User>("GET", "/api/auth/me");
+export function getMe(): Promise<User & ServerLimits> {
+  return client<User & ServerLimits>("GET", "/api/auth/me");
 }
 
 export function login(body: LoginBody): Promise<LoginResponse> {
