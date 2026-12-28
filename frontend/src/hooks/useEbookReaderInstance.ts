@@ -92,14 +92,10 @@ export function useEbookReaderInstance(params: UseEbookReaderInstanceParams): vo
     });
 
     const removeRelocateListener = addCustomEventListener<ReaderRelocateEventDetail>(view, "relocate", (e) => {
-      const { fraction, cfi, isCover, isOpening, tocItem, location, byReader } = e.detail;
+      const { fraction, cfi, isCover, isOpening, tocItem, location, moved } = e.detail;
       callbacksRef.current?.onRelocate?.({ fraction, cfi, isCover, isOpening, tocItem, location });
       footer.updateFooter(e.detail, tocItem, view.renderer?.feet);
-
-      // Восстановление места при открытии его не записывает. Открытие без места записывает:
-      // книга попадает на полку «Читаю сейчас», даже если открыта обложка.
-      const restoring = Boolean(initialPosition) && !nav.isInteractive();
-      if (byReader && !restoring) callbacksRef.current?.onSavePosition?.(cfi, fraction ?? 0);
+      if (moved && !nav.isRestoring()) callbacksRef.current?.onSavePosition?.(cfi, fraction ?? 0);
     });
 
     const removeLoadListener = addCustomEventListener<ReaderLoadDetail>(view, "load", (e) => {
@@ -133,7 +129,10 @@ export function useEbookReaderInstance(params: UseEbookReaderInstanceParams): vo
         if (configRef.current.maxBlockSize) renderer.setAttribute("max-block-size", configRef.current.maxBlockSize);
 
         // Finish initial navigation before making the reader interactive.
-        await nav.performNavigation({ type: "goTo", target: initialPosition || 0, allowDuringInit: true });
+        // Открытие без места его записывает: книга попадает на полку «Читаю сейчас», даже если открыта обложка.
+        await nav.performNavigation(initialPosition
+          ? { type: "restore", target: initialPosition, allowDuringInit: true }
+          : { type: "goTo", target: 0, allowDuringInit: true });
         if (!disposed) {
           nav.setInteractive();
         }

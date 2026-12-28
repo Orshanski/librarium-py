@@ -15,6 +15,7 @@ export interface NavigationController {
   setInteractive: () => void;
   setContentLoaded: () => void;
   isInteractive: () => boolean;
+  isRestoring: () => boolean;
 }
 
 export function createNavigationController(
@@ -24,6 +25,7 @@ export function createNavigationController(
   let interactive = false;
   let contentLoaded = false;
   let readyNotified = false;
+  let restoring = false;
   let queue: Promise<void> = Promise.resolve();
 
   const notifyReady = () => {
@@ -58,6 +60,16 @@ export function createNavigationController(
 
   const performNavigation = (request: ReaderNavigationRequest): Promise<void> => {
     const { allowDuringInit } = request;
+    if (request.type === "restore") {
+      return enqueueNavigation(async () => {
+        restoring = true;
+        try {
+          await view.goTo(request.target);
+        } finally {
+          restoring = false;
+        }
+      }, { allowDuringInit });
+    }
     if (request.type === "goTo") {
       return enqueueNavigation(() => view.goTo(request.target), { allowDuringInit });
     }
@@ -73,5 +85,6 @@ export function createNavigationController(
     setInteractive: () => { interactive = true; notifyReady(); },
     setContentLoaded: () => { contentLoaded = true; notifyReady(); },
     isInteractive: () => interactive,
+    isRestoring: () => restoring,
   };
 }

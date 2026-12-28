@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, it, expect, vi, afterEach } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { useRef } from "react";
 import type { RefObject } from "react";
 import { render, waitFor, act } from "@testing-library/react";
@@ -31,11 +31,10 @@ function makeConfig(): EbookReaderInstanceConfig {
  * `viewRef` is accepted from the outside so tests can inspect `viewRef.current`
  * directly after render/unmount.
  */
-function TestHost({ blob, viewRef, callbacks, initialPosition = null }: {
+function TestHost({ blob, viewRef, callbacks }: {
   blob: Blob;
   viewRef: RefObject<ReaderViewElement | null>;
   callbacks?: ReaderCallbacks;
-  initialPosition?: string | null;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const performNavigationRef = useRef<(request: ReaderNavigationRequest) => Promise<void>>(async () => {});
@@ -48,7 +47,7 @@ function TestHost({ blob, viewRef, callbacks, initialPosition = null }: {
 
   useEbookReaderInstance({
     bookBlob: blob,
-    initialPosition,
+    initialPosition: null,
     containerRef,
     viewRef,
     performNavigationRef,
@@ -147,75 +146,22 @@ describe("useEbookReaderInstance", () => {
     expect(viewRef.current).toBeNull();
   });
 
-  describe("первичный переход при открытии (bcsy)", () => {
-    // Открытие подменяется: настоящий разбор пустого файла в jsdom невозможен, а нужен только
-    // порядок «открыли → перешли → записали позицию».
-    function stubOpen() {
-      const proto = customElements.get("foliate-view")!.prototype as ReaderViewElement;
-      const openSpy = vi.spyOn(proto, "open").mockImplementation(async function (this: ReaderViewElement) {
-        this.book = { sections: [], resolveHref: () => null };
-        this.renderer = { setAttribute: () => {} };
-      });
-      // Место — от цели перехода, как в бою: 0 → обложка, адрес → он же.
-      const goToSpy = vi.spyOn(proto, "goTo").mockImplementation(async function (this: ReaderViewElement, target) {
-        const place = target === 0
-          ? { cfi: "__cover__", fraction: 0, isCover: true }
-          : { cfi: String(target), fraction: 0.4, isCover: false };
-        this.dispatchEvent(new CustomEvent("relocate", { detail: { ...place, byReader: true } }));
-      });
-      return { openSpy, goToSpy };
-    }
+  it("файл не открылся — сообщает странице, но не после закрытия читалки", async () => {
+    const broken = new Error("File type not supported");
+    const proto = customElements.get("foliate-view")!.prototype as ReaderViewElement;
+    const openSpy = vi.spyOn(proto, "open").mockRejectedValue(broken);
+    const onOpenFailed = vi.fn();
+    const viewRef: RefObject<ReaderViewElement | null> = { current: null };
+    const show = () => render(<TestHost blob={new Blob([""])} viewRef={viewRef} callbacks={{ onOpenFailed }} />);
 
-    afterEach(() => {
-      vi.restoreAllMocks();
-    });
+    const { unmount } = show();
+    await waitFor(() => expect(onOpenFailed).toHaveBeenCalledWith(broken));
+    unmount();
 
-    it("без сохранённой позиции открытие пишет позицию обложки", async () => {
-      const { goToSpy } = stubOpen();
-      const onSavePosition = vi.fn();
-      const viewRef: RefObject<ReaderViewElement | null> = { current: null };
-
-      const { unmount } = render(
-        <TestHost blob={new Blob([""])} viewRef={viewRef} callbacks={{ onSavePosition }} initialPosition={null} />,
-      );
-
-      await waitFor(() => expect(goToSpy).toHaveBeenCalledWith(0));
-      await waitFor(() => expect(onSavePosition).toHaveBeenCalledWith("__cover__", 0));
-      unmount();
-    });
-
-    it("файл не открылся — сообщает странице, но не после закрытия читалки", async () => {
-      const broken = new Error("File type not supported");
-      const { openSpy } = stubOpen();
-      openSpy.mockRejectedValue(broken);
-      const onOpenFailed = vi.fn();
-      const viewRef: RefObject<ReaderViewElement | null> = { current: null };
-      const show = () => render(<TestHost blob={new Blob([""])} viewRef={viewRef} callbacks={{ onOpenFailed }} />);
-
-      const { unmount } = show();
-      await waitFor(() => expect(onOpenFailed).toHaveBeenCalledWith(broken));
-      unmount();
-
-      onOpenFailed.mockClear();
-      show().unmount();
-      await act(async () => {});
-      expect(onOpenFailed).not.toHaveBeenCalled();
-    });
-
-    // Зелёный и до правки; ловит неполную версию, сделавшую пишущим и переход к известной позиции.
-    it("с сохранённой позицией открытие её не перезаписывает", async () => {
-      const { goToSpy } = stubOpen();
-      const onSavePosition = vi.fn();
-      const viewRef: RefObject<ReaderViewElement | null> = { current: null };
-
-      const { unmount } = render(
-        <TestHost blob={new Blob([""])} viewRef={viewRef} callbacks={{ onSavePosition }} initialPosition="/6/4" />,
-      );
-
-      await waitFor(() => expect(goToSpy).toHaveBeenCalledWith("/6/4"));
-      await act(async () => {});
-      expect(onSavePosition).not.toHaveBeenCalled();
-      unmount();
-    });
+    onOpenFailed.mockClear();
+    show().unmount();
+    await act(async () => {});
+    expect(onOpenFailed).not.toHaveBeenCalled();
+    openSpy.mockRestore();
   });
 });

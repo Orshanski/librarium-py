@@ -46,7 +46,7 @@ describe("useReaderLifecycle", () => {
       return useReaderLifecycle(ref, true, "cfi:/6/4!/4/1:0", clearResume);
     });
     await waitFor(() => {
-      expect(reader.performNavigation).toHaveBeenCalledWith({ type: "goTo", target: "cfi:/6/4!/4/1:0" });
+      expect(reader.performNavigation).toHaveBeenCalledWith({ type: "restore", target: "cfi:/6/4!/4/1:0" });
     });
     await waitFor(() => {
       expect(clearResume).toHaveBeenCalled();

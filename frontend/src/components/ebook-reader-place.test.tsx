@@ -1,25 +1,44 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useRef, useState, type ComponentProps } from "react";
 import { act, cleanup, render, waitFor } from "@testing-library/react";
 import EbookReader from "./ebook-reader";
+import { useReaderLifecycle } from "../hooks/useReaderLifecycle";
 import { installFoliateLayout, makeTestBook, settle, type FoliateLayout } from "../test/foliate-layout";
 import { DEFAULT_SETTINGS } from "../constants/reader-defaults";
+import type { EbookReaderHandle } from "../types/reader-handle";
 import type { ReaderSettings } from "../types/reader-settings";
 import type { ReaderViewElement } from "../types/reader-foliate";
 
 const FLOWS = ["paginated", "scrolled"] as const;
+const noop = () => {};
+
+/** Читалка на своей странице: `otherDevicePlace` — место, пришедшее с другого устройства. */
+function ReaderOnPage({ otherDevicePlace, onReady, onSavePosition, ...props }: {
+  otherDevicePlace: string | null;
+  onReady: () => void;
+  onSavePosition: (cfi: string, fraction: number) => void;
+} & ComponentProps<typeof EbookReader>) {
+  const readerRef = useRef<EbookReaderHandle | null>(null);
+  const [ready, setReady] = useState(false);
+  useReaderLifecycle(readerRef, ready, otherDevicePlace, noop);
+  const callbacks = { onReady: () => { setReady(true); onReady(); }, onSavePosition };
+  return <EbookReader ref={readerRef} margin="0px" callbacks={callbacks} {...props} />;
+}
 
 describe("место чтения: движение человека записано, перемещение движка — нет", () => {
   let layout: FoliateLayout;
+  let book: ReturnType<typeof makeTestBook>;
   const onSavePosition = vi.fn();
 
   beforeEach(() => {
     layout = installFoliateLayout();
+    book = makeTestBook();
     onSavePosition.mockClear();
     const proto = customElements.get("foliate-view")!.prototype as ReaderViewElement;
     const open = proto.open as (book: unknown) => Promise<void>;
     vi.spyOn(proto, "open").mockImplementation(async function (this: ReaderViewElement) {
-      await open.call(this, makeTestBook());
+      await open.call(this, book);
       (this.renderer as unknown as HTMLElement).addEventListener("load", layout.fill);
     });
   });
@@ -33,13 +52,14 @@ describe("место чтения: движение человека запис�
   async function openReader(flow: ReaderSettings["flow"], initialPosition: string | null = "one#p7") {
     const onReady = vi.fn();
     const blob = new Blob([""]);
-    const reader = (settings: ReaderSettings) => (
-      <EbookReader
+    const reader = (settings: ReaderSettings, otherDevicePlace: string | null = null) => (
+      <ReaderOnPage
         bookBlob={blob}
         initialPosition={initialPosition}
         settings={settings}
-        margin="0px"
-        callbacks={{ onReady, onSavePosition }}
+        otherDevicePlace={otherDevicePlace}
+        onReady={onReady}
+        onSavePosition={onSavePosition}
       />
     );
     const settings = { ...DEFAULT_SETTINGS, flow };
@@ -47,6 +67,7 @@ describe("место чтения: движение человека запис�
     await waitFor(() => expect(onReady).toHaveBeenCalled());
     return {
       change: (patch: Partial<ReaderSettings>) => act(async () => rerender(reader({ ...settings, ...patch }))),
+      adopt: (place: string) => act(async () => rerender(reader(settings, place))),
     };
   }
 
@@ -110,17 +131,34 @@ describe("место чтения: движение человека запис�
       expect(savedPlaces()).toEqual([expect.stringMatching(/^epubcfi\(\/6\/4!/)]);
     });
 
-    it.each(FLOWS)("открытие книги без места, %s", async (flow) => {
+    it.each(FLOWS)("открытие книги без места — обложка, %s", async (flow) => {
+      book = makeTestBook("__cover__");
       await openReader(flow, null);
+      await settle();
+
+      expect(onSavePosition.mock.calls).toEqual([["__cover__", 0]]);
+    });
+  });
+
+  // Кроме чужого места и ухода со страницы, зелёные и до правки. Ловят запись на каждый relocate
+  // (moved верен и для anchor) и движок, принявший собственное перемещение за прокрутку человека.
+  describe("страницу сдвинул не человек — записи нет", () => {
+    it.each(FLOWS)("место с другого устройства; следующий шаг человека записан, %s", async (flow) => {
+      const { adopt } = await openReader(flow);
+      await settle();
+      const before = layout.offset();
+      await adopt("one#p13");
+      await settle();
+
+      expect(layout.offset()).toBeGreaterThan(before);
+      expect(savedPlaces()).toEqual([]);
+
+      press("ArrowLeft");
       await settle();
 
       expect(savedPlaces()).toHaveLength(1);
     });
-  });
 
-  // Кроме последнего, зелёные и до правки. Ловят запись на каждый relocate (byReader верен и для
-  // anchor) и движок, принявший собственное перемещение за прокрутку человека.
-  describe("страницу сдвинул движок — записи нет", () => {
     it.each(FLOWS)("открытие с места и пересчёт раскладки после готовности, %s", async (flow) => {
       await openReader(flow);
       const before = layout.offset();
