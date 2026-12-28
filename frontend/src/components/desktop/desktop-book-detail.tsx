@@ -1,4 +1,4 @@
-import { colors } from "../../theme";
+import { colors, pillLook } from "../../theme";
 import { Link } from "react-router-dom";
 import BookActionButton from "../book-action-button";
 import BookDescription from "../book-description";
@@ -29,9 +29,7 @@ const PILL_TOKENS = {
     padding: "5px 12px",
     fontSize: 12,
     borderRadius: 14,
-    background: "rgba(255, 255, 255, 0.06)",
-    border: `1px solid ${colors.border}`,
-    color: colors.textSecondary,
+    ...pillLook.unselected,
   },
   gap: 6,
   marginBottom: 16,

@@ -85,7 +85,7 @@ export default function UserCard({
                   fontSize: 11,
                   borderRadius: 10,
                   fontWeight: 500,
-                  background: user.role === "admin" ? "rgba(249,190,3,0.1)" : "rgba(255,255,255,0.06)",
+                  background: user.role === "admin" ? colors.accentBg : "rgba(255,255,255,0.06)",
                   color: user.role === "admin" ? colors.accent : colors.textDim,
                 }}
               >

@@ -1,4 +1,4 @@
-import { colors, fonts } from "../../theme";
+import { colors, dialogSurface, fonts, pillLook } from "../../theme";
 import { MetadataSearchViewProps, metadataProviders } from "../metadata-search.types";
 import { coverProxyUrl } from "../../api/endpoints/metadata";
 
@@ -28,19 +28,16 @@ export default function DesktopMetadataSearch({
 
       <div
         style={{
+          ...dialogSurface,
           position: "fixed",
           top: "5vh",
           left: "50%",
           transform: "translateX(-50%)",
           width: 700,
           maxHeight: "90vh",
-          backgroundColor: colors.sidebar,
-          border: `1px solid ${colors.border}`,
-          borderRadius: 12,
           zIndex: 201,
           display: "flex",
           flexDirection: "column",
-          boxShadow: "0 16px 48px rgba(0, 0, 0, 0.5)",
         }}
       >
         <div
@@ -131,15 +128,15 @@ export default function DesktopMetadataSearch({
                 key={p.key}
                 onClick={() => onToggleProvider(p.key)}
                 style={{
+                  ...(active
+                    ? pillLook.selected
+                    : { background: "transparent", border: `1px solid ${colors.border}`, color: colors.textDim }),
                   padding: "8px 16px",
                   margin: "8px 4px 8px 0",
                   marginLeft: p.key === metadataProviders[0].key ? 16 : 0,
                   fontSize: 13,
                   fontFamily: "inherit",
-                  background: active ? "rgba(249, 190, 3, 0.12)" : "transparent",
-                  border: `1px solid ${active ? "rgba(249, 190, 3, 0.3)" : colors.border}`,
                   borderRadius: 16,
-                  color: active ? colors.accent : colors.textDim,
                   cursor: "pointer",
                 }}
               >

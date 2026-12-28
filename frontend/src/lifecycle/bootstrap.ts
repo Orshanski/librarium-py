@@ -1,15 +1,14 @@
-import { saveSettings as defaultSaveSettings } from "@/api/endpoints/reader";
 import { getDeviceName as defaultGetDeviceName } from "@/utils/device-info";
 import {
   evictExpired as defaultEvictExpired,
   getUnsyncedProgress as defaultGetUnsyncedProgress,
   getUnsyncedSettings as defaultGetUnsyncedSettings,
-  markSettingsSynced as defaultMarkSettingsSynced,
   type LocalProgress,
   type LocalSettings,
 } from "@/utils/offline-storage";
 import {
   pushProgressToServerCAS as defaultPushProgressToServerCAS,
+  pushSettingsToServer as defaultPushSettingsToServer,
   type PushResult,
 } from "@/utils/reader-sync";
 
@@ -37,8 +36,7 @@ export interface AppLifecycleDeps {
     opts: { deviceName: string },
   ) => Promise<PushResult>;
   getUnsyncedSettings?: () => Promise<LocalSettings[]>;
-  saveSettings?: (settings: Record<string, unknown>) => Promise<unknown>;
-  markSettingsSynced?: (deviceType: string) => Promise<void>;
+  pushSettingsToServer?: (deviceType: string) => Promise<void>;
   warn?: (...args: unknown[]) => void;
 }
 
@@ -60,8 +58,7 @@ export function installAppLifecycleForApp(deps: AppLifecycleDeps = {}): () => vo
   const getDeviceName = deps.getDeviceName ?? defaultGetDeviceName;
   const pushProgressToServerCAS = deps.pushProgressToServerCAS ?? defaultPushProgressToServerCAS;
   const getUnsyncedSettings = deps.getUnsyncedSettings ?? defaultGetUnsyncedSettings;
-  const saveSettings = deps.saveSettings ?? defaultSaveSettings;
-  const markSettingsSynced = deps.markSettingsSynced ?? defaultMarkSettingsSynced;
+  const pushSettingsToServer = deps.pushSettingsToServer ?? defaultPushSettingsToServer;
   const warn = deps.warn ?? console.warn;
   const cleanup: Array<() => void> = [];
 
@@ -79,14 +76,8 @@ export function installAppLifecycleForApp(deps: AppLifecycleDeps = {}): () => vo
 
   async function syncUnsyncedSettings(): Promise<void> {
     try {
-      const unsyncedSettings = await getUnsyncedSettings();
-      for (const settings of unsyncedSettings) {
-        try {
-          await saveSettings(settings.settings);
-          await markSettingsSynced(settings.deviceType);
-        } catch (err) {
-          warn("Failed to sync settings entry:", err);
-        }
+      for (const { deviceType } of await getUnsyncedSettings()) {
+        await pushSettingsToServer(deviceType);
       }
     } catch (err) {
       warn("Failed to sync settings:", err);

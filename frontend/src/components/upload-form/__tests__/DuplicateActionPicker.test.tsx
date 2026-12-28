@@ -2,6 +2,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { LOOKS, lookOf } from "@/test/looks";
 import DuplicateActionPicker from "../DuplicateActionPicker";
 import type { UploadDuplicate } from "@/api/endpoints/upload";
 
@@ -12,6 +13,20 @@ const dup: UploadDuplicate = {
 };
 
 describe("DuplicateActionPicker", () => {
+  it.each([
+    ["add-format", "Добавить как формат", "Сохранить как отдельную"],
+    ["new-book", "Сохранить как отдельную", "Добавить как формат"],
+  ] as const)("%s: выбранная кнопка золотая с тёмным текстом, другая — с яркой рамкой", (action, selected, other) => {
+    render(<DuplicateActionPicker duplicate={dup} duplicateAction={action} onAction={() => {}} />);
+    expect(lookOf(screen.getByRole("button", { name: selected }))).toEqual(LOOKS.selectedButton);
+    expect(lookOf(screen.getByRole("button", { name: other }))).toEqual(LOOKS.brightGoldButton);
+  });
+
+  it("кнопки набраны шрифтом сайта", () => {
+    render(<DuplicateActionPicker duplicate={dup} duplicateAction={null} onAction={() => {}} />);
+    expect(screen.getAllByRole("button").map((b) => b.style.fontFamily)).toEqual(["inherit", "inherit"]);
+  });
+
   it("shows duplicate book title and joined authors", () => {
     render(<DuplicateActionPicker duplicate={dup} duplicateAction={null} onAction={() => {}} />);
     expect(screen.getByText(/Existing Book/)).toBeInTheDocument();

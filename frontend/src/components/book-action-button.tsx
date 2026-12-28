@@ -1,6 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { colors } from "../theme";
+import { buttonLook, colors } from "../theme";
 
 type BookActionVariant = "accent" | "neutral" | "danger";
 
@@ -41,13 +41,7 @@ const ASIDE_STYLE: CSSProperties = {
 };
 
 function variantStyle(variant: BookActionVariant): CSSProperties {
-  if (variant === "accent") {
-    return {
-      background: "rgba(249, 190, 3, 0.1)",
-      border: "1px solid rgba(249, 190, 3, 0.3)",
-      color: colors.accent,
-    };
-  }
+  if (variant === "accent") return buttonLook.dimGoldFilled;
 
   if (variant === "danger") {
     return {

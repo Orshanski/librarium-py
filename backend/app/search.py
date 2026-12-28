@@ -2,6 +2,8 @@
 
 Custom rapidfuzz-backed scorer for UI search (books, authors, series).
 """
+import sys
+
 from rapidfuzz import utils
 from rapidfuzz.distance import Indel
 from rapidfuzz.fuzz import ratio as _ratio
@@ -40,24 +42,6 @@ def _token_match_score(q_token: str, c_token: str) -> float:
       'короли' vs 'космобиолухи' has LCS 83 but ratio 55, so the min
       (55) correctly rejects the match. 'крыса' vs 'корсакова' has
       LCS 80 but ratio ~57 → rejected.
-
-    Combined with a 75 cutoff in token_min_ratio this covers:
-      прошивка  → прошивки          ✓ pass
-      достоевск → достоевский       ✓ pass
-      короли    → королей           ✓ pass
-      сандерсн  → сандерсон         ✓ pass
-      короли    → космобиолухи      ✗ reject
-      крыса     → корсакова         ✗ reject
-      мария     → информация        ✗ reject
-      мария     → марк              ✗ reject
-
-    Known limitation — short prefix against a much longer word gets
-    rejected by the ratio floor: e.g. 'толк' (4) vs 'толкиен' (7)
-    has LCS-cov 100 but ratio ~73, so the min (73) is below the 75
-    cutoff and the match is dropped. Users need to type ≥5 chars of
-    a prefix for it to survive the ratio floor against 7+ char words.
-    Keeping this as intentional: lowering the cutoff to 70 would let
-    noise like 'мария → марк' back through. Revisit if it bites.
     """
     if not q_token or not c_token:
         return 0.0
@@ -68,6 +52,19 @@ def _token_match_score(q_token: str, c_token: str) -> float:
     return min(lcs_coverage, ratio)
 
 
+# A word close enough to the query word matches it even without containing it.
+_CLOSE_WORD_SCORE = 75.0
+
+
+def _best_word_score(q_token: str, c_tokens: list[str]) -> float:
+    """Best score among the words matching q_token, 0 if none does."""
+    scored = ((c, _token_match_score(q_token, c)) for c in c_tokens)
+    return max(
+        (score for c, score in scored if score >= _CLOSE_WORD_SCORE or q_token in c),
+        default=0.0,
+    )
+
+
 def token_min_ratio(
     query: str,
     choice: str,
@@ -76,22 +73,11 @@ def token_min_ratio(
     score_cutoff: float = 0.0,
     **_: object,
 ) -> float:
-    """Custom rapidfuzz-compatible scorer: for each query token, find
-    its best query-coverage match among the choice tokens, return the
-    minimum across query tokens.
+    """Custom rapidfuzz-compatible scorer: the weakest of the query
+    words' best scores, 0 if any query word matches no word of choice.
 
-    Semantics: every word in the query must find an in-order
-    supersequence inside some word of the choice. The weakest match
-    drags the whole score down, so partial matches on multi-word
-    queries don't leak in. Single-word short queries are handled by
-    `_token_match_score`'s LCS + ratio metric: a short query must
-    actually be (nearly) contained in the target, not just overlap
-    with a short noise word.
-
-    This replaces the earlier fuzz.WRatio-based approach, which was
-    too loose on short queries against long concatenated haystacks
-    — e.g. 'мария' scoring 67+ against random book titles and 'короли'
-    scoring 80 against author 'Кори'.
+    A query word matches a word of choice if it is a part of it or the
+    two are close (`_CLOSE_WORD_SCORE`).
 
     Signature follows the rapidfuzz custom-scorer contract:
     process.extract applies `processor` to both query and choice
@@ -102,22 +88,12 @@ def token_min_ratio(
     c_tokens = choice.split()
     if not q_tokens or not c_tokens:
         return 0.0
-    per_token_best = [
-        max((_token_match_score(qt, ct) for ct in c_tokens), default=0.0)
-        for qt in q_tokens
-    ]
+    per_token_best = [_best_word_score(qt, c_tokens) for qt in q_tokens]
     return min(per_token_best)
 
 
-# score_cutoff for UI search on the 0-100 scale used by token_min_ratio.
-# Empirically:
-# - real matches on single-word queries (крыса, тайфун, сандерсн) land
-#   at 80-100
-# - noise on single-word queries where no real token match exists lands
-#   at ~66 and below
-# - prefix queries (достоевск → Достоевский) land at 85-90
-# 75 sits comfortably in the gap. Tune via manual tests on live data.
-SEARCH_SCORE_CUTOFF = 75.0
+# score_cutoff for process.extract: drops only the choices scored 0.
+SEARCH_SCORE_CUTOFF = sys.float_info.min
 
 # Hardcoded cap for authors/series in search results. The router's
 # `limit` parameter only applies to books. 10 is what the old LIKE-based

@@ -1,5 +1,7 @@
 import { useState, useRef, useEffect, useId } from "react";
-import { colors } from "../theme";
+import { colors, popupSurface } from "../theme";
+import { useListHighlight } from "../hooks/useListHighlight";
+import { matchesTyped } from "../utils/matches-typed";
 
 export interface ComboboxOption {
   value: string;
@@ -35,27 +37,19 @@ export default function Combobox({
   placeholder?: string;
 }>) {
   const [open, setOpen] = useState(false);
-  const [highlighted, setHighlighted] = useState(-1);
-  const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const closeTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   const listboxId = useId();
 
   useEffect(() => () => clearTimeout(closeTimerRef.current), []);
 
-  const q = value.toLowerCase();
-  const filtered = options.filter((o) => o.value.toLowerCase().includes(q));
+  const filtered = options.filter((o) => matchesTyped(o.value, value));
+
+  const { highlighted, highlightedRow, setHighlighted, clearHighlight, listRef, moveByArrow } = useListHighlight(filtered);
 
   useEffect(() => {
-    setHighlighted(-1);
-  }, [value, open]);
-
-  useEffect(() => {
-    if (highlighted >= 0 && listRef.current) {
-      const el = listRef.current.children[highlighted] as HTMLElement;
-      if (el) el.scrollIntoView({ block: "nearest" });
-    }
-  }, [highlighted]);
+    clearHighlight();
+  }, [value, open, clearHighlight]);
 
   function doSelect(val: string) {
     if (onSelect) {
@@ -73,18 +67,12 @@ export default function Combobox({
       return;
     }
 
-    if (!open) return;
+    if (!open || moveByArrow(e)) return;
 
-    if (e.key === "ArrowDown") {
+    if (e.key === "Enter") {
       e.preventDefault();
-      setHighlighted((prev) => Math.min(prev + 1, filtered.length - 1));
-    } else if (e.key === "ArrowUp") {
-      e.preventDefault();
-      setHighlighted((prev) => Math.max(prev - 1, 0));
-    } else if (e.key === "Enter") {
-      e.preventDefault();
-      if (highlighted >= 0 && highlighted < filtered.length) {
-        doSelect(filtered[highlighted].value);
+      if (highlightedRow) {
+        doSelect(highlightedRow.value);
       } else if (value.trim()) {
         doSelect(value.trim());
       }
@@ -102,7 +90,7 @@ export default function Combobox({
         aria-expanded={open}
         aria-controls={listboxId}
         aria-autocomplete="list"
-        aria-activedescendant={highlighted >= 0 && open ? `${listboxId}-${highlighted}` : undefined}
+        aria-activedescendant={highlightedRow && open ? `${listboxId}-${highlighted}` : undefined}
         style={inputStyle}
         value={value}
         onChange={(e) => {
@@ -128,12 +116,10 @@ export default function Combobox({
             left: 0,
             right: 0,
             zIndex: 50,
-            backgroundColor: colors.sidebar,
-            border: `1px solid ${colors.border}`,
+            ...popupSurface,
             borderRadius: 6,
             maxHeight: 200,
             overflow: "auto",
-            boxShadow: "0 8px 24px rgba(0,0,0,0.4)",
           }}
         >
           {filtered.map((o, i) => (
@@ -148,7 +134,7 @@ export default function Combobox({
                 padding: "8px 12px",
                 fontSize: 13,
                 color: i === highlighted ? colors.text : colors.textSecondary,
-                backgroundColor: i === highlighted ? "rgba(255, 255, 255, 0.06)" : "transparent",
+                backgroundColor: i === highlighted ? colors.rowHighlight : "transparent",
                 cursor: "pointer",
                 display: "flex",
                 justifyContent: "space-between",

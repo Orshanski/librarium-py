@@ -493,13 +493,17 @@ export async function getSettings(deviceType: string): Promise<LocalSettings | n
   return (await db.get("reader_settings", deviceType)) ?? null;
 }
 
-export async function markSettingsSynced(deviceType: string): Promise<void> {
+/** На сервере лежат `sent`. Запись, сменившаяся за время отправки, остаётся неотправленной. */
+export async function markSettingsSynced(deviceType: string, sent: Record<string, unknown>): Promise<void> {
   const db = await initDB();
-  const s = await db.get("reader_settings", deviceType);
-  if (s) {
-    s.synced = true;
-    await db.put("reader_settings", s);
+  const tx = db.transaction("reader_settings", "readwrite");
+  const store = tx.objectStore("reader_settings");
+  const current = await store.get(deviceType);
+  if (current && JSON.stringify(current.settings) === JSON.stringify(sent)) {
+    current.synced = true;
+    await store.put(current);
   }
+  await tx.done;
 }
 
 export async function getUnsyncedSettings(): Promise<LocalSettings[]> {

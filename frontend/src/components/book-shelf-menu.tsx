@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { CSSProperties } from "react";
-import { colors } from "../theme";
+import { popupSurface } from "../theme";
+import { useOutsidePress } from "../hooks/useOutsidePress";
 import {
   addBookToShelf,
   listShelves,
@@ -24,10 +25,8 @@ const DROPDOWN_STYLE: CSSProperties = {
   left: 0,
   right: 0,
   zIndex: 50,
-  backgroundColor: colors.sidebar,
-  border: `1px solid ${colors.border}`,
+  ...popupSurface,
   borderRadius: 8,
-  boxShadow: "0 8px 24px rgba(0,0,0,0.4)",
   padding: "6px 0",
   marginTop: 6,
 };
@@ -102,18 +101,7 @@ export default function BookShelfMenu({ bookId, compact }: Readonly<BookShelfMen
     setSelectedIds(new Set());
   }, [bookId]);
 
-  useEffect(() => {
-    if (!isOpen) return;
-
-    function handlePointer(event: PointerEvent) {
-      if (rootRef.current && !rootRef.current.contains(event.target as Node)) {
-        setIsOpen(false);
-      }
-    }
-
-    document.addEventListener("pointerdown", handlePointer);
-    return () => document.removeEventListener("pointerdown", handlePointer);
-  }, [isOpen]);
+  useOutsidePress(isOpen, () => [rootRef.current], () => setIsOpen(false));
 
   return (
     <div ref={rootRef} style={ROOT_STYLE}>

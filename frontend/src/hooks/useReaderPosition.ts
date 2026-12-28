@@ -4,6 +4,7 @@ import {
   getProgress, saveProgress as saveLocalProgress,
   adoptServerProgressLocal, removeProgress,
 } from "../utils/offline-storage";
+import { createPushQueue } from "../utils/push-queue";
 import { pushProgressToServerCAS } from "../utils/reader-sync";
 import { getProgress as apiGetProgress, type ReadingProgressState } from "../api/endpoints/reader";
 
@@ -37,8 +38,7 @@ export function useReaderPosition({ bookId: id, format, positionKind, deviceName
     setResumePosition(null);
   }, [id]);
 
-  const inFlightPutRef = useRef<Promise<void>>(Promise.resolve());
-  const pendingPutBookIdsRef = useRef(new Set<number>());
+  const [enqueuePush] = useState(() => createPushQueue<number>());
   const pushProgressToServerRef = useRef<(bookId: number) => Promise<void>>(async () => {});
   const adoptServerProgressRef = useRef<(
     bookId: number,
@@ -73,33 +73,24 @@ export function useReaderPosition({ bookId: id, format, positionKind, deviceName
     }
   }, [parsePositionValue]);
 
-  const pushProgressToServer = useCallback(async (bookId: number): Promise<void> => {
-    pendingPutBookIdsRef.current.add(bookId);
-    const next = inFlightPutRef.current.then(async () => {
-      const pendingBookIds = [...pendingPutBookIdsRef.current];
-      pendingPutBookIdsRef.current.clear();
+  const pushProgressToServer = useCallback((bookId: number): Promise<void> => (
+    enqueuePush(bookId, async (waitingBookId) => {
+      const progress = await getProgress(waitingBookId).catch(() => null);
+      if (!progress || progress.synced) return true;
 
-      for (const pendingBookId of pendingBookIds) {
-        const progress = await getProgress(pendingBookId).catch(() => null);
-        if (!progress || progress.synced) continue;
-
-        const result = await pushProgressToServerCAS(progress, {
-          deviceName,
-          keepalive: true,
-        });
-        if (result.status === "adopted" && result.adoptedPosition) {
-          const parsed = parsePositionValue(result.adoptedPosition);
-          if (parsed != null) {
-            setResumePosition(parsed);
-          }
-        } else if (result.status === "failed" || result.status === "dropped") {
-          pendingPutBookIdsRef.current.delete(pendingBookId);
+      const result = await pushProgressToServerCAS(progress, {
+        deviceName,
+        keepalive: true,
+      });
+      if (result.status === "adopted" && result.adoptedPosition) {
+        const parsed = parsePositionValue(result.adoptedPosition);
+        if (parsed != null) {
+          setResumePosition(parsed);
         }
       }
-    });
-    inFlightPutRef.current = next.catch(() => {});
-    await next;
-  }, [deviceName, parsePositionValue]);
+      return result.status !== "failed" && result.status !== "dropped";
+    })
+  ), [deviceName, enqueuePush, parsePositionValue]);
 
   const adoptServerProgress = useCallback(async (
     bookId: number,

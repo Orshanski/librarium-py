@@ -1,7 +1,29 @@
 import type { LocalProgress } from "./offline-storage";
-import { reconcileAcceptedProgress, adoptServerProgressLocal, removeProgress } from "./offline-storage";
-import { saveProgress as apiSaveProgress } from "../api/endpoints/reader";
+import {
+  reconcileAcceptedProgress, adoptServerProgressLocal, removeProgress,
+  getSettings, markSettingsSynced,
+} from "./offline-storage";
+import { saveProgress as apiSaveProgress, saveSettings as apiSaveSettings } from "../api/endpoints/reader";
 import { NotFoundError } from "@/api/errors";
+import { createPushQueue } from "./push-queue";
+
+const enqueueSettingsPush = createPushQueue<string>();
+
+/** Отправить на сервер настройки читалки, записанные на устройстве. Не вышло — запись остаётся неотправленной. */
+export function pushSettingsToServer(deviceType: string): Promise<void> {
+  return enqueueSettingsPush(deviceType, async (waitingDeviceType) => {
+    try {
+      const local = await getSettings(waitingDeviceType);
+      if (!local || local.synced) return true;
+      await apiSaveSettings(local.settings);
+      await markSettingsSynced(waitingDeviceType, local.settings);
+      return true;
+    } catch (err) {
+      console.warn("Failed to push settings:", err);
+      return false;
+    }
+  });
+}
 
 /**
  * Result of a CAS PUT to /api/reader/progress.

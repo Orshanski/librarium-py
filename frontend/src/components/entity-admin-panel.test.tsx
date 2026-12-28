@@ -248,6 +248,57 @@ describe("EntityAdminPanel — tag mode", () => {
   });
 });
 
+describe("EntityAdminPanel — поиск дубликата", () => {
+  const names = ["Семёнова", "Терн", ...Array.from({ length: 11 }, (_, i) => `Том ${i + 1}`)];
+
+  async function typeInMerge(typed: string) {
+    server.use(
+      http.get("/api/filter-options/tags", () =>
+        HttpResponse.json({ tags: names.map((name, i) => ({ id: i + 2, name })) })
+      )
+    );
+    renderWithProviders(
+      <EntityAdminPanel
+        entityType="tag"
+        entityId={1}
+        currentName="Фэнтези"
+        bookCount={5}
+        onRenamed={vi.fn()}
+        onMerged={vi.fn()}
+        onDeleted={vi.fn()}
+      />
+    );
+    const input = screen.getByPlaceholderText("Найти жанр-дубликат...");
+    // Список жанров приходит после монтирования: ждём его на строке, найденной прежним сравнением.
+    fireEvent.change(input, { target: { value: "Терн" } });
+    await screen.findByText("Терн");
+    fireEvent.change(input, { target: { value: typed } });
+  }
+
+  const found = () => screen.queryAllByText("Присоединить").map((button) => button.previousSibling?.textContent);
+
+  it("набранное с «е» находит «ё»", async () => {
+    await typeInMerge("СЕМЕН");
+    expect(found()).toEqual(["Семёнова"]);
+  });
+
+  it("набранное с «ё» находит «е»", async () => {
+    await typeInMerge("тёрн");
+    expect(found()).toEqual(["Терн"]);
+  });
+
+  // Два следующих зелёные и до правки; ловят замену сравнения, потерявшую порог в две буквы или предел в 10 строк.
+  it("одна буква ничего не показывает", async () => {
+    await typeInMerge("т");
+    expect(found()).toEqual([]);
+  });
+
+  it("показывает не больше 10 строк", async () => {
+    await typeInMerge("то");
+    expect(found()).toEqual(names.slice(2, 12));
+  });
+});
+
 describe.each(CASES)(
   "EntityAdminPanel — $entityType mode",
   ({ entityType, apiPath, searchPlaceholder, rename, merge, emptyName }) => {

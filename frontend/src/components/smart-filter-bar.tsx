@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { useIsMobile } from "../responsive";
-import FilterBar, { FilterConfig, FilterOption } from "./filter-bar";
+import FilterBar from "./filter-bar";
+import type { FilterConfig, FilterOption } from "./filter-options";
 import MobileFilterBar from "./mobile/mobile-filter-bar";
 import { listFilterOptions, type FilterOptionsKey } from "../api/endpoints/filters";
 import type { ApiFilterParams } from "../api/filter-params";

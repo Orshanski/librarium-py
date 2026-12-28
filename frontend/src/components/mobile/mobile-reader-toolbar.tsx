@@ -1,14 +1,15 @@
 import { useState, useRef, useEffect, useId } from "react";
 import { colors, fonts } from "../../theme";
 import type { ReaderToolbarProps } from "../../types/reader-toolbar";
-import type { ReaderSettings, ReaderTheme } from "../../types/reader-settings";
-import { FONT_OPTIONS } from "../../constants/reader-defaults";
 import { flattenToc } from "../../utils/reader-toc";
+import ReaderGeneralSettings, { readerLabelStyle, type ReaderSettingsLayout } from "../reader-general-settings";
 
-const THEME_LABELS: Record<ReaderTheme, string> = {
-  dark: "Тёмная",
-  warm: "Тёплая",
-  light: "Светлая",
+const SETTINGS_LAYOUT: ReaderSettingsLayout = {
+  choiceSize: { padding: "12px 16px", fontSize: 14 },
+  groupGap: 20,
+  fontColumns: "1fr 1fr",
+  fontGap: 6,
+  fontSizeLimits: { min: 14, max: 32 },
 };
 
 export default function MobileReaderToolbar({
@@ -24,9 +25,6 @@ export default function MobileReaderToolbar({
 }: Readonly<ReaderToolbarProps>) {
   const panelId = useId();
   const [panel, setPanel] = useState<null | "toc" | "settings">(null);
-  const [localFontSize, setLocalFontSize] = useState(settings.fontSize);
-  const [localLineSpacing, setLocalLineSpacing] = useState(settings.lineSpacing);
-  const debounceRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   const tocListRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -35,19 +33,6 @@ export default function MobileReaderToolbar({
       if (active) active.scrollIntoView({ block: "center" });
     }
   }, [panel]);
-
-  useEffect(() => { setLocalFontSize(settings.fontSize); }, [settings.fontSize]);
-  useEffect(() => { setLocalLineSpacing(settings.lineSpacing); }, [settings.lineSpacing]);
-  useEffect(() => () => clearTimeout(debounceRef.current), []);
-
-  function update(patch: Partial<ReaderSettings>) {
-    onSettingsChange({ ...settings, ...patch });
-  }
-
-  function debouncedUpdate(patch: Partial<ReaderSettings>) {
-    clearTimeout(debounceRef.current);
-    debounceRef.current = setTimeout(() => update(patch), 150);
-  }
 
   const progressPct = Math.round(fraction * 100);
 
@@ -64,26 +49,6 @@ export default function MobileReaderToolbar({
     alignItems: "center",
     justifyContent: "center",
     lineHeight: 1,
-  };
-
-  const toggleBtnStyle: React.CSSProperties = {
-    background: "none",
-    border: `1px solid ${colors.border}`,
-    borderRadius: 6,
-    padding: "12px 16px",
-    fontSize: 14,
-    fontFamily: "inherit",
-    color: colors.textSecondary,
-    cursor: "pointer",
-  };
-
-  const labelStyle: React.CSSProperties = {
-    fontSize: 11,
-    color: colors.textDim,
-    textTransform: "uppercase",
-    letterSpacing: "0.08em",
-    marginBottom: 8,
-    display: "block",
   };
 
   return (
@@ -198,7 +163,7 @@ export default function MobileReaderToolbar({
 
           {panel === "toc" && (
             <div ref={tocListRef}>
-              <span style={{ ...labelStyle, marginBottom: 12 }}>Содержание</span>
+              <span style={{ ...readerLabelStyle, marginBottom: 12 }}>Содержание</span>
               {tocItems.length === 0 && (
                 <span style={{ color: colors.textDim, fontSize: 14 }}>Нет содержания</span>
               )}
@@ -235,111 +200,8 @@ export default function MobileReaderToolbar({
           )}
 
           {panel === "settings" && (
-            <div>
-              {/* Theme */}
-              <span style={labelStyle}>Тема</span>
-              <div style={{ display: "flex", gap: 6, marginBottom: 20 }}>
-                {(["dark", "warm", "light"] as const).map((t) => (
-                  <button
-                    key={t}
-                    onClick={() => update({ theme: t })}
-                    style={{
-                      ...toggleBtnStyle,
-                      flex: 1,
-                      background: settings.theme === t ? colors.accent : "none",
-                      color: settings.theme === t ? colors.sidebar : colors.textSecondary,
-                      borderColor: settings.theme === t ? colors.accent : colors.border,
-                    }}
-                  >
-                    {THEME_LABELS[t]}
-                  </button>
-                ))}
-              </div>
-
-              {/* Font */}
-              <span style={labelStyle}>Шрифт</span>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6, marginBottom: 20 }}>
-                {FONT_OPTIONS.map((f) => (
-                  <button
-                    key={f.value}
-                    onClick={() => update({ fontFamily: f.value })}
-                    style={{
-                      ...toggleBtnStyle,
-                      fontFamily: f.value,
-                      textAlign: "left",
-                      background: settings.fontFamily === f.value ? colors.accentBg : "none",
-                      color: settings.fontFamily === f.value ? colors.accent : colors.textSecondary,
-                      borderColor: settings.fontFamily === f.value ? colors.accent : colors.border,
-                    }}
-                  >
-                    {f.label}
-                  </button>
-                ))}
-              </div>
-
-              {/* Font size */}
-              <span style={labelStyle}>Размер шрифта: {localFontSize}px</span>
-              <input
-                type="range" min={14} max={32} step={1}
-                value={localFontSize}
-                onChange={(e) => { const v = Number(e.target.value); setLocalFontSize(v); debouncedUpdate({ fontSize: v }); }}
-                style={{ width: "100%", marginBottom: 20, accentColor: colors.accent }}
-              />
-
-              {/* Line spacing */}
-              <span style={labelStyle}>Межстрочный интервал: {localLineSpacing.toFixed(1)}</span>
-              <input
-                type="range" min={1} max={2.5} step={0.1}
-                value={localLineSpacing}
-                onChange={(e) => { const v = Number(e.target.value); setLocalLineSpacing(v); debouncedUpdate({ lineSpacing: v }); }}
-                style={{ width: "100%", marginBottom: 20, accentColor: colors.accent }}
-              />
-
-              {/* Flow mode */}
-              <span style={labelStyle}>Режим</span>
-              <div style={{ display: "flex", gap: 6, marginBottom: 20 }}>
-                {(["paginated", "scrolled"] as const).map((mode) => (
-                  <button
-                    key={mode}
-                    onClick={() => update({ flow: mode })}
-                    style={{
-                      ...toggleBtnStyle,
-                      flex: 1,
-                      background: settings.flow === mode ? colors.accent : "none",
-                      color: settings.flow === mode ? colors.sidebar : colors.textSecondary,
-                      borderColor: settings.flow === mode ? colors.accent : colors.border,
-                    }}
-                  >
-                    {mode === "paginated" ? "Страницы" : "Скролл"}
-                  </button>
-                ))}
-              </div>
-
-              {/* Toggles */}
-              <div style={{ display: "flex", gap: 6, paddingBottom: 8 }}>
-                <button
-                  onClick={() => update({ hyphenate: !settings.hyphenate })}
-                  style={{
-                    ...toggleBtnStyle, flex: 1,
-                    background: settings.hyphenate ? "rgba(249,190,3,0.12)" : "none",
-                    color: settings.hyphenate ? colors.accent : colors.textSecondary,
-                    borderColor: settings.hyphenate ? colors.accent : colors.border,
-                  }}
-                >
-                  Переносы
-                </button>
-                <button
-                  onClick={() => update({ justify: !settings.justify })}
-                  style={{
-                    ...toggleBtnStyle, flex: 1,
-                    background: settings.justify ? "rgba(249,190,3,0.12)" : "none",
-                    color: settings.justify ? colors.accent : colors.textSecondary,
-                    borderColor: settings.justify ? colors.accent : colors.border,
-                  }}
-                >
-                  По ширине
-                </button>
-              </div>
+            <div style={{ paddingBottom: 8 }}>
+              <ReaderGeneralSettings settings={settings} onChange={onSettingsChange} layout={SETTINGS_LAYOUT} />
             </div>
           )}
         </div>

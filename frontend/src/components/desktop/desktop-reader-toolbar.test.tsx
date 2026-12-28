@@ -83,6 +83,37 @@ describe("DesktopReaderToolbar", () => {
     expect(onTocSelect).toHaveBeenCalledWith("ch1");
   });
 
+  // Зелёный и до правки; ловит перепутанные узлы двух окон и окно, которое нажатие мимо не закрывает.
+  it.each([
+    ["оглавление", () => screen.getByRole("button", { name: "Book" })],
+    ["настройки", () => screen.getAllByRole("button")[screen.getAllByRole("button").length - 1]],
+  ])("%s: нажатие внутри не закрывает, мимо — закрывает", (_, opener) => {
+    const { container } = render(
+      <DesktopReaderToolbar
+        bookTitle="Book"
+        fraction={0}
+        tocItems={[]}
+        currentTocHref=""
+        settings={makeSettings()}
+        onSettingsChange={vi.fn()}
+        onTocSelect={vi.fn()}
+        onClose={vi.fn()}
+        maxTocDepth={3}
+        tapZonesKey="desktopTapZones"
+      />,
+    );
+    const closed = container.innerHTML.length;
+    const button = opener();
+    fireEvent.click(button);
+    const open = container.innerHTML.length;
+    expect(open).toBeGreaterThan(closed);
+    fireEvent.pointerDown(button.nextElementSibling ?? button.parentElement!.lastElementChild!);
+    fireEvent.pointerDown(button);
+    expect(container.innerHTML.length).toBe(open);
+    fireEvent.pointerDown(document.body);
+    expect(container.innerHTML.length).toBeLessThan(open);
+  });
+
   it("shows empty TOC message when tocItems is empty", () => {
     render(
       <DesktopReaderToolbar

@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
-import { colors, fonts, layout } from "../../theme";
+import { colors, fonts, layout, pillLook } from "../../theme";
 import { useMobileLayout } from "./layout-context";
 import SmartFilterBar from "../smart-filter-bar";
 import { PageHeaderProps } from "../page-header.types";
@@ -190,13 +190,11 @@ export default function MobilePageHeader({
                 value={sortValue}
                 onChange={(e) => onSortChange(e.target.value)}
                 style={{
+                  ...pillLook.unselected,
                   height: 32,
-                  backgroundColor: "rgba(255, 255, 255, 0.06)",
-                  border: `1px solid ${colors.border}`,
                   borderRadius: 16,
                   padding: "0 28px 0 12px",
                   fontSize: 13,
-                  color: colors.textSecondary,
                   fontFamily: "inherit",
                   cursor: "pointer",
                   outline: "none",

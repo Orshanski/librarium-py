@@ -228,6 +228,18 @@ describe("BookShelfMenu", () => {
     await waitFor(() => expect(screen.queryByText("Wishlist")).toBeNull());
   });
 
+  // Зелёный и до правки; ловит меню, которое считает нажатие внутри себя чужим.
+  it("keeps the dropdown open on pointer down inside it", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<BookShelfMenu bookId={7} compact={false} />);
+
+    await user.click(screen.getByRole("button", { name: /на полку/i }));
+    fireEvent.pointerDown(await screen.findByText("Wishlist"));
+    fireEvent.pointerDown(screen.getByRole("button", { name: /на полку/i }));
+
+    expect(screen.getByText("Wishlist")).toBeInTheDocument();
+  });
+
   it("resets shelf state when bookId changes", async () => {
     const user = userEvent.setup();
     const { rerender } = renderWithProviders(<BookShelfMenu bookId={7} compact={false} />);

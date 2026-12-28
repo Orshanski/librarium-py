@@ -1,6 +1,13 @@
+import "fake-indexeddb/auto";
 import { waitFor } from "@testing-library/react";
+import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { LocalProgress, LocalSettings } from "@/utils/offline-storage";
+import { server } from "@/test/msw/server";
+import {
+  _resetDB, getSettings, getUnsyncedSettings, initDB, saveSettings,
+  type LocalProgress, type LocalSettings,
+} from "@/utils/offline-storage";
+import { pushSettingsToServer } from "@/utils/reader-sync";
 import { installAppLifecycleForApp, type AppLifecycleDeps } from "../bootstrap";
 
 type MutableNavigator = Navigator & {
@@ -49,8 +56,7 @@ function createDeps(overrides: Partial<AppLifecycleDeps> = {}): AppLifecycleDeps
     getDeviceName: vi.fn(() => "test-device"),
     pushProgressToServerCAS: vi.fn().mockResolvedValue({ status: "accepted", serverVersion: 3 }),
     getUnsyncedSettings: vi.fn().mockResolvedValue([settingsRow]),
-    saveSettings: vi.fn().mockResolvedValue({ ok: true }),
-    markSettingsSynced: vi.fn().mockResolvedValue(undefined),
+    pushSettingsToServer: vi.fn().mockResolvedValue(undefined),
     warn: vi.fn(),
     ...overrides,
   };
@@ -98,13 +104,13 @@ describe("installAppLifecycleForApp", () => {
 
     await waitFor(() => expect(deps.evictExpired).toHaveBeenCalledTimes(1));
     window.dispatchEvent(new Event("online"));
-    await waitFor(() => expect(deps.saveSettings).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(deps.pushSettingsToServer).toHaveBeenCalledTimes(1));
 
     secondCleanup();
     cleanup = undefined;
     window.dispatchEvent(new Event("online"));
     await Promise.resolve();
-    expect(deps.saveSettings).toHaveBeenCalledTimes(1);
+    expect(deps.pushSettingsToServer).toHaveBeenCalledTimes(1);
   });
 
   it("syncs progress and settings when the app comes online", async () => {
@@ -114,8 +120,7 @@ describe("installAppLifecycleForApp", () => {
     window.dispatchEvent(new Event("online"));
 
     await waitFor(() => expect(deps.pushProgressToServerCAS).toHaveBeenCalledWith(progressRow, { deviceName: "test-device" }));
-    expect(deps.saveSettings).toHaveBeenCalledWith(settingsRow.settings);
-    expect(deps.markSettingsSynced).toHaveBeenCalledWith("desktop");
+    await waitFor(() => expect(deps.pushSettingsToServer).toHaveBeenCalledWith("desktop"));
   });
 
   it("skips background progress sync while the reader is active but still syncs settings", async () => {
@@ -125,7 +130,7 @@ describe("installAppLifecycleForApp", () => {
     cleanup = installAppLifecycleForApp(deps);
     window.dispatchEvent(new Event("online"));
 
-    await waitFor(() => expect(deps.saveSettings).toHaveBeenCalledWith(settingsRow.settings));
+    await waitFor(() => expect(deps.pushSettingsToServer).toHaveBeenCalledWith("desktop"));
     expect(deps.pushProgressToServerCAS).not.toHaveBeenCalled();
   });
 
@@ -150,25 +155,27 @@ describe("installAppLifecycleForApp", () => {
   });
 
   it("continues syncing settings entries after one entry fails", async () => {
-    const secondSettingsRow: LocalSettings = {
-      ...settingsRow,
-      deviceType: "mobile",
-      settings: { fontSize: 18 },
-    };
+    await initDB();
+    await _resetDB();
+    await saveSettings("desktop", { theme: "dark" });
+    await saveSettings("mobile", { fontSize: 18 });
+    server.use(
+      http.put("/api/reader/settings", async ({ request }) => {
+        const { settings } = await request.json() as { settings: Record<string, unknown> };
+        return settings.theme === "dark" ? new HttpResponse(null, { status: 500 }) : HttpResponse.json({ ok: true });
+      }),
+    );
     const deps = createDeps({
       getUnsyncedProgress: vi.fn().mockResolvedValue([]),
-      getUnsyncedSettings: vi.fn().mockResolvedValue([settingsRow, secondSettingsRow]),
-      saveSettings: vi.fn()
-        .mockRejectedValueOnce(new Error("network"))
-        .mockResolvedValueOnce({ ok: true }),
+      getUnsyncedSettings,
+      pushSettingsToServer,
     });
 
     cleanup = installAppLifecycleForApp(deps);
     window.dispatchEvent(new Event("online"));
 
-    await waitFor(() => expect(deps.markSettingsSynced).toHaveBeenCalledWith("mobile"));
-    expect(deps.markSettingsSynced).not.toHaveBeenCalledWith("desktop");
-    expect(deps.warn).toHaveBeenCalledWith("Failed to sync settings entry:", expect.any(Error));
+    await waitFor(async () => expect((await getSettings("mobile"))?.synced).toBe(true));
+    expect((await getSettings("desktop"))?.synced).toBe(false);
   });
 
   it("registers the service worker only in production", async () => {

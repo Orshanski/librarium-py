@@ -2,11 +2,19 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { LOOKS, lookOf } from "@/test/looks";
 import UploadGroupHeader from "../UploadGroupHeader";
 
 function noop() {}
 
 describe("UploadGroupHeader", () => {
+  // Зелёный и до правки; ловит кнопку, взявшую соседний вид.
+  it("«Объединить» с тусклой золотой рамкой и слабым фоном", () => {
+    render(<UploadGroupHeader isMergeSource={false} isMergeTarget={false} showMergeButton={true}
+      onStartMerge={noop} onCancelMerge={noop} onRemoveGroup={noop} />);
+    expect(lookOf(screen.getByRole("button", { name: /Объединить/ }))).toEqual(LOOKS.dimGoldButton08);
+  });
+
   it("isMergeSource → only «Отмена» button", () => {
     render(<UploadGroupHeader isMergeSource={true} isMergeTarget={false} showMergeButton={true}
       onStartMerge={noop} onCancelMerge={noop} onRemoveGroup={noop} />);

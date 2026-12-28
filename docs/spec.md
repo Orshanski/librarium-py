@@ -12,7 +12,7 @@ Personal digital library for family use. Self-hosted replacement for Calibre-Web
 | Book parsing | lxml (FB2/EPUB), Pillow, PyMuPDF (PDF cover render), pikepdf (PDF linearize) |
 | PDF metadata | Anthropic Claude API (`claude-sonnet-4-6`) with web search + PyMuPDF cover render |
 | Metadata search | Litres.ru, Google Books API |
-| Catalog search | Fuzzy in-process via rapidfuzz, custom `token_min_ratio` scorer (LCS coverage + Levenshtein) |
+| Catalog search | In-process via rapidfuzz, custom `token_min_ratio` scorer: word part or close word (LCS coverage + Levenshtein) |
 | Wire DTO | Pydantic v2 with `alias_generator=to_camel`: snake-case Python ↔ camelCase wire |
 | SQL access | aiosql (`.sql` files in `dal/queries/`) |
 | In-app reader | Local fork of foliate-js (EPUB/FB2 paginator), PDF via PDF.js fixed-layout |
@@ -340,11 +340,14 @@ UI search at `GET /api/search?q=` is fuzzy and runs entirely in Python — no FT
 - **`_token_match_score(q_token, c_token)`** — score one query token against one choice token, on a 0-100 scale. Takes the **min** of two metrics:
   - **LCS coverage from query side** — how much of `q_token` appears in-order inside `c_token`. Catches prefixes / typos: «достоевск» → «Достоевский» = 100, «короли» → «Кори» = 67.
   - **Symmetric Levenshtein ratio** — overall edit-distance similarity. Forces overall closeness so LCS doesn't get too permissive. «короли» vs «космобиолухи» has LCS 83 but ratio 55, so the min (55) correctly rejects.
-- **`token_min_ratio(query, choice)`** — for each token in `query`, find its best `_token_match_score` across choice tokens; return the **min across query tokens**. Every word in the query must find an in-order supersequence in some word of the choice; the weakest match drags the score down. Replaces an earlier `fuzz.WRatio` approach that was too loose on short queries against long concatenated haystacks.
+- **`token_min_ratio(query, choice)`** — a query word matches a choice word if it is a part of it («преступ» → «Преступление», «ступл» too) or their score is at least 75. Every query word must match some word, otherwise the score is 0 and the entry is left out. The score is the **min across query words** of the best matching word's score. There is no minimal query length.
+
+**Ordering** — by score, descending. A word part that is not close (score below 75) therefore comes after all close matches.
 
 **Parameters:**
 
-- **`SEARCH_SCORE_CUTOFF = 75.0`** — empirical threshold sitting in the gap between noise (~66 and below) and real matches (80-100 for single-word, 85-90 for prefixes). Tune via manual tests on live data.
+- **`_CLOSE_WORD_SCORE = 75.0`** — empirical per-word threshold sitting in the gap between noise (~66 and below) and typos / near-complete words (80-100). Tune via manual tests on live data.
+- **`SEARCH_SCORE_CUTOFF`** — the smallest positive float: `process.extract` drops only the entries scored 0.
 - **`AUTHORS_SERIES_LIMIT = 10`** — hardcoded cap for authors/series in search response (wire-compat with SearchPage). Books `limit` is the router parameter (1-100, default 50).
 
 **Per-entity ranking targets** (in `dal.books.search_books`):
@@ -354,8 +357,6 @@ UI search at `GET /api/search?q=` is fuzzy and runs entirely in Python — no FT
 - **Series**: scored against concatenated `name + authors`.
 
 Each entity is scored independently against its own field-set — no cross-entity score dilution from long concatenated haystacks.
-
-**Known limitation** — short prefix against a much longer word fails the ratio floor: «толк» (4 chars) vs «толкиен» (7 chars) has LCS-coverage 100 but ratio ~73, so the min is below the 75 cutoff and the match is dropped. Users need ≥5 chars of a prefix for it to survive against 7+ char words. Cutoff intentionally not lowered to 70 — that would let noise back through (e.g. «мария» → «Марк»).
 
 **Out of scope** — fuzzy is **only** for UI catalog search. Two narrow callsites still use simple LIKE: `find_duplicates_by_title` (upload duplicate detection) and Litres / Google Books provider matching. Migration of those is tracked separately.
 

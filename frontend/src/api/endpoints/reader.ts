@@ -46,7 +46,7 @@ export function getSettings(signal?: AbortSignal): Promise<ReaderSettingsRespons
 }
 
 export function saveSettings(settings: Record<string, unknown>): Promise<OkResponse> {
-  return client<OkResponse>("PUT", "/api/reader/settings", { body: { settings } });
+  return client<OkResponse>("PUT", "/api/reader/settings", { body: { settings }, keepalive: true });
 }
 
 export function getProgress(id: number, signal?: AbortSignal): Promise<ReadingProgressState> {

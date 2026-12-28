@@ -1,9 +1,16 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { vi, describe, it, expect } from "vitest";
+import { LOOKS, lookOf } from "@/test/looks";
 import NewUserForm from "../NewUserForm";
 
 describe("NewUserForm", () => {
+  // Зелёный и до правки; ловит кнопку, взявшую соседний вид.
+  it("кнопка добавления с тусклой золотой рамкой", () => {
+    render(<NewUserForm onCreate={vi.fn()} />);
+    expect(lookOf(screen.getByRole("button", { name: "+ Добавить пользователя" }))).toEqual(LOOKS.dimGoldButton);
+  });
+
   it("disables create until password matches", async () => {
     const onCreate = vi.fn().mockResolvedValue(undefined);
     render(<NewUserForm onCreate={onCreate} />);

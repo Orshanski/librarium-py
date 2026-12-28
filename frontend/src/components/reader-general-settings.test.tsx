@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent, act } from "@testing-library/react";
-import ReaderGeneralSettings from "./reader-general-settings";
+import ReaderGeneralSettings, { type ReaderSettingsLayout } from "./reader-general-settings";
 import type { ReaderSettings } from "../types/reader-settings";
 
 const baseSettings: ReaderSettings = {
@@ -30,31 +30,35 @@ const baseSettings: ReaderSettings = {
   },
 };
 
+const layout: ReaderSettingsLayout = {
+  groupGap: 16, fontColumns: "1fr", fontGap: 4, fontSizeLimits: { min: 12, max: 28 },
+};
+
 describe("ReaderGeneralSettings", () => {
   it("theme click → onChange with new theme", () => {
     const onChange = vi.fn();
-    render(<ReaderGeneralSettings settings={baseSettings} onChange={onChange} />);
+    render(<ReaderGeneralSettings settings={baseSettings} onChange={onChange} layout={layout} />);
     fireEvent.click(screen.getByText("Тёплая"));
     expect(onChange).toHaveBeenCalledWith({ ...baseSettings, theme: "warm" });
   });
 
   it("flow mode click → onChange with new flow", () => {
     const onChange = vi.fn();
-    render(<ReaderGeneralSettings settings={baseSettings} onChange={onChange} />);
+    render(<ReaderGeneralSettings settings={baseSettings} onChange={onChange} layout={layout} />);
     fireEvent.click(screen.getByText("Скролл"));
     expect(onChange).toHaveBeenCalledWith({ ...baseSettings, flow: "scrolled" });
   });
 
   it("hyphenate toggle → onChange with inverted flag", () => {
     const onChange = vi.fn();
-    render(<ReaderGeneralSettings settings={baseSettings} onChange={onChange} />);
+    render(<ReaderGeneralSettings settings={baseSettings} onChange={onChange} layout={layout} />);
     fireEvent.click(screen.getByText("Переносы"));
     expect(onChange).toHaveBeenCalledWith({ ...baseSettings, hyphenate: true });
   });
 
   it("justify toggle → onChange with inverted flag", () => {
     const onChange = vi.fn();
-    render(<ReaderGeneralSettings settings={baseSettings} onChange={onChange} />);
+    render(<ReaderGeneralSettings settings={baseSettings} onChange={onChange} layout={layout} />);
     fireEvent.click(screen.getByText("По ширине"));
     expect(onChange).toHaveBeenCalledWith({ ...baseSettings, justify: true });
   });
@@ -62,7 +66,7 @@ describe("ReaderGeneralSettings", () => {
   it("font size range → debounced onChange after 150ms", () => {
     vi.useFakeTimers();
     const onChange = vi.fn();
-    render(<ReaderGeneralSettings settings={baseSettings} onChange={onChange} />);
+    render(<ReaderGeneralSettings settings={baseSettings} onChange={onChange} layout={layout} />);
 
     const ranges = screen.getAllByRole("slider");
     // First slider is fontSize
@@ -79,7 +83,7 @@ describe("ReaderGeneralSettings", () => {
   it("line spacing range → debounced onChange after 150ms", () => {
     vi.useFakeTimers();
     const onChange = vi.fn();
-    render(<ReaderGeneralSettings settings={baseSettings} onChange={onChange} />);
+    render(<ReaderGeneralSettings settings={baseSettings} onChange={onChange} layout={layout} />);
 
     const ranges = screen.getAllByRole("slider");
     // Second slider is lineSpacing

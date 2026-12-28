@@ -1,5 +1,5 @@
 import { useNavigate } from "react-router-dom";
-import { colors } from "../../theme";
+import { buttonLook, colors } from "../../theme";
 
 interface Props {
   /** Сохранение кончилось, удачно или нет. */
@@ -20,9 +20,8 @@ export default function UploadActions({
 }: Readonly<Props>) {
   const navigate = useNavigate();
   const secondaryButtonStyle = {
-    padding: "8px 20px", fontSize: 13, fontFamily: "inherit", borderRadius: 6,
-    border: `1px solid ${colors.border}`, backgroundColor: "transparent",
-    color: colors.textSecondary, cursor: "pointer",
+    ...buttonLook.unselected,
+    padding: "8px 20px", fontSize: 13, fontFamily: "inherit", borderRadius: 6, cursor: "pointer",
   } as const;
 
   if (saved) {
@@ -57,9 +56,9 @@ export default function UploadActions({
         onClick={onCancel}
         disabled={saving}
         style={{
+          ...buttonLook.unselected,
           padding: "10px 28px", fontSize: 14, fontFamily: "inherit", borderRadius: 6,
-          border: `1px solid ${colors.border}`, backgroundColor: "transparent",
-          color: colors.textSecondary, cursor: saving ? "default" : "pointer",
+          cursor: saving ? "default" : "pointer",
         }}
       >
         Отменить всё

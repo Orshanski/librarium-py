@@ -4,6 +4,7 @@ import { http, HttpResponse, delay } from "msw";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { server } from "@/test/msw/server";
+import { LOOKS, lookOf } from "@/test/looks";
 import { renderWithProviders } from "@/test/render";
 import MetadataSearch from "./metadata-search";
 
@@ -33,6 +34,13 @@ const mockResults = [
 ];
 
 describe("MetadataSearch", () => {
+  // Зелёный и до правки; ловит невыбранный источник, взявший общий цвет текста, и неотличимый выбранный.
+  it("выбранный источник — золотая пилюля, у невыбранного вид свой", () => {
+    renderWithProviders(<MetadataSearch query="Толстой" onApply={vi.fn()} onClose={vi.fn()} />);
+    expect(lookOf(screen.getByRole("button", { name: /^✓/ }))).toEqual(LOOKS.selectedPill);
+    expect(lookOf(screen.getByRole("button", { name: "Google Books" }))).toEqual(LOOKS.unselectedSource);
+  });
+
   it("happy path: search returns 2 results — title and author are visible", async () => {
     const user = userEvent.setup();
 

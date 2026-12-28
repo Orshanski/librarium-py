@@ -5,6 +5,7 @@ import { screen, within, fireEvent, act } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Routes, Route } from "react-router-dom";
 import { server } from "@/test/msw/server";
+import { LOOKS, lookOf } from "@/test/looks";
 import { renderWithProviders } from "@/test/render";
 import { setupMobileViewport, teardownViewport } from "@/test/mobile-viewport";
 import { metadataCache } from "@/cache";
@@ -278,6 +279,17 @@ describe("RecapPage", () => {
       const active = within(toc).getByRole("button", { name: "Что произошло" });
       expect(active.offsetLeft).toBeGreaterThanOrEqual(toc.scrollLeft);
       expect(active.offsetLeft + active.offsetWidth).toBeLessThanOrEqual(toc.scrollLeft + toc.clientWidth);
+    });
+
+    it("подсвеченный пункт ленты выглядит выбранной пилюлей, остальные — невыбранной", async () => {
+      renderPage();
+      const toc = await screen.findByRole("navigation", { name: "Разделы" });
+      await flushEffects();
+      placeSections("sec", [-500, 10, 800]);
+      fireEvent.scroll(mainEl!);
+      expect(within(toc).getAllByRole("button").map(lookOf)).toEqual([
+        LOOKS.unselectedPill, LOOKS.selectedPill, LOOKS.unselectedPill,
+      ]);
     });
 
     it("возвращает ленту к началу, когда вкладка сменилась", async () => {

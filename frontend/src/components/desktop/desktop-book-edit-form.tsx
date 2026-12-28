@@ -1,6 +1,6 @@
 import { useId } from "react";
 import { useUploadFormats } from "@/hooks/useTempUpload";
-import { colors } from "../../theme";
+import { buttonLook, colors } from "../../theme";
 import MetadataSearch from "../metadata-search";
 import Combobox from "../combobox";
 import NoCover from "../no-cover";
@@ -125,7 +125,7 @@ export default function DesktopBookEditForm({
 
         <button
           onClick={onChooseCover}
-          style={{ ...btnStyle, borderColor: "rgba(249, 190, 3, 0.3)", color: colors.accent }}
+          style={{ ...btnStyle, ...buttonLook.dimGold }}
         >
           {uploadingCover ? "Загрузка..." : "Заменить обложку"}
         </button>
@@ -315,12 +315,7 @@ export default function DesktopBookEditForm({
         <div style={{ marginTop: 24, marginBottom: 24 }}>
           <button
             onClick={onToggleMetadataSearch}
-            style={{
-              ...btnStyle,
-              backgroundColor: showMetadataSearch ? "rgba(249, 190, 3, 0.12)" : "transparent",
-              borderColor: "rgba(249, 190, 3, 0.3)",
-              color: colors.accent,
-            }}
+            style={{ ...btnStyle, ...(showMetadataSearch ? buttonLook.dimGoldOpen : buttonLook.dimGold) }}
           >
             {showMetadataSearch ? "Скрыть поиск" : "Найти метаданные"}
           </button>

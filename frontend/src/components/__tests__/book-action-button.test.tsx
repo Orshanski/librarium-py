@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
+import { LOOKS, lookOf } from "@/test/looks";
 import BookActionButton from "../book-action-button";
 
 function withRouter(ui: React.ReactNode) {
@@ -8,6 +9,12 @@ function withRouter(ui: React.ReactNode) {
 }
 
 describe("BookActionButton", () => {
+  // Зелёный и до правки; ловит кнопку, взявшую соседний вид.
+  it("золотая кнопка: тусклая рамка и фон", () => {
+    render(<BookActionButton kind="button" variant="accent" onClick={() => {}}>На полку</BookActionButton>);
+    expect(lookOf(screen.getByRole("button", { name: "На полку" }))).toEqual(LOOKS.dimGoldButton10);
+  });
+
   it("renders a button root and triggers onClick", () => {
     const onClick = vi.fn();
     render(
