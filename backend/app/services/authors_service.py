@@ -3,7 +3,7 @@ import sqlite3
 
 from ..dal import authors as dal
 from ..dtos.entities import AuthorDetailResponse, AuthorsListResponse
-from ..exceptions import BadInputError, NotFoundError
+from ..exceptions import BadInputError, ConflictError, NotFoundError
 from .book_item_builder import row_to_book_card_item
 
 
@@ -45,6 +45,8 @@ def rename_author(db: sqlite3.Connection, author_id: int, name: str) -> bool:
     row = dal.queries.get_author_by_id(db, id=author_id)
     if row["name"] == name:
         return False
+    if dal.queries.get_author_id_by_name(db, name=name):
+        raise ConflictError("Автор с таким именем уже есть")
     dal.rename_author(db, author_id, name)
     return True
 

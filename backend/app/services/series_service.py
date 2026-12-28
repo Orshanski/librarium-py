@@ -3,7 +3,7 @@ import sqlite3
 
 from ..dal import series as dal
 from ..dtos.entities import SeriesDetailResponse, SeriesListResponse
-from ..exceptions import BadInputError, NotFoundError
+from ..exceptions import BadInputError, ConflictError, NotFoundError
 from .book_item_builder import row_to_book_card_item
 
 
@@ -45,6 +45,8 @@ def rename_series(db: sqlite3.Connection, series_id: int, name: str) -> bool:
     row = dal.queries.get_series_by_id(db, id=series_id)
     if row["name"] == name:
         return False
+    if dal.queries.get_series_id_by_name(db, name=name):
+        raise ConflictError("Серия с таким названием уже есть")
     dal.rename_series(db, series_id, name)
     return True
 

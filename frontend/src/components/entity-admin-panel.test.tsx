@@ -287,11 +287,12 @@ describe.each(CASES)(
       expect(events).toEqual([]);
     });
 
-    it("does not call onRenamed when rename request fails", async () => {
+    it("отказ в переименовании назван с причиной, onRenamed не вызван", async () => {
+      const alert = vi.spyOn(window, "alert").mockImplementation(() => {});
       setupDefaultHandlers();
       server.use(
         http.put(`${apiPath}/:id`, () =>
-          HttpResponse.json({ detail: "Server error" }, { status: 500 })
+          HttpResponse.json({ detail: "Такое имя уже есть" }, { status: 409 })
         )
       );
 
@@ -315,10 +316,10 @@ describe.each(CASES)(
       const saveBtn = screen.getByText("Сохранить");
       fireEvent.click(saveBtn);
 
-      await waitFor(() => {
-        expect(screen.getByText("Сохранить")).toBeInTheDocument();
-      });
+      await waitFor(() => expect(alert).toHaveBeenCalledWith("Не удалось переименовать. Такое имя уже есть"));
+      expect(screen.getByText("Сохранить")).toBeInTheDocument();
       expect(onRenamed).not.toHaveBeenCalled();
+      alert.mockRestore();
     });
 
     it("calls onMerged after successful merge", async () => {

@@ -4,7 +4,7 @@ import sqlite3
 from ..dal import tags as dal
 from ..dtos.catalog import UserSort
 from ..dtos.entities import TagCloudResponse, TagDetailResponse, TagSummary
-from ..exceptions import BadInputError, NotFoundError
+from ..exceptions import BadInputError, ConflictError, NotFoundError
 from .book_item_builder import row_to_book_card_item
 
 
@@ -70,6 +70,8 @@ def rename_tag(db: sqlite3.Connection, tag_id: int, name: str) -> bool:
     current = dal.get_tag_name(db, tag_id)
     if current == normalized:
         return False
+    if dal.queries.get_tag_id_by_name(db, name=normalized):
+        raise ConflictError("Жанр с таким названием уже есть")
     dal.rename_tag(db, tag_id, normalized)
     return True
 
@@ -82,7 +84,7 @@ def merge_tag(db: sqlite3.Connection, target_id: int, source_id: int) -> bool:
 
     Существование target специально не проверяется — если его не существует,
     DAL-операция (insert_book_tags_from_source с несуществующим target)
-    поднимет FK IntegrityError → 500. UX-fix общий — librarium-py-q6cu."""
+    поднимет FK IntegrityError → 500."""
     if target_id == source_id:
         raise BadInputError("Нельзя объединить с самим собой")
     if not dal.tag_exists(db, source_id):
