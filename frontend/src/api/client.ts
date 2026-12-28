@@ -164,7 +164,13 @@ export async function client<T>(
     bumpScrollCounter();
   }
 
-  return parseResponseBody<T>(res, options);
+  try {
+    return await parseResponseBody<T>(res, options);
+  } catch (err) {
+    // Обрыв связи посреди ответа браузеры называют TypeError.
+    if (err instanceof TypeError) throw new OfflineError();
+    throw err;
+  }
 }
 
 /**

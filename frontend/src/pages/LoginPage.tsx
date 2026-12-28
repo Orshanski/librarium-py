@@ -41,7 +41,7 @@ export default function LoginPage() {
     setLoading(false);
 
     if (err) {
-      setError("Неверное имя пользователя или пароль");
+      setError(err);
     } else {
       sessionStorage.clear();
       navigate("/");

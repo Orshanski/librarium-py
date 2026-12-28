@@ -2,6 +2,8 @@ import { createContext, useContext, useState, useEffect, ReactNode } from "react
 import { Navigate } from "react-router-dom";
 import * as authApi from "./api/endpoints/auth";
 import type { User } from "./api/types";
+import { UnauthenticatedError } from "./api/errors";
+import { errorReason } from "./api/error-reason";
 import { clearAllProgress } from "./utils/offline-storage";
 import { metadataCache } from "./cache";
 
@@ -18,6 +20,7 @@ interface AuthContextValue {
   /** Наибольший размер файла книги, байты; null — сервер его ещё не назвал. */
   maxUploadSize: number | null;
   loading: boolean;
+  /** null — вошли, иначе текст ошибки для человека. */
   login: (username: string, password: string) => Promise<string | null>;
   logout: () => Promise<void>;
 }
@@ -69,7 +72,8 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
       setMaxUploadSize(data.maxUploadSize ?? null);
       return null;
     } catch (e: unknown) {
-      return e instanceof Error ? e.message : "Ошибка входа";
+      if (e instanceof UnauthenticatedError) return "Неверное имя пользователя или пароль";
+      return errorReason(e).text;
     }
   }
 

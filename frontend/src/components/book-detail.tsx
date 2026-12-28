@@ -8,6 +8,7 @@ import ConfirmDialog from "./confirm-dialog";
 import DesktopBookDetail from "./desktop/desktop-book-detail";
 import MobileBookDetail from "./mobile/mobile-book-detail";
 import type { ListOrigin } from "./breadcrumb-origin";
+import { failureText } from "@/api/error-reason";
 import { getCover } from "@/api/endpoints/covers";
 import {
   getBook,
@@ -121,7 +122,7 @@ export default function BookDetail({
             } catch (err: unknown) {
               if (err instanceof Error && err.name === "AbortError") return;
               console.warn("Failed to delete book:", err);
-              alert("Не удалось удалить книгу");
+              alert(failureText("Не удалось удалить книгу", err));
             } finally {
               setShowDeleteConfirm(false);
             }

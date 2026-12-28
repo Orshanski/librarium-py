@@ -323,7 +323,7 @@ describe("AdminPage", () => {
       await user.click(screen.getByRole("button", { name: "Сохранить" }));
 
       await waitFor(() => {
-        expect(globalThis.alert).toHaveBeenCalledWith("Что-то пошло не так");
+        expect(globalThis.alert).toHaveBeenCalledWith("Не удалось сменить роль. Что-то пошло не так");
       });
     });
   });

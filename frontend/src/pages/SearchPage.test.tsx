@@ -53,7 +53,7 @@ describe("SearchPage — integration", () => {
 
     // Inline error visible.
     await waitFor(() =>
-      expect(screen.getByText(/ошибка поиска/i)).toBeInTheDocument(),
+      expect(screen.getByText("Поиск не удался. Ошибка на сервере")).toBeInTheDocument(),
     );
     // And happy-path content should NOT be on screen (error replaces results, not appends).
     expect(screen.queryByText("Example Book")).not.toBeInTheDocument();

@@ -9,6 +9,7 @@ import BookGrid from "../components/book-grid";
 import { colors, fonts } from "../theme";
 import { useScrollRestore } from "../hooks/useScrollRestore";
 import { useOfflineBookIds } from "../hooks/useOfflineBookIds";
+import { failureText } from "../api/error-reason";
 import { searchAll, type SearchResponse } from "../api/endpoints/search";
 import { searchScrollContext } from "@/scroll/contexts";
 
@@ -63,7 +64,7 @@ function SearchResults() {
         // Check by `name` (not `instanceof DOMException`) — client.ts rethrows
         // AbortError as-is, and the concrete class varies between runtimes.
         if (err instanceof Error && err.name === "AbortError") return;
-        setError("Ошибка поиска");
+        setError(failureText("Поиск не удался", err));
         setLoading(false);
       });
     return () => ctl.abort();

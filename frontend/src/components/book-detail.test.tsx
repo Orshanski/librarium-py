@@ -54,6 +54,19 @@ function makeHoldUntilReleased500() {
   return { release: () => release(), handler };
 }
 
+describe("book-detail — удаление", () => {
+  it("не удалось — сказано что и почему", async () => {
+    const alert = vi.spyOn(window, "alert").mockImplementation(() => {});
+    const user = userEvent.setup();
+    server.use(http.delete("/api/books/7", () => HttpResponse.error()));
+    renderBookDetail();
+    await user.click(await screen.findByRole("button", { name: /Удалить/ }));
+    await user.click(screen.getByTestId("confirm-dialog-submit"));
+    await waitFor(() => expect(alert).toHaveBeenCalledWith("Не удалось удалить книгу. Нет связи с сервером"));
+    alert.mockRestore();
+  });
+});
+
 describe("book-detail — shelves", () => {
   it("add book → 500 → UI reverts state (shelf unchecked again)", async () => {
     const user = userEvent.setup();

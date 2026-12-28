@@ -9,6 +9,7 @@ vi.mock("@/api/endpoints/admin", () => ({
 }));
 
 import { listUsers, createUser, updateUser, deleteUser, type AdminUser } from "@/api/endpoints/admin";
+import { OfflineError } from "@/api/errors";
 import { useAdminUsers } from "../useAdminUsers";
 
 const mockedListUsers = listUsers as ReturnType<typeof vi.fn>;
@@ -87,6 +88,28 @@ describe("useAdminUsers", () => {
       result.current.createUser({ username: "dup", password: "pw", role: "reader" })
     ).rejects.toThrow("Username taken");
     expect(result.current.users).toEqual([USER]);
+  });
+
+  it("сбой каждого действия называет и действие, и причину", async () => {
+    const offline = new OfflineError();
+    mockedUpdateUser.mockRejectedValue(offline);
+    mockedCreateUser.mockRejectedValue(offline);
+    mockedDeleteUser.mockRejectedValue(offline);
+    const { result } = renderHook(() => useAdminUsers());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    await act(() => result.current.saveName(2, "N"));
+    await act(() => result.current.saveRole(2, "admin"));
+    await act(() => result.current.savePassword(2, "p"));
+    await expect(result.current.createUser({ username: "u", password: "p", role: "reader" })).rejects.toBe(offline);
+    act(() => result.current.requestDelete(2));
+    await act(() => result.current.confirmDelete());
+    expect(vi.mocked(window.alert).mock.calls.flat()).toEqual([
+      "Не удалось сохранить имя. Нет связи с сервером",
+      "Не удалось сменить роль. Нет связи с сервером",
+      "Не удалось сменить пароль. Нет связи с сервером",
+      "Не удалось создать пользователя. Нет связи с сервером",
+      "Не удалось удалить пользователя. Нет связи с сервером",
+    ]);
   });
 
   it("removes user on confirmDelete", async () => {

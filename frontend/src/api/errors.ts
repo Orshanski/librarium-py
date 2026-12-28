@@ -33,6 +33,9 @@ export class OfflineError extends Error {
   }
 }
 
+/** Книгу без сети открыть нельзя; `message` — предложение для человека. */
+export class OfflineBookError extends Error {}
+
 export class UnauthenticatedError extends ApiError {}
 export class ForbiddenError extends ApiError {}
 export class NotFoundError extends ApiError {}
@@ -49,6 +52,8 @@ export class ValidationError extends ApiError {
 
 export class TooLargeError extends ApiError {}
 export class ServerError extends ApiError {}
+/** Отказала внешняя служба, к которой обратился сервер; `detail` — его объяснение. */
+export class UpstreamError extends ApiError {}
 export class UnknownError extends ApiError {}
 
 /** Ошибка по ответу сервера; `body` — разобранный JSON, null — ответ не JSON. */
@@ -73,6 +78,9 @@ export function responseError(status: number, body: unknown): ApiError {
     case 413:
       // Отвечает прокси, до приложения запрос не доходит: объяснения в ответе нет.
       return new TooLargeError(413, "Файл слишком большой");
+    case 502:
+      // Без объяснения 502 отвечает прокси: недоступен сам сервер.
+      return typeof detail === "string" ? new UpstreamError(502, detail) : new ServerError(502, detailString);
   }
 
   return status >= 500 ? new ServerError(status, detailString) : new UnknownError(status, detailString);

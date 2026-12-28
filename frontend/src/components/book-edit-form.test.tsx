@@ -315,7 +315,7 @@ describe("book-edit-form — covers", () => {
     await uploadCoverFile(user);
 
     await waitFor(() => {
-      expect(alertSpy).toHaveBeenCalledWith("too big");
+      expect(alertSpy).toHaveBeenCalledWith("Не удалось загрузить обложку. too big");
     });
 
     alertSpy.mockRestore();
@@ -577,7 +577,7 @@ describe("book-edit-form — books", () => {
     const saveBtn = screen.getByRole("button", { name: /сохранить/i });
     await user.click(saveBtn);
 
-    await waitFor(() => expect(alertSpy).toHaveBeenCalledWith("Формат EPUB уже есть"));
+    await waitFor(() => expect(alertSpy).toHaveBeenCalledWith("Не удалось сохранить книгу. Формат EPUB уже есть"));
     alertSpy.mockRestore();
   });
 
@@ -595,7 +595,7 @@ describe("book-edit-form — books", () => {
     const saveBtn = screen.getByRole("button", { name: /сохранить/i });
     await user.click(saveBtn);
 
-    await waitFor(() => expect(alertSpy).toHaveBeenCalledWith("Ошибка на сервере"));
+    await waitFor(() => expect(alertSpy).toHaveBeenCalledWith("Не удалось сохранить книгу. Ошибка на сервере"));
     alertSpy.mockRestore();
   });
 
@@ -613,10 +613,10 @@ describe("book-edit-form — books", () => {
     const bookFileInput = Array.from(document.querySelectorAll<HTMLInputElement>('input[type="file"]'))
       .find((i) => !i.accept.includes("image"));
     await user.upload(bookFileInput!, new File(["x"], "book.fb2"));
-    await waitFor(() => expect(alertSpy.mock.calls).toEqual([["Нет связи с сервером"]]));
+    await waitFor(() => expect(alertSpy).toHaveBeenCalledWith("Не удалось загрузить файл. Нет связи с сервером"));
 
     await uploadCoverFile(user);
-    await waitFor(() => expect(alertSpy.mock.calls).toEqual([["Нет связи с сервером"], ["Нет связи с сервером"]]));
+    await waitFor(() => expect(alertSpy).toHaveBeenCalledWith("Не удалось загрузить обложку. Нет связи с сервером"));
     alertSpy.mockRestore();
   });
 

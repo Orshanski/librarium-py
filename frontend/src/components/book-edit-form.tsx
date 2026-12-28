@@ -7,7 +7,7 @@ import type { ListOrigin } from "./breadcrumb-origin";
 import { fetchCoverProxy } from "../api/endpoints/metadata";
 import { uploadCover, discardCover } from "../api/endpoints/covers";
 import { deleteTempUpload } from "@/api/endpoints/upload";
-import { errorReason } from "@/api/error-reason";
+import { failureText } from "@/api/error-reason";
 import { useTempUpload } from "@/hooks/useTempUpload";
 import { formatSize } from "@/utils/format-size";
 
@@ -76,7 +76,7 @@ export default function BookEditForm({ book, formats: initialFormats, isbn: init
       setFormats((prev) => [...prev, { format: data.format, size: formatSize(file.size) }]);
     } catch (err: unknown) {
       if (err instanceof Error && err.name === "AbortError") return;
-      alert(errorReason(err).text);
+      alert(failureText("Не удалось загрузить файл", err));
     } finally {
       setUploading(false);
     }
@@ -116,7 +116,7 @@ export default function BookEditForm({ book, formats: initialFormats, isbn: init
       setCoverUrl(res.tempCoverUrl);
       setCoverChanged(true);
     } catch (err) {
-      alert(errorReason(err).text);
+      alert(failureText("Не удалось загрузить обложку", err));
     } finally {
       setUploadingCover(false);
       e.target.value = "";
@@ -143,7 +143,7 @@ export default function BookEditForm({ book, formats: initialFormats, isbn: init
         commitCover: coverChanged,
       });
     } catch (err: unknown) {
-      alert(errorReason(err).text);
+      alert(failureText("Не удалось сохранить книгу", err));
     } finally {
       setSaving(false);
     }

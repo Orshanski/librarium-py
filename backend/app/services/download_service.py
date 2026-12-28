@@ -7,7 +7,7 @@ from ..config import DB_PATH_PREFIX, LIBRARY_DIR
 from ..dal import books as dal
 from ..exceptions import NotFoundError
 
-_FILE_NOT_FOUND = "File not found"
+_FILE_NOT_FOUND = "Файл книги не найден"
 
 _MEDIA_TYPES = {
     "FB2": "application/x-fictionbook+xml",
@@ -49,7 +49,7 @@ def resolve_download(db: sqlite3.Connection, book_id: int, fmt: str) -> Download
     files = dal.get_book_files(db, book_id)
     target = next((f for f in files if f["format"].upper() == fmt.upper()), None)
     if not target:
-        raise NotFoundError("Format not available")
+        raise NotFoundError("У книги нет файла этого формата")
 
     # file_path в DB — путь вида "data/library/{book_id}/{filename}"
     # (см. config.db_path_for). Берём часть внутри library и склеиваем с

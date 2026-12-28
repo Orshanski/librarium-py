@@ -8,6 +8,7 @@ vi.mock("@/api/endpoints/admin", () => ({
 }));
 
 import { getAdminSettings, saveAdminSettings, smtpTest } from "@/api/endpoints/admin";
+import { OfflineError, responseError } from "@/api/errors";
 import { useAdminSmtp } from "../useAdminSmtp";
 
 const mockedGetAdminSettings = getAdminSettings as ReturnType<typeof vi.fn>;
@@ -54,14 +55,28 @@ describe("useAdminSmtp", () => {
     expect(result.current.smtpError).toBe("");
   });
 
-  it("testConnection failure sets smtpStatus to none with an error message", async () => {
+  it.each([
+    [responseError(502, { detail: "Не удалось отправить тестовое письмо" }), "Не удалось отправить тестовое письмо"],
+    [responseError(502, null), "Ошибка на сервере"],
+    [new OfflineError(), "Нет связи с сервером"],
+  ])("testConnection failure sets smtpStatus to none with an error message: %s", async (error, text) => {
     mockedSaveAdminSettings.mockResolvedValue({ ok: true });
-    mockedSmtpTest.mockRejectedValue(new Error("SMTP auth failed"));
+    mockedSmtpTest.mockRejectedValue(error);
     const { result } = renderHook(() => useAdminSmtp());
     await waitFor(() => expect(result.current.loading).toBe(false));
     await act(async () => { await result.current.testConnection(); });
     expect(result.current.smtpStatus).toBe("none");
-    expect(result.current.smtpError).toBe("SMTP auth failed");
+    expect(result.current.smtpError).toBe(text);
+  });
+
+  it("сбой сохранения назван вместе с причиной", async () => {
+    const alert = vi.spyOn(window, "alert").mockImplementation(() => {});
+    mockedSaveAdminSettings.mockRejectedValue(new OfflineError());
+    const { result } = renderHook(() => useAdminSmtp());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    await act(async () => { await result.current.save(); });
+    expect(alert).toHaveBeenCalledWith("Не удалось сохранить настройки. Нет связи с сервером");
+    alert.mockRestore();
   });
 
   it("dirty is false right after load (unchanged settings)", async () => {
