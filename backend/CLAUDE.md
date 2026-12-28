@@ -92,6 +92,12 @@ env -C backend ./venv/bin/python run.py --dev --ssl
   в `scripts/` (прогоняются на проде **до** деплоя, если новый код строже старого), а
   не рантайм-обвязка в коде приложения.
 
+- **«Готово» — только после записи в базу.** Адрес, который меняет данные, берёт базу
+  через `Depends(db_session, scope="function")`. С обычным `Depends(db_session)`
+  FastAPI (с 0.118) записывает базу уже после отправки ответа: запись откажет, а человек
+  увидит успех. Образец — `routers/books.py` и `routers/upload.py`; прежние адреса
+  переводит `librarium-py-gusn`, новые сразу писать так.
+
 ## Type Checking (pyright)
 
 Конфиг в корне репо: `pyrightconfig.json`. Запуск:
