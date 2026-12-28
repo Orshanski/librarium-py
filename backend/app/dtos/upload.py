@@ -41,7 +41,11 @@ class CreateBookMetadataOut(BaseModel):
 
 
 class UploadedFilesBody(BaseModel):
-    """Загруженные файлы одной книги и тот из них, чья обложка показана на карточке."""
+    """Загруженные файлы одной книги и файл, чья обложка показана на карточке.
+
+    Этот файл может не входить в `temp_ids`: из двух файлов одного формата в книгу идёт один, а обложка
+    бывает только у другого. После записи удаляются все названные.
+    """
     model_config = BODY_CONFIG
 
     temp_ids: Annotated[list[TempIdStr], Field(min_length=1)]

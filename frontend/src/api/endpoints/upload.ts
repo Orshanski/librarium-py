@@ -32,9 +32,10 @@ export interface UploadResponse {
   duplicate: UploadDuplicate | null;
 }
 
-/** Загруженные файлы одной книги и тот из них, чья обложка показана на карточке. */
+/** Загруженные файлы одной книги; после записи сервер удаляет все названные. */
 export interface SavedFiles {
   tempIds: string[];
+  /** Файл, чья обложка показана на карточке; может не входить в `tempIds`. */
   coverTempId: string | null;
 }
 

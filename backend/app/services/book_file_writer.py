@@ -35,9 +35,13 @@ def taken_formats(
     return [book.format for book in books if book.format in taken]
 
 
-def formats_taken_error(formats: list[str]) -> ConflictError:
-    label = "Формат" if len(formats) == 1 else "Форматы"
-    return ConflictError(f"{label} {', '.join(formats)} уже есть")
+def formats_taken_error(formats: list[str], *, can_be_deleted: bool) -> ConflictError:
+    """`can_be_deleted` — человек может удалить старый файл там, где добавляет новый."""
+    one = len(formats) == 1
+    text = f"{'Формат' if one else 'Форматы'} {', '.join(formats)} уже есть"
+    if can_be_deleted:
+        text += f". Удалите {'старый перед загрузкой нового' if one else 'старые перед загрузкой новых'}"
+    return ConflictError(text)
 
 
 def place_books(db: sqlite3.Connection, folder: FolderChange, books: list[TempBook]) -> None:

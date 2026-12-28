@@ -177,7 +177,7 @@ def create_book(
         if isbn:
             add_book_identifier(db, book_id, "isbn", isbn)
 
-    forget_temp_after_commit(db, temp_ids)
+    forget_temp_after_commit(db, [*temp_ids, cover_temp_id] if cover_temp_id else temp_ids)
     return book_id
 
 
@@ -198,7 +198,7 @@ def add_formats(
     skipped = taken_formats(db, book_id, books)
     new_books = [book for book in books if book.format not in skipped]
     if not new_books:
-        raise formats_taken_error(skipped)
+        raise formats_taken_error(skipped, can_be_deleted=False)
 
     cover = temp_cover(cover_temp_id) if cover_temp_id and not has_cover else None
     with change_folder(db, book_id) as folder:
@@ -206,7 +206,7 @@ def add_formats(
         if cover:
             cover_service.put_cover(db, folder, cover)
 
-    forget_temp_after_commit(db, temp_ids)
+    forget_temp_after_commit(db, [*temp_ids, cover_temp_id] if cover_temp_id else temp_ids)
     return AddedFormats([book.format for book in new_books], skipped, cover_added=cover is not None)
 
 

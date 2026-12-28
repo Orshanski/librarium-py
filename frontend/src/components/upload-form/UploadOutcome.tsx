@@ -7,7 +7,6 @@ interface Props {
   onRetry: () => void;
 }
 
-/** Итог сохранения книги под её карточкой. */
 export default function UploadOutcome({ group, retryDisabled, onRetry }: Readonly<Props>) {
   const { outcome } = group;
   const rowStyle = { display: "flex", alignItems: "center", flexWrap: "wrap", gap: 12, marginTop: 12, fontSize: 13 } as const;

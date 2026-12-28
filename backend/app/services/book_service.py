@@ -273,7 +273,7 @@ def update_book(
     new_books = temp_books(add_formats)
     taken = taken_formats(db, book_id, new_books, freed=delete_formats)
     if taken:
-        raise formats_taken_error(taken)
+        raise formats_taken_error(taken, can_be_deleted=True)
     new_cover = temp_cover(str(book_id)) if body.commit_cover else None
     resolved_deletes = _resolve_delete_formats(db, book_id, delete_formats)
     metadata_changed_fields = _metadata_changed_fields(body, data, current_detail)

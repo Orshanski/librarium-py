@@ -26,6 +26,10 @@ def _epub_with_cover(tmp_path) -> Path:
     return make_epub(tmp_path / "cover.epub", {"a.jpg": COVER}, manifest)
 
 
+def _epub_without_cover(tmp_path) -> Path:
+    return make_epub(tmp_path / "bare.epub", {}, "")
+
+
 def _fb2(tmp_path) -> Path:
     return make_fb2(tmp_path / "plain.fb2", "<section><p>Текст</p></section>", {})
 
@@ -99,7 +103,8 @@ def test_new_format_is_added_and_existing_one_skipped(admin_client, tmp_path):
 def test_nothing_to_add_is_refused(admin_client, tmp_path):
     fb2 = _upload(admin_client, _fb2(tmp_path))
     resp = admin_client.post("/api/books/1/add-format", json={"tempIds": [fb2["tempId"]], "coverTempId": None})
-    assert_error(resp, 409, message_matches="Формат FB2 уже есть")
+    # Удалять на странице загрузки нечего, поэтому подсказки из правки здесь нет.
+    assert (resp.status_code, resp.json()["detail"]) == (409, "Формат FB2 уже есть")
 
 
 def test_added_file_gives_cover_to_a_book_without_one(admin_client, captured_domain_events, tmp_path):
@@ -113,6 +118,19 @@ def test_added_file_gives_cover_to_a_book_without_one(admin_client, captured_dom
     assert payload["changedFields"] == ["files", "coverPath"]
     book = assert_ok(admin_client.get("/api/books/1"))["book"]
     assert payload["book"]["coverPath"] == payload["detail"]["book"]["coverPath"] == book["coverPath"]
+
+
+@pytest.mark.parametrize("address", ["/api/books/1/add-format", "/api/books/create"])
+def test_file_that_gave_only_the_cover_is_forgotten_too(admin_client, tmp_path, address):
+    """Два файла одного формата, обложка есть только у второго: в книгу идёт первый, обложка — из второго."""
+    kept = _upload(admin_client, _epub_without_cover(tmp_path))
+    cover = _upload(admin_client, _epub_with_cover(tmp_path))
+    body: dict = {"tempIds": [kept["tempId"]], "coverTempId": cover["tempId"]}
+    if address.endswith("create"):
+        body["metadata"] = METADATA
+    book_id = assert_ok(admin_client.post(address, json=body)).get("bookId", 1)
+    assert admin_client.get(f"/api/covers/{book_id}?full=1").content == COVER
+    assert _temp_files(kept["tempId"], cover["tempId"]) == []
 
 
 def test_added_file_does_not_replace_the_cover(admin_client, tmp_path):

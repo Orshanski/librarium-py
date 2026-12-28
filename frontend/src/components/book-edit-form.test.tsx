@@ -719,7 +719,8 @@ describe("book-edit-form — books", () => {
 
     // Bug 2 guard сработал: alert + deleteTempUpload + НЕ добавлено в список.
     await waitFor(() => {
-      expect(alertSpy).toHaveBeenCalledWith(expect.stringContaining("EPUB"));
+      // Тем же текстом отказывает сервер: `formats_taken_error`.
+      expect(alertSpy).toHaveBeenCalledWith("Формат EPUB уже есть. Удалите старый перед загрузкой нового");
     });
     await waitFor(() => expect(deleteTempCalled).toBe(true));
 

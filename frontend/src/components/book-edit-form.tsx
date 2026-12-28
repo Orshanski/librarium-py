@@ -62,7 +62,7 @@ export default function BookEditForm({ book, formats: initialFormats, isbn: init
       const existingDuplicate = formats.some(f => f.format.toUpperCase() === fmtUpper);
       const markedForDelete = pendingDeleteFormats.includes(fmtUpper);
       if (existingDuplicate && !markedForDelete) {
-        alert(`Формат ${fmtUpper} уже есть. Удалите старый перед загрузкой нового.`);
+        alert(`Формат ${fmtUpper} уже есть. Удалите старый перед загрузкой нового`);
         // Откат temp на сервере, чтобы не оставить orphan.
         try {
           await deleteTempUpload(data.tempId);
