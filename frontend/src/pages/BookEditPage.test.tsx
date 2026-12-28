@@ -132,18 +132,6 @@ describe("BookEditPage", () => {
     expect(putBody).toMatchObject({ isbn: "9780000000000" });
   });
 
-  it("ISBN в форме — тот, что назвал сервер", async () => {
-    setupAllHandlers();
-    server.use(http.get("/api/books/:id", () => HttpResponse.json({
-      book: mockBookDetail, files: [], identifiers: [], isbn: "978-5-353-00000-0",
-    })));
-    renderWithProviders(
-      <Routes><Route path="/book/:id/edit" element={<BookEditPage />} /></Routes>,
-      { initialEntries: ["/book/42/edit"] },
-    );
-    expect(await screen.findByLabelText("ISBN")).toHaveValue("978-5-353-00000-0");
-  });
-
   it.each([[0, "0"], [1.5, "1.5"], [null, null]])("номер в серии %s уходит на сервер как написан", async (number, sent) => {
     setupAllHandlers();
     let putBody: Record<string, unknown> | undefined;

@@ -8,9 +8,9 @@ import type { ListOrigin } from "../components/breadcrumb-origin";
 import { readOriginFromState } from "../components/breadcrumb-origin";
 import { colors } from "../theme";
 import type { Book } from "../types";
-import { getBook, listBooks, type BookFileInfo } from "@/api/endpoints/books";
+import { getBook, listBooks, type BookFileInfo, type BookIdentifier } from "@/api/endpoints/books";
 import { fullCoverUrl } from "@/api/endpoints/covers";
-import { shownFormats } from "@/utils/book-files";
+import { isbnOf, shownFormats } from "@/utils/book-files";
 import { bySeriesNumber } from "@/utils/series-order";
 import { useOfflineBookIds } from "../hooks/useOfflineBookIds";
 import { loadById, metadataCache, useCachedResource } from "@/cache";
@@ -62,6 +62,7 @@ export default function BookPage() {
   );
   const book = bookResource.data?.book ?? null;
   const files: BookFileInfo[] = bookResource.data?.files || [];
+  const identifiers: BookIdentifier[] = bookResource.data?.identifiers || [];
   const seriesId = book?.series?.id ?? null;
   const seriesResource = useCachedResource(
     metadataCache,
@@ -101,7 +102,7 @@ export default function BookPage() {
         seriesBooks={seriesBooks}
         offlineSeriesBookIds={offlineSeriesBookIds}
         formats={shownFormats(files)}
-        isbn={bookResource.data?.isbn ?? null}
+        isbn={isbnOf(identifiers)}
         bookOrigin={origin}
       />
     </>

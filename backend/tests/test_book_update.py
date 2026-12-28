@@ -76,19 +76,6 @@ class TestBookUpdate:
         assert len(isbn_ids) == 1
         assert isbn_ids[0]["value"] == "978-3-16-148410-0"
 
-    def test_isbn_in_the_answer(self, admin_client):
-        for given, shown in (("978-3-16-148410-0", "978-3-16-148410-0"), ("", None)):
-            assert_ok(admin_client.put("/api/books/1", json={"isbn": given}))
-            assert assert_ok(admin_client.get("/api/books/1"))["isbn"] == shown
-
-    def test_of_two_isbns_the_first_is_shown_everywhere(self, admin_client, anon_client, opds_headers, db):
-        db.execute("INSERT INTO book_identifiers (book_id, type, value) VALUES (1, 'isbn', 'второй')")
-        db.commit()
-        first = "978-0-000-00001-0"
-        assert assert_ok(admin_client.get("/api/books/1"))["isbn"] == first
-        books = anon_client.get("/opds/books", headers=opds_headers).json()["publications"]
-        assert f"urn:isbn:{first}" in [b["metadata"].get("identifier") for b in books]
-
     def test_update_isbn_replace(self, admin_client):
         admin_client.put("/api/books/1", json={"isbn": "111"})
         admin_client.put("/api/books/1", json={"isbn": "222"})

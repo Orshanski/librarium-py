@@ -60,7 +60,6 @@ def _library_event_payload_parts(response: BookDetailResponse) -> tuple[dict[str
         "book": book,
         "files": dump["files"],
         "identifiers": dump["identifiers"],
-        "isbn": dump["isbn"],
     }
     return book, detail
 
@@ -76,6 +75,13 @@ def added_files_payload(
     """Событие bookUpdated о новых файлах книги."""
     changed_fields = _changed_book_fields([], files_changed=True, cover_changed=cover_changed)
     return _book_updated_payload(get_book(db, book_id, user_id), changed_fields)
+
+
+def _current_isbn(detail: BookDetailResponse) -> str | None:
+    for identifier in detail.identifiers:
+        if identifier.type == "isbn":
+            return identifier.value
+    return None
 
 
 def _metadata_changed_fields(
@@ -98,7 +104,7 @@ def _metadata_field_changed(
     current: BookDetailResponse,
 ) -> bool:
     if field_name == "isbn":
-        return data.get("isbn") != current.isbn
+        return data.get("isbn") != _current_isbn(current)
     if field_name == "author_ids":
         return set(data.get("author_ids", [])) != {author.id for author in current.book.authors}
     if field_name == "tag_ids":
@@ -193,7 +199,6 @@ def get_book(db: sqlite3.Connection, book_id: int, user_id: int) -> BookDetailRe
         book=row_to_book_detail_item(cast(dict, book), has_recap=recap_service.has_recap(book_id)),
         files=cast(Any, files),
         identifiers=cast(Any, identifiers),
-        isbn=dal.get_isbns(db, [book_id]).get(book_id),
     )
 
 
@@ -225,6 +230,19 @@ def _resolve_delete_formats(
             continue
         resolved.append(row)
     return resolved
+
+
+def _update_book_response(
+    db: sqlite3.Connection,
+    book_id: int,
+    user_id: int,
+) -> BookDetailResponse:
+    detail = get_book(db, book_id, user_id)
+    return BookDetailResponse(
+        book=detail.book,
+        files=detail.files,
+        identifiers=detail.identifiers,
+    )
 
 
 def update_book(
@@ -275,7 +293,7 @@ def update_book(
     )
     if changed_fields:
         # Снимок нужен только событию — строится по факту публикации.
-        response = get_book(db, book_id, user_id)
+        response = _update_book_response(db, book_id, user_id)
         payload = _book_updated_payload(response, changed_fields)
         affected = _membership_affected_payload(changed_fields, current_detail, response)
         if affected:

@@ -42,7 +42,7 @@ export interface Book {
  * Mirrors backend BookDetailItem (BookCardItem subset preserved).
  *
  * Note: `formats` (BookFormat[]) and `isbn` are NOT on BookDetail — they come
- * from sibling fields `files` / `isbn` on the BookDetailResponse and
+ * from sibling fields `files` / `identifiers` on the BookDetailResponse and
  * are passed to detail/edit components as separate props.
  */
 export interface BookDetail extends Book {
@@ -71,5 +71,4 @@ export interface BookDetailSnapshot {
   book: BookDetail;
   files: BookFileInfo[];
   identifiers: BookIdentifier[];
-  isbn: string | null;
 }

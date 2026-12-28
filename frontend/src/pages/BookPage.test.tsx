@@ -160,16 +160,6 @@ describe("BookPage", () => {
     });
   });
 
-  it("ISBN на странице — тот, что назвал сервер", async () => {
-    server.use(http.get("/api/books/:id", () => HttpResponse.json({
-      book: mockBookDetail, files: [], identifiers: [], isbn: "978-5-353-00000-0",
-    })));
-    renderWithProviders(
-      <Routes><Route path="/book/:id" element={<BookPage />} /></Routes>, { initialEntries: ["/book/42"] },
-    );
-    expect(await screen.findByText("978-5-353-00000-0")).toBeInTheDocument();
-  });
-
   it("в ряду серии книга без номера стоит перед номером 0", async () => {
     const series = { id: 5, name: "Серия" };
     const other = (id: number, seriesNumber: number | null) => ({ ...mockBookDetail, id, title: `Книга ${id}`, series, seriesNumber });

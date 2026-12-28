@@ -82,24 +82,14 @@ def get_publication_rows(db: sqlite3.Connection, book_ids: list[int]) -> dict[in
     """Подробные данные книг для каталога OPDS по списку id, ключ — id книги."""
     if not book_ids:
         return {}
-    rows = _rows_of_books(db, queries.get_publication_rows.sql, book_ids)
-    isbns = get_isbns(db, book_ids)
+    placeholders = ",".join(f":b{i}" for i in range(len(book_ids)))
+    params = {f"b{i}": book_id for i, book_id in enumerate(book_ids)}
+    final_sql = queries.get_publication_rows.sql.replace("{placeholders}", placeholders)
+    rows = dicts_from_rows(db.execute(final_sql, params).fetchall())
     for row in rows:
         parse_book_row_aggregates(row, authors=PUBLICATION_AUTHOR_LIST)
         row["files"] = PUBLICATION_FILE_LIST.validate_json(row["files"])
-        row["isbn"] = isbns.get(row["id"])
     return {row["id"]: cast(PublicationRow, row) for row in rows}
-
-
-def get_isbns(db: sqlite3.Connection, book_ids: list[int]) -> dict[int, str]:
-    """ISBN книг по id; книги без ISBN в ответе нет."""
-    return {row["book_id"]: row["value"] for row in _rows_of_books(db, queries.get_isbns.sql, book_ids)}
-
-
-def _rows_of_books(db: sqlite3.Connection, sql: str, book_ids: list[int]) -> list[dict[str, Any]]:
-    placeholders = ",".join(f":b{i}" for i in range(len(book_ids)))
-    params = {f"b{i}": book_id for i, book_id in enumerate(book_ids)}
-    return dicts_from_rows(db.execute(sql.replace("{placeholders}", placeholders), params).fetchall())
 
 
 def get_book_identifiers(db: sqlite3.Connection, book_id: int) -> list[BookIdentifierRow]:

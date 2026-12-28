@@ -11,7 +11,9 @@ SELECT b.id, b.title, b.description, b.language, b.publisher, b.pub_date,
      FROM book_tags bt JOIN tags t ON bt.tag_id = t.id
      WHERE bt.book_id = b.id) AS tags,
     (SELECT json_group_array(json_object('format', f.format, 'file_size', f.file_size) ORDER BY f.format)
-     FROM book_files f WHERE f.book_id = b.id) AS files
+     FROM book_files f WHERE f.book_id = b.id) AS files,
+    (SELECT i.value FROM book_identifiers i
+     WHERE i.book_id = b.id AND i.type = 'isbn' ORDER BY i.id LIMIT 1) AS isbn
 FROM books b
 LEFT JOIN series s ON b.series_id = s.id
 WHERE b.id IN ({placeholders})

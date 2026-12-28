@@ -9,11 +9,11 @@ import type { BookContextOrigin, ListOrigin } from "../components/breadcrumb-ori
 import { readOriginFromState } from "../components/breadcrumb-origin";
 import { colors } from "../theme";
 import type { BookDetail } from "../types";
-import { getBook, updateBook, type BookFileInfo } from "@/api/endpoints/books";
+import { getBook, updateBook, type BookFileInfo, type BookIdentifier } from "@/api/endpoints/books";
 import { fullCoverUrl } from "@/api/endpoints/covers";
 import { listFilterOptions, listPublishers } from "@/api/endpoints/filters";
 import { loadById, metadataCache, useCachedResource } from "@/cache";
-import { shownFormats } from "@/utils/book-files";
+import { isbnOf, shownFormats } from "@/utils/book-files";
 
 const FALLBACK_BOOK_ORIGIN: ListOrigin = { type: "catalog", url: "/", label: "Каталог" };
 
@@ -64,6 +64,7 @@ export default function BookEditPage() {
   );
   const book = bookResource.data?.book ?? null;
   const files: BookFileInfo[] = bookResource.data?.files || [];
+  const identifiers: BookIdentifier[] = bookResource.data?.identifiers || [];
   const options = useMemo<BookEditOptions | undefined>(() => {
     if (
       !authorsResource.data
@@ -166,7 +167,7 @@ export default function BookEditPage() {
       <BookEditForm
         book={bookData}
         formats={shownFormats(files)}
-        isbn={bookResource.data?.isbn ?? null}
+        isbn={isbnOf(identifiers)}
         options={options}
         onSave={handleSave}
         editOrigin={editOrigin}
