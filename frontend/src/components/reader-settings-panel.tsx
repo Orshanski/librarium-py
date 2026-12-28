@@ -1,10 +1,17 @@
 import { useState } from "react";
 import { colors } from "../theme";
 import type { ReaderSettings, TapAction } from "../types/reader-settings";
-import { DEFAULT_DESKTOP_TAP_ZONES, DEFAULT_PDF_TAP_ZONES } from "../constants/reader-defaults";
-import ReaderGeneralSettings from "./reader-general-settings";
+import { DEFAULT_SETTINGS } from "../constants/reader-defaults";
+import ReaderGeneralSettings, { type ReaderSettingsLayout } from "./reader-general-settings";
 import ReaderChoiceButton from "./reader-choice-button";
 import { DesktopTapZoneEditor } from "./tap-zone-editor";
+
+const SETTINGS_LAYOUT: ReaderSettingsLayout = {
+  groupGap: 16,
+  fontColumns: "1fr",
+  fontGap: 4,
+  fontSizeLimits: { min: 12, max: 28 },
+};
 
 interface ReaderSettingsPanelProps {
   settings: ReaderSettings;
@@ -18,9 +25,6 @@ export default function ReaderSettingsPanel({ settings, onChange, hideStyles = f
   const [userTab, setUserTab] = useState<"general" | "zones">("general");
   const tab = hideStyles ? "zones" : userTab;
   const setTab = setUserTab;
-
-  const defaultZones = tapZonesKey === "pdfTapZones" ? DEFAULT_PDF_TAP_ZONES : DEFAULT_DESKTOP_TAP_ZONES;
-  const zones = settings[tapZonesKey] ?? defaultZones;
 
   return (
     <>
@@ -37,15 +41,15 @@ export default function ReaderSettingsPanel({ settings, onChange, hideStyles = f
       )}
 
       {!hideStyles && tab === "general" && (
-        <ReaderGeneralSettings settings={settings} onChange={onChange} />
+        <ReaderGeneralSettings settings={settings} onChange={onChange} layout={SETTINGS_LAYOUT} />
       )}
 
       {(hideStyles || tab === "zones") && (
         <DesktopTapZoneEditor
-          zones={zones}
+          zones={settings[tapZonesKey]}
           onChange={(newZones) => onChange({ ...settings, [tapZonesKey]: newZones })}
           availableActions={availableActions}
-          defaultZones={defaultZones}
+          defaultZones={DEFAULT_SETTINGS[tapZonesKey]}
         />
       )}
     </>

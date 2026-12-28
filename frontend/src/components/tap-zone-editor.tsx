@@ -1,6 +1,5 @@
 import { colors } from "../theme";
 import type { TapAction, DesktopTapZones } from "../types/reader-settings";
-import { DEFAULT_DESKTOP_TAP_ZONES } from "../constants/reader-defaults";
 
 const ACTION_COLORS: Record<TapAction, string> = {
   next: "rgba(76, 175, 80, 0.25)",
@@ -31,10 +30,10 @@ interface DesktopTapZoneEditorProps {
   zones: DesktopTapZones;
   onChange: (zones: DesktopTapZones) => void;
   availableActions?: TapAction[];
-  defaultZones?: DesktopTapZones;
+  defaultZones: DesktopTapZones;
 }
 
-export function DesktopTapZoneEditor({ zones, onChange, availableActions = DEFAULT_AVAILABLE_ACTIONS, defaultZones = DEFAULT_DESKTOP_TAP_ZONES }: Readonly<DesktopTapZoneEditorProps>) {
+export function DesktopTapZoneEditor({ zones, onChange, availableActions = DEFAULT_AVAILABLE_ACTIONS, defaultZones }: Readonly<DesktopTapZoneEditorProps>) {
   function cycleAction(current: TapAction): TapAction {
     const idx = availableActions.indexOf(current);
     const next = idx < 0 ? 0 : (idx + 1) % availableActions.length;

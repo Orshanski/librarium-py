@@ -122,6 +122,14 @@ describe("useReaderSettings — шрифт из сохранённой запи�
   });
 });
 
+// Зелёный и до правки; ловит настройки, собранные из записи без стандартных значений.
+it("чего нет в записи, берётся стандартным: зоны нажатия книги и PDF", async () => {
+  await saveSettings(deviceName, { fontSize: 20 });
+  const mounted = mountSettings();
+  await openBook(mounted);
+  expect(mounted.result.current.settings).toEqual({ ...DEFAULT_SETTINGS, fontSize: 20 });
+});
+
 describe("useReaderSettings — изменение не пропадает", () => {
   const changed = { ...DEFAULT_SETTINGS, fontSize: 22 };
 

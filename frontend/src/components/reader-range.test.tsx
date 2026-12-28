@@ -46,9 +46,9 @@ beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { vi.useRealTimers(); });
 
 describe.each([
-  ["компьютер", DesktopWindow, () => {}, leaveGeneralTab],
-  ["телефон", MobileWindow, toggleMobile, toggleMobile],
-])("ползунки настроек читалки: %s", (_, SettingsWindow, open, close) => {
+  ["компьютер", DesktopWindow, () => {}, leaveGeneralTab, ["12", "28"]],
+  ["телефон", MobileWindow, toggleMobile, toggleMobile, ["14", "32"]],
+])("ползунки настроек читалки: %s", (_, SettingsWindow, open, close, fontSizeLimits) => {
   function openWindow() {
     const onChange = vi.fn();
     function Reader() {
@@ -64,6 +64,23 @@ describe.each([
     [0, "18", "20", { fontSize: 20 }],
     [1, "1.8", "2", { lineSpacing: 2 }],
   ] as const;
+
+  it.each([
+    [0, "20", "Размер шрифта: 20px"],
+    [1, "2", "Межстрочный интервал: 2.0"],
+  ])("ползунок %d двигают — число в подписи меняется сразу", (index, value, label) => {
+    openWindow();
+    moveSlider(index, value);
+    expect(screen.getByText(label)).toBeInTheDocument();
+  });
+
+  // Зелёный и до правки; ловит окно, получившее размеры другого.
+  it("пределы размера шрифта у каждого окна свои, интервала — общие", () => {
+    openWindow();
+    const [size, spacing] = screen.getAllByRole("slider");
+    expect([size.getAttribute("min"), size.getAttribute("max")]).toEqual(fontSizeLimits);
+    expect([spacing.getAttribute("min"), spacing.getAttribute("max"), spacing.getAttribute("step")]).toEqual(["1", "2.5", "0.1"]);
+  });
 
   // Зелёный и до правки; ловит ползунок, который отдаёт значение на каждом шаге.
   it.each(sliders)("ползунок %d двигают — значение отдаётся один раз, через 150 мс после последнего шага", (index, onTheWay, value, patch) => {

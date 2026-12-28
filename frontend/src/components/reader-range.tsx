@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { colors } from "../theme";
 
+const COMMIT_DELAY_MS = 150;
+
 interface ReaderRangeProps {
-  /** `shown` — где ползунок стоит сейчас; `value` догоняет его через 150 мс. */
+  /** `shown` — где ползунок стоит сейчас; `value` догоняет его через COMMIT_DELAY_MS. */
   label: (shown: number) => string;
   labelStyle: React.CSSProperties;
   value: number;
@@ -35,7 +37,7 @@ export default function ReaderRange({
   function move(next: number) {
     setShown(next);
     clearTimeout(pendingRef.current?.timer);
-    pendingRef.current = { value: next, timer: setTimeout(commitPending, 150) };
+    pendingRef.current = { value: next, timer: setTimeout(commitPending, COMMIT_DELAY_MS) };
   }
 
   return (

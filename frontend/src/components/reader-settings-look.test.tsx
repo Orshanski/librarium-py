@@ -44,9 +44,11 @@ function button(name: string) {
 // Тема, режим, размер и вкладки зелёные и до правки; ловят перепутанные виды выбранной и невыбранной кнопки
 // и телефон, потерявший свой размер.
 describe.each([
-  ["компьютер", renderDesktop, { padding: "6px 12px", fontSize: "13px" }],
-  ["телефон", renderMobile, { padding: "12px 16px", fontSize: "14px" }],
-])("вид настроек читалки: %s", (_, renderSettings, size) => {
+  ["компьютер", renderDesktop, { padding: "6px 12px", fontSize: "13px" },
+    { gridTemplateColumns: "1fr", gap: "4px", marginBottom: "16px" }],
+  ["телефон", renderMobile, { padding: "12px 16px", fontSize: "14px" },
+    { gridTemplateColumns: "1fr 1fr", gap: "6px", marginBottom: "20px" }],
+])("вид настроек читалки: %s", (_, renderSettings, size, fontList) => {
   it.each([
     ["тема", "Тёплая", ["Тёмная", "Светлая"]],
     ["режим", "Скролл", ["Страницы"]],
@@ -78,6 +80,15 @@ describe.each([
       expect(button(name)).toHaveStyle({ ...size, borderRadius: "6px" });
     }
     expect(button("Arial")).toHaveStyle({ fontFamily: FONT_OPTIONS[2].value, textAlign: "left" });
+  });
+
+  // На телефоне зелёный и до правки; ловит окно, получившее размеры другого.
+  it("шрифты: на телефоне в две колонки, на компьютере в одну; отступы между группами свои", () => {
+    renderSettings();
+    expect(button("Arial").parentElement).toHaveStyle(fontList);
+    for (const name of ["Тёплая", "Страницы"]) {
+      expect(button(name).parentElement).toHaveStyle({ marginBottom: fontList.marginBottom });
+    }
   });
 });
 

@@ -1,16 +1,15 @@
 import { useState, useRef, useEffect, useId } from "react";
 import { colors, fonts } from "../../theme";
 import type { ReaderToolbarProps } from "../../types/reader-toolbar";
-import type { ReaderSettings, ReaderTheme } from "../../types/reader-settings";
-import { FONT_OPTIONS } from "../../constants/reader-defaults";
 import { flattenToc } from "../../utils/reader-toc";
-import ReaderChoiceButton from "../reader-choice-button";
-import ReaderRange from "../reader-range";
+import ReaderGeneralSettings, { readerLabelStyle, type ReaderSettingsLayout } from "../reader-general-settings";
 
-const THEME_LABELS: Record<ReaderTheme, string> = {
-  dark: "Тёмная",
-  warm: "Тёплая",
-  light: "Светлая",
+const SETTINGS_LAYOUT: ReaderSettingsLayout = {
+  choiceSize: { padding: "12px 16px", fontSize: 14 },
+  groupGap: 20,
+  fontColumns: "1fr 1fr",
+  fontGap: 6,
+  fontSizeLimits: { min: 14, max: 32 },
 };
 
 export default function MobileReaderToolbar({
@@ -35,10 +34,6 @@ export default function MobileReaderToolbar({
     }
   }, [panel]);
 
-  function update(patch: Partial<ReaderSettings>) {
-    onSettingsChange({ ...settings, ...patch });
-  }
-
   const progressPct = Math.round(fraction * 100);
 
   const btnStyle: React.CSSProperties = {
@@ -54,17 +49,6 @@ export default function MobileReaderToolbar({
     alignItems: "center",
     justifyContent: "center",
     lineHeight: 1,
-  };
-
-  const choiceSize: React.CSSProperties = { padding: "12px 16px", fontSize: 14 };
-
-  const labelStyle: React.CSSProperties = {
-    fontSize: 11,
-    color: colors.textDim,
-    textTransform: "uppercase",
-    letterSpacing: "0.08em",
-    marginBottom: 8,
-    display: "block",
   };
 
   return (
@@ -179,7 +163,7 @@ export default function MobileReaderToolbar({
 
           {panel === "toc" && (
             <div ref={tocListRef}>
-              <span style={{ ...labelStyle, marginBottom: 12 }}>Содержание</span>
+              <span style={{ ...readerLabelStyle, marginBottom: 12 }}>Содержание</span>
               {tocItems.length === 0 && (
                 <span style={{ color: colors.textDim, fontSize: 14 }}>Нет содержания</span>
               )}
@@ -216,93 +200,8 @@ export default function MobileReaderToolbar({
           )}
 
           {panel === "settings" && (
-            <div>
-              {/* Theme */}
-              <span style={labelStyle}>Тема</span>
-              <div style={{ display: "flex", gap: 6, marginBottom: 20 }}>
-                {(["dark", "warm", "light"] as const).map((t) => (
-                  <ReaderChoiceButton
-                    key={t}
-                    active={settings.theme === t}
-                    onClick={() => update({ theme: t })}
-                    style={{ ...choiceSize, flex: 1 }}
-                  >
-                    {THEME_LABELS[t]}
-                  </ReaderChoiceButton>
-                ))}
-              </div>
-
-              {/* Font */}
-              <span style={labelStyle}>Шрифт</span>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6, marginBottom: 20 }}>
-                {FONT_OPTIONS.map((f) => (
-                  <ReaderChoiceButton
-                    key={f.value}
-                    active={settings.fontFamily === f.value}
-                    onClick={() => update({ fontFamily: f.value })}
-                    style={{ ...choiceSize, fontFamily: f.value, textAlign: "left" }}
-                  >
-                    {f.label}
-                  </ReaderChoiceButton>
-                ))}
-              </div>
-
-              {/* Font size */}
-              <ReaderRange
-                label={(shown) => `Размер шрифта: ${shown}px`}
-                labelStyle={labelStyle}
-                value={settings.fontSize}
-                onCommit={(v) => update({ fontSize: v })}
-                min={14}
-                max={32}
-                step={1}
-                marginBottom={20}
-              />
-
-              {/* Line spacing */}
-              <ReaderRange
-                label={(shown) => `Межстрочный интервал: ${shown.toFixed(1)}`}
-                labelStyle={labelStyle}
-                value={settings.lineSpacing}
-                onCommit={(v) => update({ lineSpacing: v })}
-                min={1}
-                max={2.5}
-                step={0.1}
-                marginBottom={20}
-              />
-
-              {/* Flow mode */}
-              <span style={labelStyle}>Режим</span>
-              <div style={{ display: "flex", gap: 6, marginBottom: 20 }}>
-                {(["paginated", "scrolled"] as const).map((mode) => (
-                  <ReaderChoiceButton
-                    key={mode}
-                    active={settings.flow === mode}
-                    onClick={() => update({ flow: mode })}
-                    style={{ ...choiceSize, flex: 1 }}
-                  >
-                    {mode === "paginated" ? "Страницы" : "Скролл"}
-                  </ReaderChoiceButton>
-                ))}
-              </div>
-
-              {/* Toggles */}
-              <div style={{ display: "flex", gap: 6, paddingBottom: 8 }}>
-                <ReaderChoiceButton
-                  active={settings.hyphenate}
-                  onClick={() => update({ hyphenate: !settings.hyphenate })}
-                  style={{ ...choiceSize, flex: 1 }}
-                >
-                  Переносы
-                </ReaderChoiceButton>
-                <ReaderChoiceButton
-                  active={settings.justify}
-                  onClick={() => update({ justify: !settings.justify })}
-                  style={{ ...choiceSize, flex: 1 }}
-                >
-                  По ширине
-                </ReaderChoiceButton>
-              </div>
+            <div style={{ paddingBottom: 8 }}>
+              <ReaderGeneralSettings settings={settings} onChange={onSettingsChange} layout={SETTINGS_LAYOUT} />
             </div>
           )}
         </div>
