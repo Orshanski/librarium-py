@@ -847,7 +847,10 @@ export class Paginator extends HTMLElement {
         return this.start + this.size
     }
     get page() {
-        return Math.floor(((this.start + this.end) / 2) / this.size)
+        return this.#pageAt(this.start)
+    }
+    #pageAt(offset) {
+        return Math.round(Math.abs(offset) / this.size)
     }
     get pages() {
         return Math.round(this.viewSize / this.size)
@@ -874,7 +877,7 @@ export class Paginator extends HTMLElement {
             Math.max(min, Math.min(max, (start + end) / 2
                 + (isNaN(d) ? 0 : d))) / size)
 
-        const returned = page === Math.round(Math.abs(this.#reportedOffset) / size)
+        const returned = page === this.#pageAt(this.#reportedOffset)
         this.#turnToPage(page, returned ? 'anchor' : 'snap').then(dir => {
             if (dir) return this.#goToAdjacent(dir)
         })
