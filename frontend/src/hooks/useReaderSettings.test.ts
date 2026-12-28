@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderHook, act, waitFor } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { server } from "../test/msw/server";
+import { FONT_OPTIONS } from "../constants/reader-defaults";
 import { useReaderSettings } from "./useReaderSettings";
 import type { LocalSettings } from "../utils/offline-storage";
 import type { ReaderSettings } from "@/types/reader-settings";
@@ -84,6 +85,37 @@ describe("useReaderSettings — unsynced local settings", () => {
     // Should have pushed local settings to server
     expect(capturedBody).toEqual({ settings: { fontSize: 20, theme: "sepia" } });
     expect(mockMarkSettingsSynced).toHaveBeenCalledOnce();
+  });
+});
+
+describe("useReaderSettings — шрифт из сохранённой записи", () => {
+  const georgia = FONT_OPTIONS.find((f) => f.label === "Georgia")!.value;
+  const palatino = FONT_OPTIONS.find((f) => f.label === "Palatino")!.value;
+
+  // Строки с Palatino зелёные и до правки; ловят замену, которая затирает выбранный руками шрифт.
+  it.each([
+    ["Georgia, serif", georgia],
+    [palatino, palatino],
+  ])("на устройстве «%s» — в настройках «%s»", (stored, shown) => {
+    const { result } = renderHook(() => useReaderSettings({ deviceName }));
+    act(() => {
+      result.current.applyLocalSettings({
+        deviceType: deviceName, settings: { fontFamily: stored, fontSize: 20 }, updatedAt: 1, synced: true,
+      });
+    });
+    expect(result.current.settings).toMatchObject({ fontFamily: shown, fontSize: 20 });
+  });
+
+  it.each([
+    ["Georgia, serif", georgia],
+    [palatino, palatino],
+  ])("на сервере «%s» — в настройках «%s»", async (stored, shown) => {
+    server.use(
+      http.get("/api/reader/settings", () => HttpResponse.json({ settings: { fontFamily: stored, fontSize: 20 } })),
+    );
+    const { result } = renderHook(() => useReaderSettings({ deviceName }));
+    await act(async () => { await result.current.syncSettingsWithServer(null); });
+    expect(result.current.settings).toMatchObject({ fontFamily: shown, fontSize: 20 });
   });
 });
 

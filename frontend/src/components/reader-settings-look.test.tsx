@@ -57,6 +57,12 @@ describe.each([
     for (const other of others) expect(lookOf(button(other))).toEqual(LOOKS.unselectedButton);
   });
 
+  it("шрифт руками не выбирали: выделена Georgia", () => {
+    renderSettings({ fontFamily: DEFAULT_SETTINGS.fontFamily });
+    expect(lookOf(button("Georgia"))).toEqual(LOOKS.selectedButton);
+    for (const { label } of FONT_OPTIONS.slice(1)) expect(lookOf(button(label))).toEqual(LOOKS.unselectedButton);
+  });
+
   it.each([
     ["Переносы", "По ширине", { hyphenate: true }],
     ["По ширине", "Переносы", { justify: true }],
