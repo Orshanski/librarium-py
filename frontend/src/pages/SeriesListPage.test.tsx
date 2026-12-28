@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach } from "vitest";
 import { http, HttpResponse } from "msw";
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { server } from "@/test/msw/server";
 import { renderWithProviders } from "@/test/render";
@@ -135,7 +135,8 @@ describe("SeriesListPage", () => {
     renderWithProviders(<SeriesListPage />);
     await userEvent.click(await screen.findByRole("button", { name: "Удалить пустые (2)" }));
 
-    const list = screen.getByTestId("confirm-dialog-items");
+    const dialog = screen.getByTestId("confirm-dialog-submit").parentElement!.parentElement!;
+    const list = within(dialog).getByText("Торин").parentElement!;
     expect([...list.children].map((row) => row.textContent)).toEqual(["Великие романы", "Торин"]);
   });
 });

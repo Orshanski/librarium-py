@@ -27,7 +27,7 @@ export default function ConfirmDialog({
           {message}
         </div>
         {items && (
-          <div data-testid="confirm-dialog-items" style={{
+          <div style={{
             fontSize: 13, lineHeight: 1.9, color: colors.textSecondary,
             maxHeight: "40vh", overflowY: "auto", marginBottom: 24,
           }}>
