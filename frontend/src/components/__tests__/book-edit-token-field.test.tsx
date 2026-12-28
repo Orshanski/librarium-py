@@ -3,9 +3,26 @@ import { describe, expect, it, vi } from "vitest";
 import { useState } from "react";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { LOOKS, lookOf } from "@/test/looks";
 import BookEditTokenField from "../book-edit-token-field";
 
 describe("BookEditTokenField", () => {
+  it("метка выглядит выбранной пилюлей", () => {
+    render(
+      <BookEditTokenField
+        values={["проза"]}
+        searchValue=""
+        options={[]}
+        placeholder=""
+        testId="tags"
+        onSearchChange={vi.fn()}
+        onAdd={vi.fn()}
+        onRemove={vi.fn()}
+      />,
+    );
+    expect(lookOf(screen.getByText("проза"))).toEqual(LOOKS.selectedPill);
+  });
+
   it("renders selected values as removable chips and filters selected options", async () => {
     const user = userEvent.setup();
     const onAdd = vi.fn();

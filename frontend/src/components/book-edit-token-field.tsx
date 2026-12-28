@@ -1,16 +1,14 @@
-import { colors } from "../theme";
+import { pillLook } from "../theme";
 import Combobox, { ComboboxOption } from "./combobox";
 
 const tokenStyle: React.CSSProperties = {
+  ...pillLook.selected,
   display: "inline-flex",
   alignItems: "center",
   gap: 4,
   padding: "4px 10px",
   fontSize: 12,
   borderRadius: 12,
-  backgroundColor: "rgba(249, 190, 3, 0.12)",
-  border: "1px solid rgba(249, 190, 3, 0.3)",
-  color: colors.accent,
 };
 
 const removeButtonStyle: React.CSSProperties = {

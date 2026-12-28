@@ -2,7 +2,7 @@ import DesktopShell from "./desktop/desktop-shell";
 import MobileShell from "./mobile/mobile-shell";
 import { useIsMobile } from "../responsive";
 import { useUpdateAvailable } from "../hooks/useUpdateAvailable";
-import { colors } from "../theme";
+import { buttonLook, colors } from "../theme";
 
 export default function Shell({ children }: Readonly<{ children: React.ReactNode }>) {
   const isMobile = useIsMobile();
@@ -41,13 +41,11 @@ function UpdateBanner({ onReload }: Readonly<{ onReload: () => void }>) {
       <button
         onClick={onReload}
         style={{
-          background: "none",
-          border: `1px solid rgba(249, 190, 3, 0.3)`,
+          ...buttonLook.dimGold,
           borderRadius: 6,
           padding: "4px 12px",
           fontSize: 12,
           fontFamily: "inherit",
-          color: colors.accent,
           cursor: "pointer",
         }}
       >

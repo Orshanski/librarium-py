@@ -1,4 +1,4 @@
-import { colors, fonts } from "../../theme";
+import { buttonLook, colors, fonts } from "../../theme";
 
 // ─── Styles ─────────────────────────────────────────
 export const inputStyle: React.CSSProperties = {
@@ -52,7 +52,7 @@ export const btnSmStyle: React.CSSProperties = { ...btnStyle, padding: "5px 10px
 export const btnAccentStyle: React.CSSProperties = { ...btnStyle, background: colors.accent, color: colors.sidebar, borderColor: colors.accent, fontWeight: 600 };
 export const btnSmAccentStyle: React.CSSProperties = { ...btnSmStyle, background: colors.accent, color: colors.sidebar, borderColor: colors.accent, fontWeight: 600 };
 export const btnDangerStyle: React.CSSProperties = { ...btnSmStyle, borderColor: "rgba(239,68,68,0.3)", color: colors.danger };
-export const btnOutlineAccentStyle: React.CSSProperties = { ...btnStyle, borderColor: "rgba(249,190,3,0.3)", color: colors.accent };
+export const btnOutlineAccentStyle: React.CSSProperties = { ...btnStyle, ...buttonLook.dimGold };
 
 export const selectStyle: React.CSSProperties = {
   ...inputStyle,

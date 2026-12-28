@@ -22,6 +22,28 @@ export const popupSurface = {
   boxShadow: "0 8px 24px rgba(0,0,0,0.4)",
 };
 
+const dimGold = {
+  border: "1px solid rgba(249, 190, 3, 0.3)",
+  color: colors.accent,
+};
+
+/** Фон, рамка и текст кнопки; размер, скругление и расположение задаёт место. */
+export const buttonLook = {
+  selected: { background: colors.accent, border: `1px solid ${colors.accent}`, color: colors.sidebar },
+  unselected: { background: "transparent", border: `1px solid ${colors.border}`, color: colors.textSecondary },
+  brightGold: { background: "transparent", border: `1px solid ${colors.accent}`, color: colors.accent },
+  dimGold: { ...dimGold, background: "transparent" },
+  dimGoldFaint: { ...dimGold, background: "rgba(249, 190, 3, 0.08)" },
+  dimGoldFilled: { ...dimGold, background: colors.accentBg },
+  dimGoldOpen: { ...dimGold, background: "rgba(249, 190, 3, 0.12)" },
+};
+
+/** Фон, рамка и текст пилюли; размер, скругление и расположение задаёт место. */
+export const pillLook = {
+  selected: { ...dimGold, background: "rgba(249, 190, 3, 0.12)" },
+  unselected: { background: "rgba(255, 255, 255, 0.06)", border: `1px solid ${colors.border}`, color: colors.textSecondary },
+};
+
 export const fonts = {
   display: "'Cormorant Garamond', Georgia, serif",
   body: "'IBM Plex Sans', -apple-system, sans-serif",

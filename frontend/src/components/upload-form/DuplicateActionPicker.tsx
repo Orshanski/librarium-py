@@ -1,4 +1,4 @@
-import { colors } from "../../theme";
+import { buttonLook, colors } from "../../theme";
 import type { UploadDuplicate } from "@/api/endpoints/upload";
 import type { UploadDuplicateAction } from "../upload-form.types";
 
@@ -10,10 +10,8 @@ interface Props {
 
 export default function DuplicateActionPicker({ duplicate, duplicateAction, onAction }: Readonly<Props>) {
   const buttonStyle = (active: boolean) => ({
-    padding: "4px 10px", fontSize: 12, borderRadius: 4,
-    border: "1px solid " + colors.accent,
-    background: active ? colors.accent : "transparent",
-    color: active ? "#fff" : colors.accent,
+    ...(active ? buttonLook.selected : buttonLook.brightGold),
+    padding: "4px 10px", fontSize: 12, fontFamily: "inherit", borderRadius: 4,
     cursor: "pointer",
   });
   return (

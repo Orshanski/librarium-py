@@ -4,6 +4,7 @@ import { http, HttpResponse } from "msw";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { server } from "@/test/msw/server";
+import { LOOKS, lookOf } from "@/test/looks";
 import { renderWithProviders } from "@/test/render";
 import BookEditForm from "./book-edit-form";
 import type { BookDetail, BookFormat } from "../types";
@@ -105,6 +106,17 @@ describe("book-edit-form — metadata", () => {
   beforeEach(() => {
     // Suppress console.error for act() warnings in complex renders
     vi.spyOn(console, "error").mockImplementation(() => {});
+  });
+
+  it("«Заменить обложку» и «Найти метаданные» с тусклой рамкой, при открытом поиске у второй есть фон", async () => {
+    renderWithProviders(
+      <BookEditForm book={mockBook} formats={mockFormats} isbn={null} options={mockOptions} onSave={vi.fn()} />,
+    );
+    expect(lookOf(screen.getByRole("button", { name: "Заменить обложку" }))).toEqual(LOOKS.dimGoldButton);
+    const search = screen.getByRole("button", { name: "Найти метаданные" });
+    expect(lookOf(search)).toEqual(LOOKS.dimGoldButton);
+    await userEvent.click(search);
+    expect(lookOf(screen.getByRole("button", { name: "Скрыть поиск" }))).toEqual(LOOKS.dimGoldButton12);
   });
 
   it("applyMetadata with coverUrl: calls cover-proxy then uploads cover to /api/books/:id/cover", async () => {

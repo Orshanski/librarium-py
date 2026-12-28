@@ -1,4 +1,4 @@
-import { colors } from "../../theme";
+import { buttonLook, colors } from "../../theme";
 import type { BookGroup } from "../upload-form.types";
 
 interface Props {
@@ -40,8 +40,8 @@ export default function UploadOutcome({ group, retryDisabled, onRetry }: Readonl
           onClick={onRetry}
           disabled={retryDisabled}
           style={{
+            ...buttonLook.brightGold,
             padding: "4px 12px", fontSize: 12, fontFamily: "inherit", borderRadius: 4,
-            border: `1px solid ${colors.accent}`, background: "transparent", color: colors.accent,
             cursor: retryDisabled ? "default" : "pointer", opacity: retryDisabled ? 0.5 : 1,
           }}
         >

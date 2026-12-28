@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
+import { LOOKS, lookOf } from "@/test/looks";
 import FilterBar from "./filter-bar";
 import type { FilterConfig } from "./filter-options";
 import MobileFilterBar from "./mobile/mobile-filter-bar";
@@ -44,5 +45,18 @@ describe.each([
 
   it("пробел набранного не отбрасывается", () => {
     expect(shownFor("терн ")).toEqual([]);
+  });
+});
+
+describe.each([
+  ["FilterBar", FilterBar],
+  ["MobileFilterBar", MobileFilterBar],
+])("%s: вид пилюли", (_, Bar) => {
+  it.each([
+    [["3"], LOOKS.selectedPill],
+    [[], LOOKS.unselectedPill],
+  ])("выбрано %j", (selected, look) => {
+    render(<Bar filters={filters} selected={{ authorIds: selected }} onSelectionChange={vi.fn()} onClearAll={vi.fn()} />);
+    expect(lookOf(screen.getByRole("button", { name: /▾|✕/ }))).toEqual(look);
   });
 });

@@ -2,6 +2,7 @@ import { useState, useRef, useEffect, ReactNode } from "react";
 import { colors } from "../theme";
 import type { ReaderSettings } from "../types/reader-settings";
 import { FONT_OPTIONS } from "../constants/reader-defaults";
+import ReaderChoiceButton from "./reader-choice-button";
 
 const labelStyle: React.CSSProperties = {
   fontSize: 11,
@@ -11,62 +12,6 @@ const labelStyle: React.CSSProperties = {
   marginBottom: 8,
   display: "block",
 };
-
-const toggleBtnStyle: React.CSSProperties = {
-  background: "none",
-  border: `1px solid ${colors.border}`,
-  borderRadius: 6,
-  padding: "6px 12px",
-  fontSize: 13,
-  fontFamily: "inherit",
-  color: colors.textSecondary,
-  cursor: "pointer",
-};
-
-type ActiveVariant = "solid" | "surface" | "subtle";
-
-const SUBTLE_BG = "rgba(249,190,3,0.12)";
-
-function activeColors(variant: ActiveVariant): Pick<React.CSSProperties, "background" | "color" | "borderColor"> {
-  if (variant === "solid") {
-    return { background: colors.accent, color: colors.sidebar, borderColor: colors.accent };
-  }
-  if (variant === "surface") {
-    return { background: colors.accentBg, color: colors.accent, borderColor: colors.accent };
-  }
-  return { background: SUBTLE_BG, color: colors.accent, borderColor: colors.accent };
-}
-
-function ToggleBtn({
-  active,
-  onClick,
-  children,
-  variant,
-  flex,
-  style,
-}: Readonly<{
-  active: boolean;
-  onClick: () => void;
-  children: ReactNode;
-  variant: ActiveVariant;
-  flex?: number;
-  style?: React.CSSProperties;
-}>) {
-  const activeStyle = active ? activeColors(variant) : { background: "none", color: colors.textSecondary, borderColor: colors.border };
-  return (
-    <button
-      onClick={onClick}
-      style={{
-        ...toggleBtnStyle,
-        ...(flex === undefined ? {} : { flex }),
-        ...activeStyle,
-        ...style,
-      }}
-    >
-      {children}
-    </button>
-  );
-}
 
 function DebouncedRange({
   label,
@@ -132,15 +77,14 @@ export default function ReaderGeneralSettings({ settings, onChange }: Readonly<R
       <span style={labelStyle}>Тема</span>
       <div style={{ display: "flex", gap: 6, marginBottom: 16 }}>
         {(["dark", "warm", "light"] as const).map((t) => (
-          <ToggleBtn
+          <ReaderChoiceButton
             key={t}
             active={settings.theme === t}
             onClick={() => update({ theme: t })}
-            variant="solid"
-            flex={1}
+            style={{ flex: 1 }}
           >
             {THEME_LABELS[t]}
-          </ToggleBtn>
+          </ReaderChoiceButton>
         ))}
       </div>
 
@@ -148,15 +92,14 @@ export default function ReaderGeneralSettings({ settings, onChange }: Readonly<R
       <span style={labelStyle}>Шрифт</span>
       <div style={{ display: "flex", flexDirection: "column", gap: 4, marginBottom: 16 }}>
         {FONT_OPTIONS.map((f) => (
-          <ToggleBtn
+          <ReaderChoiceButton
             key={f.value}
             active={settings.fontFamily === f.value}
             onClick={() => update({ fontFamily: f.value })}
-            variant="surface"
             style={{ fontFamily: f.value, textAlign: "left" }}
           >
             {f.label}
-          </ToggleBtn>
+          </ReaderChoiceButton>
         ))}
       </div>
 
@@ -184,36 +127,33 @@ export default function ReaderGeneralSettings({ settings, onChange }: Readonly<R
       <span style={labelStyle}>Режим</span>
       <div style={{ display: "flex", gap: 6, marginBottom: 16 }}>
         {(["paginated", "scrolled"] as const).map((mode) => (
-          <ToggleBtn
+          <ReaderChoiceButton
             key={mode}
             active={settings.flow === mode}
             onClick={() => update({ flow: mode })}
-            variant="solid"
-            flex={1}
+            style={{ flex: 1 }}
           >
             {FLOW_LABELS[mode]}
-          </ToggleBtn>
+          </ReaderChoiceButton>
         ))}
       </div>
 
       {/* Toggles */}
       <div style={{ display: "flex", gap: 6 }}>
-        <ToggleBtn
+        <ReaderChoiceButton
           active={settings.hyphenate}
           onClick={() => update({ hyphenate: !settings.hyphenate })}
-          variant="subtle"
-          flex={1}
+          style={{ flex: 1 }}
         >
           Переносы
-        </ToggleBtn>
-        <ToggleBtn
+        </ReaderChoiceButton>
+        <ReaderChoiceButton
           active={settings.justify}
           onClick={() => update({ justify: !settings.justify })}
-          variant="subtle"
-          flex={1}
+          style={{ flex: 1 }}
         >
           По ширине
-        </ToggleBtn>
+        </ReaderChoiceButton>
       </div>
     </>
   );

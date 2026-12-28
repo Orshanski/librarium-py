@@ -1,4 +1,4 @@
-import { colors } from "../../theme";
+import { buttonLook, colors } from "../../theme";
 
 interface Props {
   isMergeSource: boolean;
@@ -45,10 +45,9 @@ export default function UploadGroupHeader({
         <button
           onClick={(e) => { e.stopPropagation(); onStartMerge(); }}
           style={{
+            ...buttonLook.dimGoldFaint,
             padding: "3px 10px", fontSize: 12, fontFamily: "inherit", borderRadius: 4,
-            border: `1px solid rgba(249, 190, 3, 0.3)`,
-            background: "rgba(249, 190, 3, 0.08)",
-            color: colors.accent, cursor: "pointer",
+            cursor: "pointer",
           }}
         >
           ⊕ Объединить

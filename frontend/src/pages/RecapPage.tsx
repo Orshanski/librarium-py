@@ -10,7 +10,7 @@ import RecapDocumentView, {
   recapSectionAnchorId,
 } from "../components/recap-document";
 import { readOriginFromState } from "../components/breadcrumb-origin";
-import { colors, layout } from "../theme";
+import { colors, layout, pillLook } from "../theme";
 import { useIsMobile } from "../responsive";
 import { getBook } from "../api/endpoints/books";
 import { fetchRecap, type RecapDocument } from "../api/endpoints/recap";
@@ -91,6 +91,7 @@ function TableOfContents({
             ref={activeIndex === entry.index ? activeRef : null}
             onClick={() => onJump(entry.index)}
             style={{
+              ...(activeIndex === entry.index ? pillLook.selected : pillLook.unselected),
               flexShrink: 0,
               padding: "6px 12px",
               borderRadius: 14,
@@ -98,9 +99,6 @@ function TableOfContents({
               fontFamily: "inherit",
               cursor: "pointer",
               whiteSpace: "nowrap",
-              background: activeIndex === entry.index ? "rgba(249, 190, 3, 0.14)" : "rgba(255, 255, 255, 0.06)",
-              border: `1px solid ${activeIndex === entry.index ? colors.accent : colors.border}`,
-              color: activeIndex === entry.index ? colors.accent : colors.textSecondary,
             }}
           >
             {entry.label}

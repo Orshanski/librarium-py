@@ -4,6 +4,7 @@ import type { ReaderToolbarProps } from "../../types/reader-toolbar";
 import type { ReaderSettings, ReaderTheme } from "../../types/reader-settings";
 import { FONT_OPTIONS } from "../../constants/reader-defaults";
 import { flattenToc } from "../../utils/reader-toc";
+import ReaderChoiceButton from "../reader-choice-button";
 
 const THEME_LABELS: Record<ReaderTheme, string> = {
   dark: "Тёмная",
@@ -66,16 +67,7 @@ export default function MobileReaderToolbar({
     lineHeight: 1,
   };
 
-  const toggleBtnStyle: React.CSSProperties = {
-    background: "none",
-    border: `1px solid ${colors.border}`,
-    borderRadius: 6,
-    padding: "12px 16px",
-    fontSize: 14,
-    fontFamily: "inherit",
-    color: colors.textSecondary,
-    cursor: "pointer",
-  };
+  const choiceSize: React.CSSProperties = { padding: "12px 16px", fontSize: 14 };
 
   const labelStyle: React.CSSProperties = {
     fontSize: 11,
@@ -240,19 +232,14 @@ export default function MobileReaderToolbar({
               <span style={labelStyle}>Тема</span>
               <div style={{ display: "flex", gap: 6, marginBottom: 20 }}>
                 {(["dark", "warm", "light"] as const).map((t) => (
-                  <button
+                  <ReaderChoiceButton
                     key={t}
+                    active={settings.theme === t}
                     onClick={() => update({ theme: t })}
-                    style={{
-                      ...toggleBtnStyle,
-                      flex: 1,
-                      background: settings.theme === t ? colors.accent : "none",
-                      color: settings.theme === t ? colors.sidebar : colors.textSecondary,
-                      borderColor: settings.theme === t ? colors.accent : colors.border,
-                    }}
+                    style={{ ...choiceSize, flex: 1 }}
                   >
                     {THEME_LABELS[t]}
-                  </button>
+                  </ReaderChoiceButton>
                 ))}
               </div>
 
@@ -260,20 +247,14 @@ export default function MobileReaderToolbar({
               <span style={labelStyle}>Шрифт</span>
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6, marginBottom: 20 }}>
                 {FONT_OPTIONS.map((f) => (
-                  <button
+                  <ReaderChoiceButton
                     key={f.value}
+                    active={settings.fontFamily === f.value}
                     onClick={() => update({ fontFamily: f.value })}
-                    style={{
-                      ...toggleBtnStyle,
-                      fontFamily: f.value,
-                      textAlign: "left",
-                      background: settings.fontFamily === f.value ? colors.accentBg : "none",
-                      color: settings.fontFamily === f.value ? colors.accent : colors.textSecondary,
-                      borderColor: settings.fontFamily === f.value ? colors.accent : colors.border,
-                    }}
+                    style={{ ...choiceSize, fontFamily: f.value, textAlign: "left" }}
                   >
                     {f.label}
-                  </button>
+                  </ReaderChoiceButton>
                 ))}
               </div>
 
@@ -299,46 +280,33 @@ export default function MobileReaderToolbar({
               <span style={labelStyle}>Режим</span>
               <div style={{ display: "flex", gap: 6, marginBottom: 20 }}>
                 {(["paginated", "scrolled"] as const).map((mode) => (
-                  <button
+                  <ReaderChoiceButton
                     key={mode}
+                    active={settings.flow === mode}
                     onClick={() => update({ flow: mode })}
-                    style={{
-                      ...toggleBtnStyle,
-                      flex: 1,
-                      background: settings.flow === mode ? colors.accent : "none",
-                      color: settings.flow === mode ? colors.sidebar : colors.textSecondary,
-                      borderColor: settings.flow === mode ? colors.accent : colors.border,
-                    }}
+                    style={{ ...choiceSize, flex: 1 }}
                   >
                     {mode === "paginated" ? "Страницы" : "Скролл"}
-                  </button>
+                  </ReaderChoiceButton>
                 ))}
               </div>
 
               {/* Toggles */}
               <div style={{ display: "flex", gap: 6, paddingBottom: 8 }}>
-                <button
+                <ReaderChoiceButton
+                  active={settings.hyphenate}
                   onClick={() => update({ hyphenate: !settings.hyphenate })}
-                  style={{
-                    ...toggleBtnStyle, flex: 1,
-                    background: settings.hyphenate ? "rgba(249,190,3,0.12)" : "none",
-                    color: settings.hyphenate ? colors.accent : colors.textSecondary,
-                    borderColor: settings.hyphenate ? colors.accent : colors.border,
-                  }}
+                  style={{ ...choiceSize, flex: 1 }}
                 >
                   Переносы
-                </button>
-                <button
+                </ReaderChoiceButton>
+                <ReaderChoiceButton
+                  active={settings.justify}
                   onClick={() => update({ justify: !settings.justify })}
-                  style={{
-                    ...toggleBtnStyle, flex: 1,
-                    background: settings.justify ? "rgba(249,190,3,0.12)" : "none",
-                    color: settings.justify ? colors.accent : colors.textSecondary,
-                    borderColor: settings.justify ? colors.accent : colors.border,
-                  }}
+                  style={{ ...choiceSize, flex: 1 }}
                 >
                   По ширине
-                </button>
+                </ReaderChoiceButton>
               </div>
             </div>
           )}
