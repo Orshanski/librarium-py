@@ -3,6 +3,7 @@ import sqlite3
 
 from ..dal import reader as reader_dal
 from ..dal import user_books as dal
+from ..dal.books import require_book
 
 
 def set_rating(db: sqlite3.Connection, user_id: int, book_id: int, rating: int | None) -> None:
@@ -10,6 +11,7 @@ def set_rating(db: sqlite3.Connection, user_id: int, book_id: int, rating: int |
 
 
 def set_rating_changed(db: sqlite3.Connection, user_id: int, book_id: int, rating: int | None) -> bool:
+    require_book(db, book_id)
     current = dal.get_user_book(db, user_id, book_id)
     if current is None and rating is None:
         return False
@@ -27,6 +29,7 @@ def set_read(db: sqlite3.Connection, user_id: int, book_id: int, is_read: bool) 
 
 
 def set_read_changed(db: sqlite3.Connection, user_id: int, book_id: int, is_read: bool) -> bool:
+    require_book(db, book_id)
     value = int(is_read)
     current = dal.get_user_book(db, user_id, book_id)
     current_value = 0 if current is None or current["is_read"] is None else current["is_read"]
@@ -43,6 +46,7 @@ def set_hidden(db: sqlite3.Connection, user_id: int, book_id: int, is_hidden: bo
 
 
 def set_hidden_changed(db: sqlite3.Connection, user_id: int, book_id: int, is_hidden: bool) -> bool:
+    require_book(db, book_id)
     value = int(is_hidden)
     current = dal.get_user_book(db, user_id, book_id)
     current_value = 0 if current is None or current["is_hidden"] is None else current["is_hidden"]

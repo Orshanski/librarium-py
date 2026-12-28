@@ -2,6 +2,7 @@
 import sqlite3
 
 from ..dal import shelves as dal
+from ..dal.books import require_book
 from ..dtos.catalog import UserSort
 from ..dtos.shelves import (
     BookShelfEntry,
@@ -113,6 +114,7 @@ def add_book_changed(db: sqlite3.Connection, shelf_id: int, user_id: int, book_i
     shelf = dal.get_shelf_meta(db, shelf_id, user_id)
     if not shelf:
         raise NotFoundError(_NOT_FOUND)
+    require_book(db, book_id)
     if shelf["is_system"]:
         dal.add_book_to_shelf(db, shelf_id, book_id)
         return False

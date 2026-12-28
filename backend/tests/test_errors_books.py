@@ -48,6 +48,9 @@ TRANSLATE = {"bookId": MISSING, "selectedText": "a", "paragraph": "a", "messages
     ("PUT", f"/api/books/{MISSING}/recap", {"json": RECAP}),
     ("PUT", f"/api/reader/progress/{MISSING}", {"json": {"position": "ch1", "lastDevice": "x", "fraction": 0.1}}),
     ("POST", "/api/translate/chat", {"json": TRANSLATE}),
+    ("PUT", f"/api/books/{MISSING}/rating", {"json": {"rating": 5}}),
+    ("PUT", f"/api/books/{MISSING}/read", {"json": {"isRead": True}}),
+    ("PUT", f"/api/books/{MISSING}/hidden", {"json": {"isHidden": True}}),
 ])
 def test_missing_book_is_named_the_same_everywhere(admin_client, monkeypatch, method, address, request_args):
     monkeypatch.setattr("app.services.translate_service.ANTHROPIC_API_KEY", "test-key")
