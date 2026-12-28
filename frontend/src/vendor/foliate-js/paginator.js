@@ -1,5 +1,5 @@
 import { applyCoverFit, placeCoverSpacer } from './cover-fit.js'
-import { restoreBookStyles, setPageStyles } from './page-styles.js'
+import { PageStyles } from './page-styles.js'
 import { isImageInTitleKeepTogether } from './title-image-fit.js'
 
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
@@ -206,10 +206,7 @@ const makeMarginals = (length, part) => Array.from({ length }, () => {
     return div
 })
 
-const setStylesImportant = (el, styles) => {
-    const { style } = el
-    for (const [k, v] of Object.entries(styles)) style.setProperty(k, v, 'important')
-}
+const WRAP_LONG_WORDS = { 'overflow-wrap': 'break-word' }
 
 class View {
     #destroyed = false
@@ -223,6 +220,7 @@ class View {
     #column = true
     #size
     #layout = {}
+    #styles = new PageStyles()
     constructor({ container, onExpand }) {
         this.container = container
         this.onExpand = onExpand
@@ -280,6 +278,8 @@ class View {
                 this.#iframe.style.display = 'block'
                 this.render(layout)
                 this.#observer.observe(doc.body)
+                // a lazy cover image gets its dimensions only now
+                doc.addEventListener('load', () => this.fitCover(), true)
 
                 // the resize observer above doesn't work in Firefox
                 // (see https://bugzilla.mozilla.org/show_bug.cgi?id=1832939)
@@ -297,24 +297,26 @@ class View {
         if (this.#destroyed || !layout) return
         this.#column = layout.flow !== 'scrolled'
         this.#layout = layout
+        this.#styles.restore()
         if (layout.isCover) placeCoverSpacer(this.document, layout.columns)
+        this.fitCover()
         if (this.#column) this.columnize(layout)
         else this.scrolled(layout)
-        if (layout.isCover) this.fitCover()
     }
     scrolled({ gap, columnWidth }) {
         if (this.#destroyed) return
         const vertical = this.#vertical
         const doc = this.document
         if (!doc?.documentElement || !doc.body) return
-        setStylesImportant(doc.documentElement, {
+        this.#styles.set(doc.documentElement, {
+            ...WRAP_LONG_WORDS,
             'box-sizing': 'border-box',
             'padding': vertical ? `${gap}px 0` : `0 ${gap}px`,
             'column-width': 'auto',
             'height': 'auto',
             'width': 'auto',
         })
-        setStylesImportant(doc.body, {
+        this.#styles.set(doc.body, {
             [vertical ? 'max-height' : 'max-width']: `${columnWidth}px`,
             'margin': 'auto',
         })
@@ -328,7 +330,8 @@ class View {
 
         const doc = this.document
         if (!doc?.documentElement || !doc.body) return
-        setStylesImportant(doc.documentElement, {
+        this.#styles.set(doc.documentElement, {
+            ...WRAP_LONG_WORDS,
             'box-sizing': 'border-box',
             'column-width': `${Math.trunc(columnWidth)}px`,
             'column-gap': `${gap}px`,
@@ -338,8 +341,6 @@ class View {
                 : { 'height': `${height}px` }),
             'padding': vertical ? `${gap / 2}px 0` : `0 ${gap / 2}px`,
             'overflow': 'hidden',
-            // force wrap long words
-            'overflow-wrap': 'break-word',
             // reset some potentially problematic props
             'position': 'static', 'border': '0', 'margin': '0',
             'max-height': 'none', 'max-width': 'none',
@@ -347,7 +348,9 @@ class View {
             // fix glyph clipping in WebKit
             '-webkit-line-box-contain': 'block glyphs replaced',
         })
-        setStylesImportant(doc.body, {
+        this.#styles.set(doc.documentElement,
+            { [vertical ? 'height' : 'width']: `${this.#size}px` }, '')
+        this.#styles.set(doc.body, {
             'max-height': 'none',
             'max-width': 'none',
             'margin': '0',
@@ -357,21 +360,19 @@ class View {
     }
     setImageSize() {
         if (this.#destroyed || !this.#layout) return
-        const { width, height, margin, maxImageHeight } = this.#layout
+        const { height, maxImageWidth, maxImageHeight } = this.#layout
         const vertical = this.#vertical
         const doc = this.document
         if (!doc?.body) return
-        const limitToPage = (el, styles) => this.#column
-            ? setPageStyles(el, styles, 'important') : restoreBookStyles(el)
         for (const el of doc.body.querySelectorAll('img, svg, video')) {
-            limitToPage(el, vertical
-                ? { 'max-width': `${width - margin * 2}px` }
+            if (this.#column) this.#styles.set(el, vertical
+                ? { 'max-width': `${maxImageWidth}px` }
                 : { 'max-height': `${maxImageHeight}px` })
             // preserve max size if they are already set
             const { maxHeight, maxWidth } = doc.defaultView.getComputedStyle(el)
             const keptImage = !vertical && el.tagName.toLowerCase() === 'img'
                 && isImageInTitleKeepTogether(el)
-            setStylesImportant(el, {
+            this.#styles.set(el, {
                 ...(vertical
                     ? { 'max-height': maxHeight !== 'none' && maxHeight !== '0px' ? maxHeight : '100%' }
                     : { 'max-width': maxWidth !== 'none' && maxWidth !== '0px' ? maxWidth : '100%' }),
@@ -391,16 +392,16 @@ class View {
             // (размер картинки/связки — презентация, не подобранная геометрия страницы).
             if (keptImage) {
                 const kt = el.closest('.keep-together')
-                setStylesImportant(kt, {
+                this.#styles.set(kt, {
                     'display': 'flex',
                     'flex-direction': 'column',
+                    ...(this.#column ? { 'max-height': `${height}px` } : {}),
                 })
-                limitToPage(kt, { 'max-height': `${height}px` })
                 // host — прямой ребёнок связки, содержащий картинку (при <p><img> это <p>):
                 // ему тоже нужен min-height:0 + flex-column, чтобы сжатие дошло до картинки.
                 const host = Array.from(kt.children).find(c => c.contains(el))
                 if (host && host !== el) {
-                    setStylesImportant(host, {
+                    this.#styles.set(host, {
                         'min-height': '0',
                         'display': 'flex',
                         'flex-direction': 'column',
@@ -410,8 +411,8 @@ class View {
         }
     }
     fitCover() {
-        if (this.#destroyed || !this.#layout) return
-        applyCoverFit(this.document, this.#layout)
+        if (this.#destroyed || !this.#layout?.isCover) return
+        applyCoverFit(this.document, this.#layout, this.#styles)
     }
     expand() {
         if (this.#destroyed || !this.#layout) return
@@ -435,7 +436,6 @@ class View {
             this.#element.style[side] = `${expandedSize + this.#size * 2}px`
             this.#iframe.style[otherSide] = '100%'
             this.#element.style[otherSide] = '100%'
-            documentElement.style[side] = `${this.#size}px`
             if (this.#overlayer) {
                 this.#overlayer.element.style.margin = '0'
                 this.#overlayer.element.style.left = this.#vertical ? '0' : `${this.#size}px`
@@ -816,8 +816,9 @@ export class Paginator extends HTMLElement {
         this.#header.replaceChildren(...heads)
         this.#footer.replaceChildren(...feet)
 
-        const maxImageHeight = Math.max(0, height - margin * 2)
-        return { height, width, margin, gap, columnWidth, columns: divisor, maxImageHeight, isCover }
+        const [maxImageWidth, maxImageHeight] = [width, height].map(side => Math.max(0, side - margin * 2))
+        return { height, width, margin, gap, columnWidth, columns: divisor,
+            maxImageWidth, maxImageHeight, isCover }
     }
     render() {
         if (!this.#view) return

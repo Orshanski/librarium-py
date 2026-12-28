@@ -2,6 +2,8 @@
 import { describe, expect, it } from "vitest";
 // @ts-expect-error vendored Foliate JS has no TypeScript declarations.
 import { computeCoverFit, applyCoverFit, placeCoverSpacer } from "./cover-fit.js";
+// @ts-expect-error vendored Foliate JS has no TypeScript declarations.
+import { PageStyles } from "./page-styles.js";
 
 describe("computeCoverFit", () => {
   const page = { columnWidth: 400, height: 600, maxImageHeight: 560 };
@@ -45,7 +47,7 @@ describe("applyCoverFit", () => {
 
   it("sizes the cover-page image from page layout (dims via attrs)", () => {
     const doc = makeDoc(`<section class="cover-page"><img width="100" height="100"/></section>`);
-    applyCoverFit(doc, layout);
+    applyCoverFit(doc, layout, new PageStyles());
     const img = doc.querySelector("img")!;
     expect(img.style.width).toBe("400px");
     expect(img.style.height).toBe("400px");
@@ -54,7 +56,7 @@ describe("applyCoverFit", () => {
 
   it("sizes a bare cover image (native-EPUB shape: no .cover-page)", () => {
     const doc = makeDoc(`<img width="200" height="100"/>`);
-    applyCoverFit(doc, layout);
+    applyCoverFit(doc, layout, new PageStyles());
     const img = doc.querySelector("img")!;
     expect(img.style.width).toBe("400px");
     expect(img.style.height).toBe("200px");
@@ -63,26 +65,13 @@ describe("applyCoverFit", () => {
 
   it("does nothing when there is no image (text title page)", () => {
     const doc = makeDoc(`<section class="cover-page"><h1>Title</h1></section>`);
-    expect(() => applyCoverFit(doc, layout)).not.toThrow();
+    expect(() => applyCoverFit(doc, layout, new PageStyles())).not.toThrow();
   });
 
-  it("does nothing when dims are unknown (defers; no style set yet)", () => {
+  it("does nothing when dims are unknown", () => {
     const doc = makeDoc(`<section class="cover-page"><img/></section>`);
-    applyCoverFit(doc, layout);
+    applyCoverFit(doc, layout, new PageStyles());
     expect(doc.querySelector("img")!.style.width).toBe("");
-  });
-
-  it("applies the fit once the image loads (deferred dims branch)", () => {
-    const doc = makeDoc(`<section class="cover-page"><img/></section>`);
-    const img = doc.querySelector("img")!;
-    applyCoverFit(doc, layout);
-    expect(img.style.width).toBe(""); // deferred — listener registered, not yet sized
-    img.setAttribute("width", "200");
-    img.setAttribute("height", "100");
-    img.dispatchEvent(new Event("load"));
-    expect(img.style.width).toBe("400px");
-    expect(img.style.height).toBe("200px");
-    expect(img.style.marginTop).toBe("200px");
   });
 });
 

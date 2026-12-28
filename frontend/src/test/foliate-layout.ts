@@ -2,8 +2,7 @@
 // по правилам браузера (пределы, событие только при сдвиге) и ResizeObserver; движок — настоящий.
 import { vi } from "vitest";
 
-const WIDTH = 400;
-const HEIGHT = 600;
+const PORTRAIT = { width: 400, height: 600 };
 const PARAGRAPHS = 18;
 const SECTIONS = ["one", "two", "three"];
 
@@ -36,7 +35,7 @@ export function makeTestBook(firstCfi?: string) {
   };
 }
 
-export function installFoliateLayout() {
+export function installFoliateLayout({ width: WIDTH, height: HEIGHT } = PORTRAIT) {
   let paragraphHeight = 100;
   let container: HTMLElement | null = null;
   let content: Document | null = null;
@@ -45,8 +44,13 @@ export function installFoliateLayout() {
 
   const scrolled = () =>
     (container?.getRootNode() as ShadowRoot | undefined)?.host.getAttribute("flow") === "scrolled";
-  const perPage = () => Math.floor(HEIGHT / paragraphHeight);
-  const pageCount = () => Math.ceil(PARAGRAPHS / perPage());
+  const perColumn = () => Math.floor(HEIGHT / paragraphHeight);
+  // Ширину колонки движок записал в документ; остаток до страницы — просветы между колонками.
+  const columns = () => {
+    const width = parseFloat(content?.documentElement.style.getPropertyValue("column-width") ?? "");
+    return width > 0 ? Math.floor(WIDTH / width) : 1;
+  };
+  const columnCount = () => Math.ceil(PARAGRAPHS / perColumn());
   // Длину содержимого вместе с пустыми страницами задаёт движок; до загрузки раздела она в процентах.
   const extent = () => {
     const element = container?.firstElementChild as HTMLElement | null | undefined;
@@ -58,13 +62,14 @@ export function installFoliateLayout() {
     if (scrolled()) {
       return { left: 0, right: WIDTH, top: index * paragraphHeight, bottom: (index + 1) * paragraphHeight };
     }
-    const left = Math.floor(index / perPage()) * WIDTH;
-    const top = (index % perPage()) * paragraphHeight;
-    return { left, right: left + WIDTH, top, bottom: top + paragraphHeight };
+    const step = WIDTH / columns();
+    const left = Math.floor(index / perColumn()) * step;
+    const top = (index % perColumn()) * paragraphHeight;
+    return { left, right: left + step, top, bottom: top + paragraphHeight };
   };
   const wholeBox = (): Box => scrolled()
     ? { left: 0, top: 0, right: WIDTH, bottom: PARAGRAPHS * paragraphHeight }
-    : { left: 0, top: 0, right: pageCount() * WIDTH, bottom: HEIGHT };
+    : { left: 0, top: 0, right: columnCount() * WIDTH / columns(), bottom: HEIGHT };
   const paragraphIndex = (node: Node | null): number => {
     const element = node?.nodeType === 1 ? (node as Element) : node?.parentElement;
     const paragraph = element?.closest("p");
@@ -139,12 +144,17 @@ export function installFoliateLayout() {
     return root;
   });
 
-  // Стили теневого дерева jsdom не применяет: предел числа колонок, как в альбомном окне, задан здесь.
+  // Стили теневого дерева jsdom не применяет. Предел числа колонок здесь тот же, что в стилях
+  // движка: в книжной ориентации одна, в альбомной две; при вертикальном письме наоборот.
   const computedStyle = globalThis.getComputedStyle;
   vi.stubGlobal("getComputedStyle", (element: Element) => {
     const style = computedStyle(element);
     const read = style.getPropertyValue.bind(style);
-    style.getPropertyValue = (name) => (name === "--_max-column-count-spread" ? "2" : read(name));
+    const spread = (WIDTH > HEIGHT) !== element.classList.contains("vertical");
+    style.getPropertyValue = (name) => {
+      if (name !== "--_max-column-count-spread") return read(name);
+      return spread ? read("--_max-column-count") || "2" : "1";
+    };
     return style;
   });
   vi.stubGlobal("DOMRect", TestDOMRect);
