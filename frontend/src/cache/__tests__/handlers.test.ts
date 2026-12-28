@@ -208,6 +208,55 @@ describe("metadata cache handlers", () => {
     expect(store.get("tags", "cloud?top=30")).toBeUndefined();
   });
 
+  describe("сводные списки на страницах автора и серии", () => {
+    const book = {
+      id: 1,
+      title: "Book",
+      authors: [{ id: 2, name: "Author" }],
+      series: { id: 10, name: "Series" },
+      tags: [{ id: 200, name: "Tag" }],
+    };
+
+    beforeEach(() => {
+      for (const authorId of [2, 3]) {
+        store.set(`author/${authorId}`, "detail", { author: { id: authorId, tags: [] }, books: [makeBook(1, "Book")] }, {
+          context: { kind: "book-list", key: `/authors/${authorId}`, source: "author-detail", authorId, sort: "addedDesc" },
+        });
+      }
+      for (const seriesId of [10, 11]) {
+        store.set(`series/${seriesId}`, "detail", { series: { id: seriesId, authors: [] }, books: [makeBook(1, "Book")] }, {
+          context: { kind: "book-list", key: `/series/${seriesId}`, source: "series-detail", seriesId, sort: "seriesNumber" },
+        });
+      }
+    });
+
+    it("смена жанра книги перечитывает страницу её автора, остальные не трогает", () => {
+      domainEvents.publish("bookUpdated", {
+        book,
+        detail: { book: book as never, files: [], identifiers: [] },
+        changedFields: ["tags"],
+        affected: { tagIds: [100, 200] },
+      });
+
+      expect(store.get("author/2", "detail")).toBeUndefined();
+      expect(store.get("author/3", "detail")).toBeDefined();
+      expect(store.get("series/10", "detail")).toBeDefined();
+    });
+
+    it("смена автора книги перечитывает страницу её серии, остальные не трогает", () => {
+      domainEvents.publish("bookUpdated", {
+        book,
+        detail: { book: book as never, files: [], identifiers: [] },
+        changedFields: ["authors"],
+        affected: { authorIds: [1, 2] },
+      });
+
+      expect(store.get("series/10", "detail")).toBeUndefined();
+      expect(store.get("series/11", "detail")).toBeDefined();
+      expect(store.get("author/3", "detail")).toBeDefined();
+    });
+  });
+
   it("patches unfiltered catalog and invalidates only affected membership lists", () => {
     const updated = {
       id: 1,

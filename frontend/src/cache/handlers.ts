@@ -37,6 +37,7 @@ export function registerMetadataCacheHandlers(store: MetadataCacheStore, bus: Ev
       if (payload.changedFields.some((field) => ["authors", "series", "tags", "language"].includes(field))) {
         invalidateUserFilteredMetadataViewsAfterBookStructureChange(store);
       }
+      invalidatePagesWithRefsOfBook(store, payload);
     }),
     bus.subscribe("bookCreated", () => {
       store.invalidateBookLists();
@@ -152,6 +153,20 @@ function invalidateUserFilteredMetadataViewsAfterBookStructureChange(store: Meta
   store.invalidate("tags");
   for (const namespace of FILTER_OPTION_NAMESPACES) {
     store.invalidate(namespace);
+  }
+}
+
+/** На странице автора — жанры всех его книг, на странице серии — авторы всех её книг: их собирает сервер. */
+function invalidatePagesWithRefsOfBook(
+  store: MetadataCacheStore,
+  { changedFields, detail }: DomainEventMap["bookUpdated"],
+): void {
+  if (!detail) return;
+  if (changedFields.includes("tags")) {
+    for (const author of detail.book.authors) store.invalidate(`author/${author.id}`);
+  }
+  if (changedFields.includes("authors") && detail.book.series) {
+    store.invalidate(`series/${detail.book.series.id}`);
   }
 }
 
