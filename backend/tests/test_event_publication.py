@@ -210,6 +210,7 @@ def test_update_book_publishes_library_book_updated(admin_client, captured_domai
                         "book": _without_user_scoped_fields(data["book"]),
                         "files": data["files"],
                         "identifiers": data["identifiers"],
+                        "isbn": data["isbn"],
                     },
                 },
             },

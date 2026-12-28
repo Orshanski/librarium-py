@@ -424,6 +424,7 @@ class TestAuthors:
         assert "navigation" not in series
         assert _ids(series["publications"]) == [1, 3]
 
+    # До правки красный один случай, без номера книга 1 у автора; остальные ловят «без номера — в конце».
     @pytest.mark.parametrize("page", ["/opds/authors/1", "/opds/series/1"])
     @pytest.mark.parametrize("without", [1, 3])
     def test_book_without_number_comes_before_number_zero(self, opds, db, files_for_all_books, page, without):

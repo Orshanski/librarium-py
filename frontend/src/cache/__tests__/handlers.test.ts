@@ -140,6 +140,21 @@ describe("metadata cache handlers", () => {
     expect(detail?.files).toEqual([{ id: 9, format: "fb2", fileSize: 1 }]);
   });
 
+  // Два последних зелёные и до правки; ловят слияние в обратном порядке, где известный isbn важнее присланного.
+  it.each([
+    ["без isbn (сохранено прежней версией сервера) — остаётся известный", {}, "111"],
+    ["с новым isbn — берётся он", { isbn: "222" }, "222"],
+    ["isbn убран — его нет", { isbn: null }, null],
+  ])("событие %s", (_case, sent, shown) => {
+    store.set("book/1", "detail", { book: { id: 1, title: "Old" }, files: [], identifiers: [], isbn: "111" });
+    domainEvents.publish("bookUpdated", {
+      book: { id: 1, title: "New" },
+      detail: { book: { id: 1, title: "New" } as never, files: [], identifiers: [], ...sent },
+      changedFields: ["identifiers"],
+    });
+    expect(store.get<{ isbn: string | null }>("book/1", "detail")?.isbn).toBe(shown);
+  });
+
   it("событие с detail о некэшированной книге запись не создаёт", () => {
     domainEvents.publish("bookUpdated", {
       book: { id: 7, title: "T" },

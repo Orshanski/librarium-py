@@ -33,6 +33,8 @@ export type DomainEventMap = {
       book: Omit<BookDetail, "rating" | "isRead"> & Partial<Pick<BookDetail, "rating" | "isRead">>;
       files: BookFileInfo[];
       identifiers: BookIdentifier[];
+      /** Нет в событиях, сохранённых прежней версией сервера. */
+      isbn?: string | null;
     };
     changedFields: BookChangedField[];
     affected?: {

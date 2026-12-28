@@ -189,7 +189,7 @@ class DuplicateHitItem(BaseModel):
 class BookDetailResponse(BaseModel):
     """Response for GET /api/books/{book_id}.
 
-    Wire format (camelCase): {"book": {...}, "files": [...], "identifiers": [...]}
+    Wire format (camelCase): {"book": {...}, "files": [...], "identifiers": [...], "isbn": str | null}
     `book` uses the unified BookDetailItem shape (card-level fields plus
     detail fields). Built in service layer via
     `services.book_item_builder.row_to_book_detail_item` — `cover_path` is
@@ -200,6 +200,7 @@ class BookDetailResponse(BaseModel):
     book: BookDetailItem
     files: list[BookFileItem]
     identifiers: list[BookIdentifierItem]
+    isbn: str | None
 
 
 class BookListResponse(BaseModel):

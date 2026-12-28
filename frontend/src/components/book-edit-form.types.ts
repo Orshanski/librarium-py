@@ -54,7 +54,7 @@ export interface BookEditFormProps {
   book: BookDetail;
   /** Initial file formats — siblings of book on BookDetailResponse.files. */
   formats: BookFormat[];
-  /** Initial ISBN — sibling of book on BookDetailResponse.identifiers. */
+  /** Initial ISBN — sibling of book on BookDetailResponse.isbn. */
   isbn: string | null;
   options?: BookEditOptions;
   onSave?: (data: BookSavePayload) => Promise<void> | void;

@@ -10,7 +10,7 @@ export interface BookDetailViewProps {
   offlineSeriesBookIds: ReadonlySet<number>;
   /** Available file formats — wire field BookDetailResponse.files reshaped. */
   formats: BookFormat[];
-  /** Book ISBN — wire field BookDetailResponse.identifiers, picked. */
+  /** Book ISBN — wire field BookDetailResponse.isbn. */
   isbn: string | null;
   bookOrigin: ListOrigin;
   isAdmin: boolean;

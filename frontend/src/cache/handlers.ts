@@ -25,6 +25,7 @@ export function registerMetadataCacheHandlers(store: MetadataCacheStore, bus: Ev
         : undefined;
       if (payload.detail && isCachedBookDetailFor(cached, payload.book.id)) {
         store.set(namespace, "detail", {
+          ...cached,
           ...payload.detail,
           book: { ...cached.book, ...payload.detail.book },
         });
