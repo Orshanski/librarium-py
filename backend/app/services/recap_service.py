@@ -53,7 +53,7 @@ def save_recap(db: sqlite3.Connection, book_id: int, document: dict) -> None:
     temp = os.path.normpath(os.path.join(book_dir, f"{_TEMP_PREFIX}{uuid.uuid4().hex}"))
     target = os.path.normpath(os.path.join(book_dir, RECAP_FILENAME))
     # Барьер повторяется inline у каждого места записи: через helper статический
-    # анализ его не признаёт (backend/CLAUDE.md), образец — book_service.py:178-180.
+    # анализ его не признаёт (backend/CLAUDE.md), образец — book_folder.py.
     if not temp.startswith(_LIBRARY_ROOT_PREFIX):
         raise BadInputError(f"Path escapes allowed root: {temp}")
     if not target.startswith(_LIBRARY_ROOT_PREFIX):

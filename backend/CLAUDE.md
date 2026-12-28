@@ -80,7 +80,7 @@ env -C backend ./venv/bin/python run.py --dev --ssl
   префикс с `+ os.sep` (иначе `/lib/books` пройдёт `startswith("/lib/book")`);
   inline у sink'а — через helper barrier CodeQL не доказывает. Для UPLOADS_DIR
   — готовый `fs_utils.assert_within(UPLOADS_DIR, candidate)`. Примеры —
-  `book_service.py:135-136`, `:244-251`, `:188`.
+  `services/book_folder.py`.
 
 - **Не глотать schema-ошибки БД.** `except sqlite3.OperationalError` с проверкой
   `"no such column"` / `"no such table"` и тихой деградацией (skip, `return None`,
@@ -107,7 +107,7 @@ pyright                    # Полный прогон
 - `typeCheckingMode: basic`. Strict не включён — слишком много
   cast'ов потребуется.
 - Известные «чужие» проблемы (заглушены `# pyright: ignore`):
-  lxml `etree`, `requests.compat`, Pydantic `Field(default_factory=...)`.
+  lxml `etree`, Pydantic `Field(default_factory=...)`.
 
 ## SonarCloud
 

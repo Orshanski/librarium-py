@@ -8,7 +8,7 @@ from pathlib import Path
 from PIL import Image
 
 from ..cover_embedder import EMBEDDERS
-from ..covers.picture import COVER_MEDIA_TYPES, on_white, read_cover, to_jpeg
+from ..covers.picture import on_white, read_cover, to_jpeg
 from ..dal.books import (
     get_book_files, get_cover_path as dal_cover_path, require_book, update_book_file_size, update_cover_path,
 )

@@ -4,6 +4,7 @@ from typing import Any, get_args
 from urllib.parse import urlencode
 
 from ..config.sort import SORT_CONFIG
+from ..covers.picture import COVER_MEDIA_TYPES
 from ..dal import books as books_dal
 from ..dtos.book_card import BookCardItem
 from ..dtos.books import PublicationRow
@@ -132,7 +133,7 @@ def _publication(row: PublicationRow) -> dict[str, Any] | None:
         ext = row["cover_path"].rsplit(".", 1)[-1].lower()
         thumb: dict[str, Any] = {"href": _href(f"/opds/covers/{book_id}", t=t), "type": "image/jpeg"}
         full: dict[str, Any] = {"href": _href(f"/opds/covers/{book_id}", full=1, t=t),
-                                "type": cover_service.COVER_MEDIA_TYPES.get(ext, "image/jpeg")}
+                                "type": COVER_MEDIA_TYPES.get(ext, "image/jpeg")}
         size = cover_service.cover_size(row["cover_path"])
         if size is not None:
             thumb["width"], thumb["height"] = cover_service.thumb_size(*size)
