@@ -37,7 +37,7 @@ def _send(client, name: str, content: bytes, address: str = "/api/uploads"):
 
 
 # Случаи `/api/upload` здесь и ниже зелёные и до правки: ловят перенос, потерявший у страницы загрузки
-# распознавание или уборку временного файла.
+# распознавание, общие проверки или уборку временного файла.
 @pytest.mark.parametrize(("address", "asked"), [("/api/uploads", 0), ("/api/upload", 1)])
 def test_only_upload_page_asks_the_model_about_a_pdf(admin_client, address, asked):
     with patch("app.enrichers.pdf_llm.ANTHROPIC_API_KEY", "test-key"), \
