@@ -144,17 +144,21 @@ export function installFoliateLayout({ width: WIDTH, height: HEIGHT } = PORTRAIT
     return root;
   });
 
-  // Стили теневого дерева jsdom не применяет. Предел числа колонок здесь тот же, что в стилях
-  // движка: в книжной ориентации одна, в альбомной две; при вертикальном письме наоборот.
+  // Стили теневого дерева jsdom не применяет: предел числа колонок прочитан из текста стилей движка.
+  const SPREAD = "--_max-column-count-spread";
+  const maxColumns = (top: Element, read: (name: string) => string) => {
+    const css = (top.getRootNode() as ShadowRoot).querySelector("style")!.textContent!;
+    // Порядок правил в стилях: обычное письмо, вертикальное, затем они же в книжной ориентации.
+    const rules = Array.from(css.matchAll(new RegExp(`${SPREAD}:\\s*var\\((--[\\w-]+)\\)`, "g")), ([, name]) => name);
+    if (rules.length !== 4) throw new Error(`Правил для ${SPREAD} в стилях движка ${rules.length}, ожидалось 4`);
+    const source = rules[(WIDTH > HEIGHT ? 0 : 2) + (top.classList.contains("vertical") ? 1 : 0)];
+    return read(source) || new RegExp(`${source}:\\s*([^;]+);`).exec(css)![1];
+  };
   const computedStyle = globalThis.getComputedStyle;
   vi.stubGlobal("getComputedStyle", (element: Element) => {
     const style = computedStyle(element);
     const read = style.getPropertyValue.bind(style);
-    const spread = (WIDTH > HEIGHT) !== element.classList.contains("vertical");
-    style.getPropertyValue = (name) => {
-      if (name !== "--_max-column-count-spread") return read(name);
-      return spread ? read("--_max-column-count") || "2" : "1";
-    };
+    style.getPropertyValue = (name) => (name === SPREAD ? maxColumns(element, read) : read(name));
     return style;
   });
   vi.stubGlobal("DOMRect", TestDOMRect);
