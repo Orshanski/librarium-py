@@ -17,7 +17,7 @@ export default function ReaderChoiceButton({
     <button
       onClick={onClick}
       style={{
-        ...(active ? buttonLook.selected : buttonLook.unselected),
+        ...(active ? buttonLook.dimGoldFilled : buttonLook.unselected),
         borderRadius: 6,
         padding: "6px 12px",
         fontSize: 13,

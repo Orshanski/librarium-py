@@ -53,13 +53,13 @@ describe.each([
     ["шрифт", "Palatino", ["Georgia", "Arial", "Helvetica Neue", "Verdana"]],
   ])("%s: выбранная кнопка золотая, остальные — нет", (_name, selected, others) => {
     renderSettings();
-    expect(lookOf(button(selected))).toEqual(LOOKS.selectedButton);
+    expect(lookOf(button(selected))).toEqual(LOOKS.dimGoldButton10);
     for (const other of others) expect(lookOf(button(other))).toEqual(LOOKS.unselectedButton);
   });
 
   it("шрифт руками не выбирали: выделена Georgia", () => {
     renderSettings({ fontFamily: DEFAULT_SETTINGS.fontFamily });
-    expect(lookOf(button("Georgia"))).toEqual(LOOKS.selectedButton);
+    expect(lookOf(button("Georgia"))).toEqual(LOOKS.dimGoldButton10);
     for (const { label } of FONT_OPTIONS.slice(1)) expect(lookOf(button(label))).toEqual(LOOKS.unselectedButton);
   });
 
@@ -68,7 +68,7 @@ describe.each([
     ["По ширине", "Переносы", { justify: true }],
   ])("«%s» включены, «%s» — нет", (on, off, patch) => {
     renderSettings(patch);
-    expect(lookOf(button(on))).toEqual(LOOKS.selectedButton);
+    expect(lookOf(button(on))).toEqual(LOOKS.dimGoldButton10);
     expect(lookOf(button(off))).toEqual(LOOKS.unselectedButton);
   });
 
@@ -83,9 +83,9 @@ describe.each([
 
 it("вкладки настроек: золотая — открытая", () => {
   renderDesktop();
-  expect(lookOf(button("Общие"))).toEqual(LOOKS.selectedButton);
+  expect(lookOf(button("Общие"))).toEqual(LOOKS.dimGoldButton10);
   expect(lookOf(button("Зоны тапа"))).toEqual(LOOKS.unselectedButton);
   fireEvent.click(button("Зоны тапа"));
   expect(lookOf(button("Общие"))).toEqual(LOOKS.unselectedButton);
-  expect(lookOf(button("Зоны тапа"))).toEqual(LOOKS.selectedButton);
+  expect(lookOf(button("Зоны тапа"))).toEqual(LOOKS.dimGoldButton10);
 });
