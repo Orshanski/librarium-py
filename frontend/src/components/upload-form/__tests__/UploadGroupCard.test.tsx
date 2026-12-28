@@ -5,23 +5,24 @@ import userEvent from "@testing-library/user-event";
 import UploadGroupCard from "../UploadGroupCard";
 import type { BookGroup, ReadyEntry } from "../../upload-form.types";
 
-function ready(id: string, format: string): ReadyEntry {
+function ready(id: string, format: string, duplicate: ReadyEntry["duplicate"] = null): ReadyEntry {
   return {
     id, format, name: `book.${format.toLowerCase()}`, size: "1 КБ",
-    status: "ready", tempId: `temp-${id}`, coverUrl: null, bookKey: "book",
-  };
-}
-
-function makeGroup(overrides: Partial<BookGroup> = {}): BookGroup {
-  return {
-    key: "k1",
+    status: "ready", tempId: `temp-${id}`, coverUrl: null, duplicate,
     metadata: {
       title: "Book", authors: "Author", series: "", seriesNumber: "",
       description: "", language: "ru", tags: "", publisher: "", pubDate: "", isbn: "",
     },
+  };
+}
+
+const similar = { id: 42, title: "Existing", authors: [{ id: 1, name: "X" }], coverUrl: null };
+
+function makeGroup(overrides: Partial<BookGroup> = {}): BookGroup {
+  return {
+    key: "k1",
     files: [ready("f1", "FB2")],
-    duplicate: null,
-    duplicateAction: null,
+    duplicateActions: {},
     outcome: null,
     ...overrides,
   };
@@ -52,7 +53,7 @@ describe("UploadGroupCard", () => {
   });
 
   it("duplicate present → DuplicateActionPicker rendered", () => {
-    const g = makeGroup({ duplicate: { id: 42, title: "Existing", authors: [{ id: 1, name: "X" }], coverUrl: null } });
+    const g = makeGroup({ files: [ready("f1", "FB2", similar)] });
     render(<UploadGroupCard group={g} isMergeSource={false} isMergeTarget={false} showMergeButton={false} {...handlers} />);
     expect(screen.getByText(/Похожая книга/)).toBeInTheDocument();
   });
@@ -88,7 +89,7 @@ describe("UploadGroupCard", () => {
   });
 
   it("isMergeTarget=true + duplicate present → DuplicateActionPicker hidden", () => {
-    const g = makeGroup({ duplicate: { id: 42, title: "Existing", authors: [{ id: 1, name: "X" }], coverUrl: null } });
+    const g = makeGroup({ files: [ready("f1", "FB2", similar)] });
     render(<UploadGroupCard group={g} isMergeSource={false} isMergeTarget={true} showMergeButton={false} {...handlers} />);
     expect(screen.queryByText(/Похожая книга/)).not.toBeInTheDocument();
   });

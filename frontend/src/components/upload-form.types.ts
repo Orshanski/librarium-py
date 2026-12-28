@@ -1,4 +1,4 @@
-import type { UploadDuplicate, UploadMetadata } from "@/api/endpoints/upload";
+import type { UploadResponse } from "@/api/endpoints/upload";
 import type { ErrorReason } from "@/api/error-reason";
 
 export type UploadDuplicateAction = "add-format" | "new-book";
@@ -10,13 +10,7 @@ interface EntryFile {
   format: string;
 }
 
-export type ReadyEntry = EntryFile & {
-  status: "ready";
-  tempId: string;
-  coverUrl: string | null;
-  /** Одинаков у файлов одной книги. */
-  bookKey: string;
-};
+export type ReadyEntry = EntryFile & UploadResponse & { status: "ready" };
 
 export type UploadEntry =
   | EntryFile & { status: "uploading"; progress: number }
@@ -31,14 +25,9 @@ export type SaveOutcome =
 
 export interface BookGroup {
   key: string;
-  /** null — ни один файл ещё не загрузился. */
-  metadata: UploadMetadata | null;
   files: UploadEntry[];
-  duplicate: UploadDuplicate | null;
-  duplicateAction: UploadDuplicateAction | null;
+  /** Что человек выбрал для похожей книги, по её номеру: у другой книги выбор свой. */
+  duplicateActions: Partial<Record<number, UploadDuplicateAction>>;
   /** null — книгу не сохраняли. */
   outcome: SaveOutcome | null;
 }
-
-/** Книга, которую можно сохранить. */
-export type LoadedGroup = BookGroup & { metadata: UploadMetadata };

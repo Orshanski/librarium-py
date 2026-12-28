@@ -1,8 +1,9 @@
-import type { UploadMetadata, UploadResponse } from "@/api/endpoints/upload";
-import type { BookGroup, LoadedGroup, ReadyEntry, UploadEntry } from "./upload-form.types";
+import type { UploadDuplicate, UploadMetadata } from "@/api/endpoints/upload";
+import type { BookGroup, ReadyEntry, UploadDuplicateAction, UploadEntry } from "./upload-form.types";
 
-export function bookKey({ title, authors }: UploadMetadata): string {
-  return (title.trim() + "|||" + authors.trim()).toLowerCase();
+/** Одинаков у файлов одной книги. */
+function bookKey({ metadata }: ReadyEntry): string {
+  return (metadata.title.trim() + "|||" + metadata.authors.trim()).toLowerCase();
 }
 
 export function mergeMeta(a: UploadMetadata, b: UploadMetadata): UploadMetadata {
@@ -21,13 +22,34 @@ export function mergeMeta(a: UploadMetadata, b: UploadMetadata): UploadMetadata 
   };
 }
 
+function readyFiles(group: BookGroup): ReadyEntry[] {
+  return group.files.filter((f) => f.status === "ready");
+}
+
+/** null — ни один файл не загружен. */
+export function groupMetadata(group: BookGroup): UploadMetadata | null {
+  const [first, ...rest] = readyFiles(group).map((f) => f.metadata);
+  return first ? rest.reduce(mergeMeta, first) : null;
+}
+
+export function similarBook(group: BookGroup): UploadDuplicate | null {
+  return readyFiles(group).find((f) => f.duplicate)?.duplicate ?? null;
+}
+
+export function duplicateAction(group: BookGroup): UploadDuplicateAction | null {
+  const similar = similarBook(group);
+  return similar ? group.duplicateActions[similar.id] ?? null : null;
+}
+
+export function needsDuplicateAction(group: BookGroup): boolean {
+  return similarBook(group) !== null && duplicateAction(group) === null;
+}
+
 export function mergeGroups(target: BookGroup, source: BookGroup): BookGroup {
-  const files = [...target.files, ...source.files];
-  if (!target.metadata) return { ...source, key: target.key, files };
   return {
     ...target,
-    files,
-    metadata: source.metadata ? mergeMeta(target.metadata, source.metadata) : target.metadata,
+    files: [...target.files, ...source.files],
+    duplicateActions: { ...source.duplicateActions, ...target.duplicateActions },
   };
 }
 
@@ -35,53 +57,41 @@ export function mergeGroups(target: BookGroup, source: BookGroup): BookGroup {
  * Файл загрузился. Он остаётся в карточке, куда его положил человек, а карточка из него одного
  * присоединяется к карточке той же книги.
  */
-export function placeArrived(
-  groups: BookGroup[], entry: ReadyEntry, { metadata, duplicate }: Pick<UploadResponse, "metadata" | "duplicate">,
-): BookGroup[] {
+export function placeArrived(groups: BookGroup[], entry: ReadyEntry): BookGroup[] {
   const home = groups.find((g) => g.files.some((f) => f.id === entry.id));
   if (!home) return groups;
-  const arrived: BookGroup = {
-    key: home.key, metadata, files: [entry], duplicate, duplicateAction: null, outcome: null,
-  };
+  if (home.files.length > 1) return updateFileInGroups(groups, entry.id, () => entry);
 
-  if (home.files.length > 1) {
-    const files = home.files.map((f) => (f.id === entry.id ? entry : f));
-    return groups.map((g) => (g === home ? { ...mergeGroups(home, arrived), files } : g));
-  }
+  const arrived = { ...home, files: [entry] };
   const others = groups.filter((g) => g !== home);
-  const sameBook = others.find((g) => g.files.some((f) => f.status === "ready" && f.bookKey === entry.bookKey));
+  const sameBook = others.find((g) => readyFiles(g).some((f) => bookKey(f) === bookKey(entry)));
   return sameBook
     ? others.map((g) => (g === sameBook ? mergeGroups(sameBook, arrived) : g))
     : [...others, arrived];
 }
 
-export function isLoaded(group: BookGroup): group is LoadedGroup {
-  return group.metadata !== null && group.files.some((f) => f.status === "ready");
-}
-
 /** Из файлов одного формата в книгу идёт первый. */
-export function splitByFormat(files: UploadEntry[]): { kept: ReadyEntry[]; repeated: ReadyEntry[] } {
+export function splitByFormat(group: BookGroup): { kept: ReadyEntry[]; repeated: ReadyEntry[] } {
   const kept: ReadyEntry[] = [];
   const repeated: ReadyEntry[] = [];
-  for (const file of files) {
-    if (file.status !== "ready") continue;
+  for (const file of readyFiles(group)) {
     (kept.some((k) => k.format === file.format) ? repeated : kept).push(file);
   }
   return { kept, repeated };
 }
 
 export function hasRepeatedFormat(group: BookGroup): boolean {
-  return splitByFormat(group.files).repeated.length > 0;
+  return splitByFormat(group).repeated.length > 0;
 }
 
 /** Файл, обложка которого становится обложкой книги. */
 export function coverFile(group: BookGroup): ReadyEntry | null {
-  return group.files.find((f): f is ReadyEntry => f.status === "ready" && Boolean(f.coverUrl)) ?? null;
+  return readyFiles(group).find((f) => f.coverUrl) ?? null;
 }
 
 export function shownCoverUrl(group: BookGroup): string | null {
-  if (group.duplicateAction === "add-format" && group.duplicate?.coverUrl) return group.duplicate.coverUrl;
-  return coverFile(group)?.coverUrl ?? null;
+  const kept = duplicateAction(group) === "add-format" ? similarBook(group)?.coverUrl : null;
+  return kept || (coverFile(group)?.coverUrl ?? null);
 }
 
 export function updateFileInGroups(

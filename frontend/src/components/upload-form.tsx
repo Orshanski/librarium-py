@@ -1,5 +1,5 @@
 import { useUploadGroups } from "./upload-form.hook";
-import { isLoaded } from "./upload-form.helpers";
+import { groupMetadata, needsDuplicateAction } from "./upload-form.helpers";
 import UploadDropZone from "./upload-form/UploadDropZone";
 import UploadGroupCard from "./upload-form/UploadGroupCard";
 import UploadActions from "./upload-form/UploadActions";
@@ -13,7 +13,7 @@ export default function UploadForm() {
 
   const saveStarted = groups.some((g) => g.outcome !== null);
   const saving = groups.some((g) => g.outcome?.status === "saving");
-  const readyCount = groups.filter(isLoaded).length;
+  const readyCount = groups.filter((g) => groupMetadata(g) !== null).length;
   const uploading = groups.some((g) => g.files.some((f) => f.status === "uploading"));
 
   return (
@@ -48,7 +48,7 @@ export default function UploadForm() {
             saving={saving}
             uploading={uploading}
             readyCount={readyCount}
-            saveDisabledExtra={groups.some((g) => g.duplicate && !g.duplicateAction)}
+            saveDisabledExtra={groups.some(needsDuplicateAction)}
             onSave={saveAll}
             onCancel={clearAll}
             onResetSaved={clearAll}

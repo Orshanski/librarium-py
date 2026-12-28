@@ -5,7 +5,7 @@ import DuplicateActionPicker from "./DuplicateActionPicker";
 import UploadGroupMetadata from "./UploadGroupMetadata";
 import UploadGroupHeader from "./UploadGroupHeader";
 import UploadOutcome from "./UploadOutcome";
-import { hasRepeatedFormat, isLoaded, shownCoverUrl } from "../upload-form.helpers";
+import { duplicateAction, groupMetadata, hasRepeatedFormat, shownCoverUrl, similarBook } from "../upload-form.helpers";
 
 function cardStyle(group: BookGroup, isMergeSource: boolean, isMergeTarget: boolean): React.CSSProperties {
   const accentSoft = "rgba(249, 190, 3, 0.4)";
@@ -13,7 +13,7 @@ function cardStyle(group: BookGroup, isMergeSource: boolean, isMergeTarget: bool
   if (group.outcome) borderColor = group.outcome.status === "failed" ? "rgba(239, 68, 68, 0.4)" : colors.border;
   else if (isMergeSource) borderColor = "rgba(249, 190, 3, 0.6)";
   else if (isMergeTarget) borderColor = accentSoft;
-  else if (group.duplicate) borderColor = accentSoft;
+  else if (similarBook(group)) borderColor = accentSoft;
   else if (hasRepeatedFormat(group)) borderColor = "rgba(239, 68, 68, 0.4)";
   else borderColor = colors.border;
 
@@ -55,6 +55,8 @@ export default function UploadGroupCard({
   onRetry, onStartMerge, onCancelMerge, onPickAsTarget,
   onRemoveGroup, onRemoveFile, onSetDuplicateAction,
 }: Readonly<Props>) {
+  const metadata = groupMetadata(group);
+  const similar = similarBook(group);
   // In merge-target mode the whole card is a single big button — no nested
   // buttons allowed (HTML forbids button-in-button), so file ✕ and the
   // duplicate-action picker are hidden until the user finishes merge selection.
@@ -107,18 +109,16 @@ export default function UploadGroupCard({
       )}
 
       {/* DB duplicate — user chooses action (hidden in merge-target mode) */}
-      {!saveStarted && !isMergeTarget && group.duplicate && (
+      {!saveStarted && !isMergeTarget && similar && (
         <DuplicateActionPicker
-          duplicate={group.duplicate}
-          duplicateAction={group.duplicateAction}
+          duplicate={similar}
+          duplicateAction={duplicateAction(group)}
           onAction={onSetDuplicateAction}
         />
       )}
 
       {/* Metadata + cover */}
-      {isLoaded(group) && (
-        <UploadGroupMetadata metadata={group.metadata} coverUrl={shownCoverUrl(group)} />
-      )}
+      {metadata && <UploadGroupMetadata metadata={metadata} coverUrl={shownCoverUrl(group)} />}
 
       {saveStarted && <UploadOutcome group={group} retryDisabled={saving} onRetry={onRetry} />}
     </>
