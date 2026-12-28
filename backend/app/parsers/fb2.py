@@ -2,8 +2,9 @@ import logging
 from lxml import etree  # pyright: ignore[reportAttributeAccessIssue]  # lxml stubs miss etree
 from .. import xml_safe
 from ..covers.fb2 import find_cover
+from ..exceptions import BadInputError
 from ..logging_utils import safe as safe_log
-from . import ParsedMetadata, normalize_language
+from . import DAMAGED_BOOK, ParsedMetadata, normalize_language
 
 log = logging.getLogger(__name__)
 
@@ -14,11 +15,14 @@ NS = {
 
 
 def _read_fb2_tree(file_path: str) -> etree._Element:
-    """Прочитать FB2-файл и распарсить XML. lxml сам учитывает encoding declaration.
-    Исключения: OSError (FS-ошибки), etree.XMLSyntaxError (malformed XML) — пробрасываются наверх."""
+    """Прочитать FB2-файл и распарсить XML. lxml сам учитывает encoding declaration."""
     with open(file_path, "rb") as f:
         raw = f.read()
-    return xml_safe.fromstring(raw)
+    try:
+        return xml_safe.fromstring(raw)
+    except etree.XMLSyntaxError as e:
+        log.warning("Cannot parse FB2: %s", safe_log(e))
+        raise BadInputError(DAMAGED_BOOK) from e
 
 
 def _extract_title(tree: etree._Element) -> str:

@@ -174,9 +174,6 @@ async def upload_and_parse(db: sqlite3.Connection, content: bytes, filename: str
         duplicate = _check_duplicate(db, meta.title, meta.authors)
         response = _build_upload_response(meta, temp_id, ext, temp_cover_url, duplicate)
 
-    except BadInputError:
-        # Domain validation error from _extract_from_zip — middleware → 400.
-        raise
     except Exception:
         _cleanup_temp_artifacts(temp_artifacts)
         raise

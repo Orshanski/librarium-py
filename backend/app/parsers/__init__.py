@@ -47,24 +47,23 @@ class ParsedMetadata:
     cover_ext: str | None = None
 
 
-_PARSERS: dict[str, Callable] = {}
+DAMAGED_BOOK = "Файл книги повреждён"
+
+_PARSERS: dict[str, Callable[[str], ParsedMetadata]] = {}
 
 
 def _init_parsers():
     from .fb2 import parse_fb2
     from .epub import parse_epub
+    from .pdf import parse_pdf
     _PARSERS["fb2"] = parse_fb2
     _PARSERS["epub"] = parse_epub
+    _PARSERS["pdf"] = parse_pdf
 
 
 def parse_book(file_path: str, ext: str) -> ParsedMetadata:
-    """Parse book file structure. For formats without a parser (e.g. PDF),
-    returns minimal metadata with title from filename — enrichers handle the rest.
+    """Parse book file structure; повреждённый файл — BadInputError.
     Genre resolution happens in enrich_metadata(), not here."""
-    ext = ext.lower().lstrip(".")
     if not _PARSERS:
         _init_parsers()
-    parser = _PARSERS.get(ext)
-    if parser:
-        return parser(file_path)
-    return ParsedMetadata(title=file_path.rsplit("/", 1)[-1].rsplit(".", 1)[0])
+    return _PARSERS[ext.lower().lstrip(".")](file_path)

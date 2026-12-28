@@ -1,9 +1,11 @@
 import zipfile
+import zlib
 import logging
 from lxml import etree  # pyright: ignore[reportAttributeAccessIssue]  # lxml stubs miss etree
 from ..covers.epub import EpubCover, EpubPackage
+from ..exceptions import BadInputError
 from ..logging_utils import safe as safe_log
-from . import ParsedMetadata, normalize_language
+from . import DAMAGED_BOOK, ParsedMetadata, normalize_language
 
 log = logging.getLogger(__name__)
 
@@ -11,6 +13,10 @@ NS = {
     "pkg": "http://www.idpf.org/2007/opf",
     "dc": "http://purl.org/dc/elements/1.1/",
 }
+# RuntimeError — файл в архиве зашифрован или сжат неизвестным способом.
+_DAMAGED = (
+    zipfile.BadZipFile, zlib.error, EOFError, RuntimeError, etree.XMLSyntaxError, KeyError, IndexError,
+)
 
 
 def _extract_title(p: etree._Element) -> str:
@@ -96,14 +102,22 @@ def _extract_isbn(p: etree._Element) -> str | None:
     return matches[-1] if matches else None
 
 
+def _extract_cover(package: EpubPackage) -> tuple[bytes | None, str | None]:
+    try:
+        return EpubCover(package).find()
+    except Exception as e:
+        log.warning("Cannot extract EPUB cover: %s", safe_log(e))
+        return None, None
+
+
 def parse_epub(file_path: str) -> ParsedMetadata:
-    meta = ParsedMetadata()
     try:
         with zipfile.ZipFile(file_path) as zf:
             package = EpubPackage(zf)
             opf = package.opf
             p = opf.xpath("/pkg:package/pkg:metadata", namespaces=NS)[0]
 
+            meta = ParsedMetadata()
             meta.title = _extract_title(p)
             meta.authors = _extract_authors(p)
             meta.language = _extract_language(p)
@@ -113,7 +127,8 @@ def parse_epub(file_path: str) -> ParsedMetadata:
             meta.pub_date = _extract_pub_date(p)
             meta.series, meta.series_number = _extract_series(opf)
             meta.isbn = _extract_isbn(p)
-            meta.cover_data, meta.cover_ext = EpubCover(package).find()
-    except Exception as e:
+            meta.cover_data, meta.cover_ext = _extract_cover(package)
+            return meta
+    except _DAMAGED as e:
         log.warning("Cannot parse EPUB: %s", safe_log(e))
-    return meta
+        raise BadInputError(DAMAGED_BOOK) from e
