@@ -9,22 +9,8 @@ import { useReaderFooter } from "./useReaderFooter";
 import type { ReaderSettings } from "../types/reader-settings";
 import type { ReaderViewElement } from "../types/reader-foliate";
 import type { ReaderCallbacks, ReaderNavigationRequest } from "../types/reader-handle";
-import { DEFAULT_DESKTOP_TAP_ZONES } from "../constants/reader-defaults";
+import { DEFAULT_SETTINGS } from "../constants/reader-defaults";
 import "../vendor/foliate-js/view.js";
-
-function makeSettings(): ReaderSettings {
-  return {
-    fontSize: 16,
-    lineSpacing: 1.5,
-    fontFamily: "serif",
-    flow: "paginated",
-    theme: "dark",
-    hyphenate: false,
-    justify: false,
-    desktopTapZones: DEFAULT_DESKTOP_TAP_ZONES,
-    pdfTapZones: DEFAULT_DESKTOP_TAP_ZONES,
-  };
-}
 
 function makeConfig(): EbookReaderInstanceConfig {
   return {
@@ -55,7 +41,7 @@ function TestHost({ blob, viewRef, callbacks, initialPosition = null }: {
   const performNavigationRef = useRef<(request: ReaderNavigationRequest) => Promise<void>>(async () => {});
   const callbacksRef = useRef<ReaderCallbacks | undefined>(callbacks);
   const onCenterTapRef = useRef<(() => void) | undefined>(undefined);
-  const settingsRef = useRef<ReaderSettings>(makeSettings());
+  const settingsRef = useRef<ReaderSettings>(DEFAULT_SETTINGS);
   const configRef = useRef<EbookReaderInstanceConfig>(makeConfig());
   const footnote = useFootnoteState();
   const footer = useReaderFooter(containerRef, settingsRef, configRef);
@@ -90,7 +76,7 @@ function TestHostNullContainer({ blob, containerRef, viewRef }: {
   const performNavigationRef = useRef<(request: ReaderNavigationRequest) => Promise<void>>(async () => {});
   const callbacksRef = useRef<ReaderCallbacks | undefined>(undefined);
   const onCenterTapRef = useRef<(() => void) | undefined>(undefined);
-  const settingsRef = useRef<ReaderSettings>(makeSettings());
+  const settingsRef = useRef<ReaderSettings>(DEFAULT_SETTINGS);
   const configRef = useRef<EbookReaderInstanceConfig>(makeConfig());
   const footnote = useFootnoteState();
   const internalFooterContainer = useRef<HTMLDivElement>(null);
