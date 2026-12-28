@@ -276,16 +276,14 @@ class TestEmbedCover:
     def test_embed_cover_fb2(self, admin_client, db):
         from app.config import LIBRARY_DIR
 
-        # Book 1 has FB2 file (minimal.fb2 → book.fb2). Put a cover on disk.
-        book_dir = LIBRARY_DIR / "1"
+        # Book 1 has FB2 file (minimal.fb2 → book.fb2).
         cover_bytes = make_jpeg(color="purple")
-        (book_dir / "cover.jpg").write_bytes(cover_bytes)
 
         from app.cover_embedder import embed_cover
-        embed_cover(db, 1)
+        embed_cover(db, 1, cover_bytes)
 
         # Extract cover from the FB2 file and verify
-        fb2_path = book_dir / "book.fb2"
+        fb2_path = LIBRARY_DIR / "1" / "book.fb2"
         extracted = _extract_cover_from_fb2(fb2_path)
         assert extracted == cover_bytes
 
@@ -296,11 +294,11 @@ class TestEmbedCover:
 
         # Barrier сравнивает построенный путь с _LIBRARY_ROOT_PREFIX. Подменяем
         # префикс на несуществующий — реальный путь книги его не начинает, значит
-        # barrier обязан сработать до is_dir()/exists().
+        # barrier обязан сработать до exists().
         monkeypatch.setattr(ce, "_LIBRARY_ROOT_PREFIX", "/nonexistent/library/root/")
 
         with pytest.raises(BadInputError, match="Path escapes allowed root"):
-            ce.embed_cover(db, 1)
+            ce.embed_cover(db, 1, make_jpeg())
 
 
 # --- Integration tests ---

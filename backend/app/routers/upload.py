@@ -15,10 +15,9 @@ from ..events import EventScope, publish_domain_event_after_commit
 from ..exceptions import BadInputError
 from ..logging_utils import safe as safe_log
 from ..services import book_service
+from ..services.book_file_writer import BOOK_EXTENSIONS
 from ..services.temp_cleanup import cleanup_temp_session
-from ..services.upload_service import (
-    upload_and_parse, create_book, add_formats, BOOK_EXTENSIONS,
-)
+from ..services.upload_service import upload_and_parse, create_book, add_formats
 from ._validators import TempIdStr
 
 log = logging.getLogger("librarium.upload")

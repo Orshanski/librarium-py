@@ -17,16 +17,13 @@ from ..fs_utils import assert_within, copy_with_rollback
 from ..pdf_linearize import linearize_pdf_in_place
 from .temp_cleanup import cleanup_temp_session, find_temp_file
 
-# Финальная защита от path-traversal: ext попадает в os.path.join() и любая
-# не-whitelisted строка (`../`, `/`, символы-разделители) даст путь за пределы
-# book_dir. Whitelist строго ограничен поддерживаемыми форматами книг.
-# Дублирует upload_service.BOOK_EXTENSIONS — кросс-импорт создаёт цикл.
-_ALLOWED_EXTS = {"fb2", "epub", "pdf"}
+BOOK_EXTENSIONS = {"fb2", "epub", "pdf"}
 
 
-def _safe_ext(ext: str) -> str:
+def safe_book_ext(ext: str) -> str:
+    """Расширение из списка поддерживаемых: оно попадает в путь, и любая другая строка вывела бы за папку книги."""
     ext_lc = (ext or "").lower()
-    if ext_lc not in _ALLOWED_EXTS:
+    if ext_lc not in BOOK_EXTENSIONS:
         raise BadInputError(f"Unsupported book extension: {ext!r}")
     return ext_lc
 
@@ -36,7 +33,7 @@ def book_dir_and_dst(book_id: int, ext: str) -> tuple[str, str]:
 
     Возвращает `(book_dir, dst)`. Каталог может существовать — `exist_ok=True`.
     """
-    ext_lc = _safe_ext(ext)
+    ext_lc = safe_book_ext(ext)
     book_dir = str(LIBRARY_DIR / str(book_id))
     os.makedirs(book_dir, exist_ok=True)
     dst = os.path.join(book_dir, f"book.{ext_lc}")

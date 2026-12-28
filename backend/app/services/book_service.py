@@ -17,7 +17,7 @@ from ..logging_utils import safe as safe_log
 from . import cover_service, filters_service, recap_service, thumb
 from ..dtos.book_card import BookCardItem
 from .book_file_writer import (
-    _safe_ext, forget_temp_after_commit, formats_taken_error, place_books, require_book, taken_formats,
+    forget_temp_after_commit, formats_taken_error, place_books, require_book, safe_book_ext, taken_formats,
     temp_books,
 )
 from .book_item_builder import row_to_book_card_item, row_to_book_detail_item
@@ -265,7 +265,7 @@ def _apply_delete_formats(
         # в book_files.format когда-то проникнет кривое значение (через bug
         # вверх по pipeline), путь поедет за пределы LIBRARY_DIR. Whitelist
         # ловит это до os.rename.
-        ext_safe = _safe_ext(fmt_code)
+        ext_safe = safe_book_ext(fmt_code)
         file_path = os.path.normpath(
             os.path.join(_LIBRARY_ROOT, str(int(book_id)), f"book.{ext_safe}")
         )
@@ -363,7 +363,7 @@ def update_book(
     taken = taken_formats(db, book_id, new_books, freed=delete_formats)
     if taken:
         raise formats_taken_error(taken)
-    if body.commit_cover and cover_service._find_temp_cover(book_id) is None:
+    if body.commit_cover and not cover_service.has_temp_cover(book_id):
         raise BadInputError("Новая обложка больше не хранится на сервере, выберите её заново")
     resolved_deletes = _resolve_delete_formats(db, book_id, delete_formats)
     _resolve_metadata_refs(db, data)
@@ -378,7 +378,7 @@ def update_book(
     # Шаг 4: commitCover.
     cover_changed = False
     if body.commit_cover:
-        cover_changed = cover_service._commit(db, book_id)
+        cover_changed = cover_service.replace_cover(db, book_id)
     if body.commit_cover and not cover_changed:
         # Pending-cover исчез между check и commit (race с cleanup_old_uploads —
         # grace 3600 s, практически невозможно).

@@ -1,4 +1,3 @@
-import glob
 import io
 import logging
 import os
@@ -6,6 +5,7 @@ import sqlite3
 import zipfile
 from collections.abc import Generator
 from contextlib import contextmanager
+from pathlib import Path
 
 from lxml import etree  # pyright: ignore[reportAttributeAccessIssue]  # lxml stubs miss etree
 from PIL import Image
@@ -19,7 +19,7 @@ from ..exceptions import BadInputError, NotFoundError
 from ..fs_utils import assert_within, copy_with_rollback, move_with_rollback, safe_extension
 from ..logging_utils import safe as safe_log
 from . import thumb
-from .temp_cleanup import cleanup_old_uploads
+from .temp_cleanup import cleanup_old_uploads, find_temp_covers, temp_cover_path
 
 log = logging.getLogger("librarium.services.covers")
 
@@ -85,10 +85,10 @@ def upload_temp(db: sqlite3.Connection, book_id: int, content: bytes, ext: str) 
         raise BadInputError("Файл не является изображением или повреждён")
 
     # Clean old temp covers for this book — все пути под UPLOADS_DIR.
-    for old in glob.glob(str(UPLOADS_DIR / f"{book_id}-cover.*")):
-        os.remove(assert_within(UPLOADS_DIR, old))
+    for old in find_temp_covers(str(book_id)):
+        os.remove(assert_within(UPLOADS_DIR, UPLOADS_DIR / old))
 
-    temp_path = assert_within(UPLOADS_DIR, UPLOADS_DIR / f"{book_id}-cover.{ext}")
+    temp_path = assert_within(UPLOADS_DIR, temp_cover_path(str(book_id), ext))
     with open(temp_path, "wb") as f:
         f.write(content)
 
@@ -99,10 +99,8 @@ def temp_cover_url(temp_id: str) -> str:
     return f"/api/uploads/cover/{temp_id}"
 
 
-def _find_temp_cover(book_id: int) -> str | None:
-    """Найти временную обложку для книги в UPLOADS_DIR, вернуть basename или None."""
-    matches = glob.glob(str(UPLOADS_DIR / f"{book_id}-cover.*"))
-    return os.path.basename(matches[0]) if matches else None
+def has_temp_cover(book_id: int) -> bool:
+    return bool(find_temp_covers(str(book_id)))
 
 
 def _backup_existing(old_path: str) -> str:
@@ -128,7 +126,7 @@ def _restore_from_backup(dst: str, old_bak: str, old_path: str) -> None:
         os.rename(old_bak, old_path)
 
 
-def _try_embed(db: sqlite3.Connection, book_id: int) -> None:
+def _try_embed(db: sqlite3.Connection, book_id: int, cover_path: str) -> None:
     """Встроить обложку в файлы книги (best-effort, не роняет commit при легитимных FS/zip/xml ошибках)."""
     # Embed cover into book files (best-effort).
     # Catch только легитимные failure modes (см. _EMBED_BEST_EFFORT_EXCEPTIONS).
@@ -136,12 +134,12 @@ def _try_embed(db: sqlite3.Connection, book_id: int) -> None:
     # основной commit уже прошёл, но внезапная AttributeError должна падать в
     # логи stack-trace'ом, не тихо warning'ом.
     try:
-        embed_cover(db, book_id)
+        embed_cover(db, book_id, Path(cover_path).read_bytes())
     except _EMBED_BEST_EFFORT_EXCEPTIONS as e:
         log.warning("Failed to embed cover into book files: %s", safe_log(e))
 
 
-def _commit(db: sqlite3.Connection, book_id: int) -> bool:
+def replace_cover(db: sqlite3.Connection, book_id: int) -> bool:
     """Move temp cover to library, update DB, invalidate thumb, embed into book files.
 
     Returns True if a cover was committed, False if no temp cover found.
@@ -151,7 +149,7 @@ def _commit(db: sqlite3.Connection, book_id: int) -> bool:
     book_dir = str(LIBRARY_DIR / str(book_id))
     os.makedirs(book_dir, exist_ok=True)
 
-    temp_file = _find_temp_cover(book_id)
+    temp_file = next(iter(find_temp_covers(str(book_id))), None)
     if not temp_file:
         return False
 
@@ -179,7 +177,7 @@ def _commit(db: sqlite3.Connection, book_id: int) -> bool:
         os.remove(old_bak)
 
     thumb.invalidate(book_id)
-    _try_embed(db, book_id)
+    _try_embed(db, book_id, dst)
 
     return True
 
@@ -263,9 +261,8 @@ def get_thumb(book_id: int, cover_path: str) -> str | None:
 
 def get_temp_cover_path(temp_id: str) -> str:
     """Resolve temp cover path by temp_id. Raises NotFoundError if absent."""
-    for f in os.listdir(str(UPLOADS_DIR)):
-        if f.startswith(f"{temp_id}-cover."):
-            return str(UPLOADS_DIR / f)
+    for f in find_temp_covers(temp_id):
+        return str(UPLOADS_DIR / f)
     raise NotFoundError("Temp cover not found")
 
 
@@ -273,5 +270,5 @@ def discard_temp(db: sqlite3.Connection, book_id: int) -> None:
     """Remove any temp cover files for a book. Raises NotFoundError if book doesn't exist."""
     if not books_dal.book_exists(db, book_id):
         raise NotFoundError(_BOOK_NOT_FOUND)
-    for f in glob.glob(str(UPLOADS_DIR / f"{book_id}-cover.*")):
-        os.remove(f)
+    for f in find_temp_covers(str(book_id)):
+        os.remove(assert_within(UPLOADS_DIR, UPLOADS_DIR / f))

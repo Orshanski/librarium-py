@@ -31,6 +31,10 @@ def find_temp_file(temp_id: str) -> str | None:
     return None
 
 
+def temp_cover_path(temp_id: str, ext: str) -> str:
+    return str(UPLOADS_DIR / f"{temp_id}-cover.{ext}")
+
+
 def find_temp_covers(temp_id: str) -> list[str]:
     """Найти temp-cover файлы: `{temp_id}-cover.{ext}`."""
     pattern = re.compile(rf"^{re.escape(temp_id)}-cover\.(\w+)$")

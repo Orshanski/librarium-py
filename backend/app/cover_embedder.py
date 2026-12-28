@@ -132,43 +132,21 @@ def _free_name(name: str, is_taken: Callable[[str], bool]) -> str:
     return next(n for n in chain([name], (f"{name}-{i}" for i in count(2))) if not is_taken(n))
 
 
-def embed_cover(db: sqlite3.Connection, book_id: int) -> None:
-    """Orchestrator: find cover on disk, convert to JPEG, embed into all book files."""
+def embed_cover(db: sqlite3.Connection, book_id: int, cover_bytes: bytes) -> None:
+    """Convert cover to JPEG and embed it into all book files."""
     from .dal.books import get_book_files, update_book_file_size
+    from .services.book_file_writer import safe_book_ext
 
-    # CodeQL py/path-injection barrier (см. backend/CLAUDE.md).
-    book_dir_str = os.path.normpath(os.path.join(_LIBRARY_ROOT, str(int(book_id))))
-    if not book_dir_str.startswith(_LIBRARY_ROOT_PREFIX):
-        raise BadInputError(f"Path escapes allowed root: {book_dir_str}")
-    book_dir = Path(book_dir_str)
-    if not book_dir.is_dir():
-        log.warning("Book directory not found: %s", safe_log(str(book_dir)))
-        return
-
-    # Find cover file
-    cover_file = None
-    for f in os.listdir(str(book_dir)):
-        if f.startswith("cover.") and "bak" not in f:
-            cover_file = f
-            break
-
-    if cover_file is None:
-        log.warning("No cover file found for book %d", int(book_id))
-        return
-
-    cover_bytes = (book_dir / cover_file).read_bytes()
     jpeg_bytes = to_jpeg(cover_bytes)
-
-    from .services.book_file_writer import _safe_ext
 
     files = get_book_files(db, book_id)
     for bf in files:
         fmt = bf["format"].upper()
         # Defense-in-depth: format из DB row, в normal flow это FB2/EPUB/PDF
-        # (валидируется через _safe_ext при upload), но если когда-то проскочит
+        # (валидируется через safe_book_ext при upload), но если когда-то проскочит
         # кривое значение через bug — путь поедет за пределы LIBRARY_DIR.
         try:
-            ext_safe = _safe_ext(fmt.lower())
+            ext_safe = safe_book_ext(fmt)
         except BadInputError:
             log.warning(
                 "Skipping book %d with invalid format %s",

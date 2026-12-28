@@ -21,24 +21,18 @@ from ..dal.books import (
 )
 from . import cover_service
 from .book_file_writer import (
-    TempBook, forget_temp_after_commit, formats_taken_error, place_books, require_book, require_stored,
-    taken_formats, temp_books,
+    BOOK_EXTENSIONS, TempBook, forget_temp_after_commit, formats_taken_error, place_books, require_book,
+    require_stored, taken_formats, temp_books,
 )
 from .book_item_builder import cover_url
 from .entity_resolver import resolve_authors, resolve_tags, resolve_series
-from .temp_cleanup import cleanup_old_uploads, find_temp_covers
+from .temp_cleanup import cleanup_old_uploads, find_temp_covers, temp_cover_path
 
 log = logging.getLogger("librarium.services.upload")
-
-BOOK_EXTENSIONS = {"fb2", "epub", "pdf"}
 
 
 def _temp_book_path(temp_id: str, ext: str) -> str:
     return str(UPLOADS_DIR / f"{temp_id}.{ext}")
-
-
-def _temp_cover_path(temp_id: str, cover_ext: str) -> str:
-    return str(UPLOADS_DIR / f"{temp_id}-cover.{cover_ext}")
 
 
 def _is_macos_junk(name: str) -> bool:
@@ -90,7 +84,7 @@ async def _save_cover_if_present(
     """Write cover bytes to a temp file if present. Returns cover URL or None."""
     if not (meta.cover_data and meta.cover_ext):
         return None
-    cover_path = _temp_cover_path(temp_id, meta.cover_ext)
+    cover_path = temp_cover_path(temp_id, meta.cover_ext)
     await asyncio.to_thread(Path(cover_path).write_bytes, meta.cover_data)
     temp_artifacts.append(cover_path)
     return cover_service.temp_cover_url(temp_id)
