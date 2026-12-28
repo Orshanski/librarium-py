@@ -4,7 +4,7 @@ from .. import xml_safe
 from ..covers.fb2 import find_cover
 from ..exceptions import BadInputError
 from ..logging_utils import safe as safe_log
-from . import DAMAGED_BOOK, ParsedMetadata, normalize_language
+from . import DAMAGED_BOOK, Cover, ParsedMetadata, cover_or_none, normalize_language
 
 log = logging.getLogger(__name__)
 
@@ -118,12 +118,8 @@ def _extract_isbn(tree: etree._Element) -> str | None:
     return str(isbn[0]).strip() or None
 
 
-def _extract_cover(tree: etree._Element) -> tuple[bytes | None, str | None]:
-    try:
-        return find_cover(tree)
-    except Exception as e:
-        log.warning("Cannot extract FB2 cover: %s", safe_log(e))
-        return None, None
+def _extract_cover(tree: etree._Element) -> Cover:
+    return cover_or_none("FB2", lambda: find_cover(tree))
 
 
 def parse_fb2(file_path: str) -> ParsedMetadata:

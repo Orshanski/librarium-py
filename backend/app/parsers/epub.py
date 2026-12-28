@@ -5,7 +5,7 @@ from lxml import etree  # pyright: ignore[reportAttributeAccessIssue]  # lxml st
 from ..covers.epub import EpubCover, EpubPackage
 from ..exceptions import BadInputError
 from ..logging_utils import safe as safe_log
-from . import DAMAGED_BOOK, ParsedMetadata, normalize_language
+from . import DAMAGED_BOOK, ParsedMetadata, cover_or_none, normalize_language
 
 log = logging.getLogger(__name__)
 
@@ -102,14 +102,6 @@ def _extract_isbn(p: etree._Element) -> str | None:
     return matches[-1] if matches else None
 
 
-def _extract_cover(package: EpubPackage) -> tuple[bytes | None, str | None]:
-    try:
-        return EpubCover(package).find()
-    except Exception as e:
-        log.warning("Cannot extract EPUB cover: %s", safe_log(e))
-        return None, None
-
-
 def parse_epub(file_path: str) -> ParsedMetadata:
     try:
         with zipfile.ZipFile(file_path) as zf:
@@ -127,7 +119,7 @@ def parse_epub(file_path: str) -> ParsedMetadata:
             meta.pub_date = _extract_pub_date(p)
             meta.series, meta.series_number = _extract_series(opf)
             meta.isbn = _extract_isbn(p)
-            meta.cover_data, meta.cover_ext = _extract_cover(package)
+            meta.cover_data, meta.cover_ext = cover_or_none("EPUB", lambda: EpubCover(package).find())
             return meta
     except _DAMAGED as e:
         log.warning("Cannot parse EPUB: %s", safe_log(e))

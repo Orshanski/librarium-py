@@ -1,5 +1,10 @@
+import logging
 from collections.abc import Callable
 from dataclasses import dataclass, field
+
+from ..logging_utils import safe as safe_log
+
+log = logging.getLogger(__name__)
 
 _LANGUAGE_MAP: dict[str, str] = {
     "ru": "Русский",
@@ -48,6 +53,18 @@ class ParsedMetadata:
 
 
 DAMAGED_BOOK = "Файл книги повреждён"
+
+Cover = tuple[bytes | None, str | None]
+
+
+def cover_or_none(fmt: str, find: Callable[[], Cover]) -> Cover:
+    """Обложка книги; поиск сорвался — книга принимается без обложки."""
+    try:
+        return find()
+    except Exception as e:
+        log.warning("Cannot extract %s cover: %s", fmt, safe_log(e))
+        return None, None
+
 
 _PARSERS: dict[str, Callable[[str], ParsedMetadata]] = {}
 
