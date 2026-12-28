@@ -11,12 +11,12 @@ from ..events import EventScope, publish_domain_event_after_commit
 from ..logging_utils import safe as safe_log
 from . import cover_service, filters_service, recap_service, thumb
 from ..dtos.book_card import BookCardItem
+from .book_fields import prepare_fields
 from .book_file_writer import (
     forget_temp_after_commit, formats_taken_error, place_books, taken_formats, temp_books,
 )
 from .book_folder import change_folder, delete_folder
 from .book_item_builder import row_to_book_card_item, row_to_book_detail_item
-from .entity_resolver import resolve_authors, resolve_series, resolve_tags
 from .temp_cleanup import temp_cover
 
 log = logging.getLogger("librarium.services.books")
@@ -104,7 +104,7 @@ def _metadata_field_changed(
     current: BookDetailResponse,
 ) -> bool:
     if field_name == "isbn":
-        return (data.get("isbn") or None) != _current_isbn(current)
+        return data.get("isbn") != _current_isbn(current)
     if field_name == "author_ids":
         return set(data.get("author_ids", [])) != {author.id for author in current.book.authors}
     if field_name == "tag_ids":
@@ -232,16 +232,6 @@ def _resolve_delete_formats(
     return resolved
 
 
-def _resolve_metadata_refs(db: sqlite3.Connection, data: BookUpdateData) -> None:
-    """Резолвит author_ids/tag_ids/series_id в БД-id'ы (in-place)."""
-    if "author_ids" in data:
-        data["author_ids"] = resolve_authors(db, data["author_ids"])  # pyright: ignore[reportGeneralTypeIssues, reportTypedDictNotRequiredAccess]
-    if "tag_ids" in data:
-        data["tag_ids"] = resolve_tags(db, data["tag_ids"])  # pyright: ignore[reportGeneralTypeIssues, reportTypedDictNotRequiredAccess]
-    if "series_id" in data:
-        data["series_id"] = resolve_series(db, data["series_id"])  # pyright: ignore[reportGeneralTypeIssues, reportTypedDictNotRequiredAccess]
-
-
 def _update_book_response(
     db: sqlite3.Connection,
     book_id: int,
@@ -269,36 +259,23 @@ def update_book(
     """
     dal.require_book(db, book_id)
 
-    data: BookUpdateData = cast(
-        BookUpdateData,
-        body.model_dump(
-            exclude_unset=True,
-            exclude={"add_formats", "delete_formats", "commit_cover"},
-        ),
-    )
-    # Форма шлёт полное тело: пустая строка в опциональном поле означает
-    # «значения нет», как и NULL. Без нормализации "" != NULL рождает
-    # фантомные changedFields (структурный снос кэшей у всех клиентов)
-    # и пишет "" в БД.
-    for optional_field in ("description", "language", "publisher", "pub_date"):
-        if data.get(optional_field) == "":
-            data[optional_field] = None  # type: ignore[literal-required]
+    given = body.model_dump(exclude_unset=True, exclude={"add_formats", "delete_formats", "commit_cover"})
     add_formats = body.add_formats or []
     delete_formats = body.delete_formats or []
 
     # Шаг 0: no-op guard.
-    if not data and not add_formats and not delete_formats and not body.commit_cover:
+    if not given and not add_formats and not delete_formats and not body.commit_cover:
         return
 
     # Шаг 1: валидация и резолвы — до любых side effects.
     current_detail = get_book(db, book_id, user_id)
+    data = prepare_fields(db, given)
     new_books = temp_books(add_formats)
     taken = taken_formats(db, book_id, new_books, freed=delete_formats)
     if taken:
         raise formats_taken_error(taken)
     new_cover = temp_cover(str(book_id)) if body.commit_cover else None
     resolved_deletes = _resolve_delete_formats(db, book_id, delete_formats)
-    _resolve_metadata_refs(db, data)
     metadata_changed_fields = _metadata_changed_fields(body, data, current_detail)
 
     # Шаг 2: файлы, обложка и сведения.

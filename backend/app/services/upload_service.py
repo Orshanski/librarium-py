@@ -6,6 +6,7 @@ import sqlite3
 import uuid
 import zipfile
 from dataclasses import dataclass
+from typing import cast
 
 from ..book_formats import BOOK_EXTENSIONS
 from ..dtos.books import BookCreateData, DuplicateHit, DuplicateHitItem
@@ -19,12 +20,12 @@ from ..dal.books import (
     create_book as dal_create_book, add_book_identifier, find_duplicates_by_title, require_book_row,
 )
 from . import cover_service
+from .book_fields import prepare_fields
 from .book_file_writer import (
     forget_temp_after_commit, formats_taken_error, place_books, taken_formats, temp_books,
 )
 from .book_folder import change_folder
 from .book_item_builder import cover_url
-from .entity_resolver import resolve_authors, resolve_tags, resolve_series
 from .temp_cleanup import cleanup_old_uploads, delete_temp_files, save_temp_book, save_temp_cover, temp_cover
 
 log = logging.getLogger("librarium.services.upload")
@@ -145,13 +146,6 @@ def create_book(
     db: sqlite3.Connection, temp_ids: list[str], cover_temp_id: str | None, metadata: CreateBookMetadataIn,
 ) -> int:
     """Create book from uploaded temp files: все файлы, обложка и сведения или ничего."""
-    title = metadata.title.strip()
-    if not title:
-        raise BadInputError("У книги нет названия")
-
-    books = temp_books(temp_ids)
-    cover = temp_cover(cover_temp_id) if cover_temp_id else None
-
     series_number = None
     if metadata.series_number:
         try:
@@ -159,29 +153,29 @@ def create_book(
         except ValueError:
             pass
 
-    author_ids = resolve_authors(db, metadata.authors)
-    series_id = resolve_series(db, metadata.series)
-    tag_ids = resolve_tags(db, metadata.tags)
-
-    create_data: BookCreateData = {
-        "title": title,
-        "description": metadata.description or None,
-        "language": metadata.language or None,
-        "publisher": metadata.publisher or None,
-        "pub_date": metadata.pub_date or None,
-        "series_id": series_id,
+    fields = prepare_fields(db, {
+        "title": metadata.title,
+        "description": metadata.description,
+        "language": metadata.language,
+        "publisher": metadata.publisher,
+        "pub_date": metadata.pub_date,
+        "isbn": metadata.isbn,
+        "series_id": metadata.series,
         "series_number": series_number,
-        "author_ids": author_ids,
-        "tag_ids": tag_ids,
-    }
-    book_id = dal_create_book(db, create_data)
+        "author_ids": metadata.authors,
+        "tag_ids": metadata.tags,
+    })
+    books = temp_books(temp_ids)
+    cover = temp_cover(cover_temp_id) if cover_temp_id else None
+    book_id = dal_create_book(db, cast(BookCreateData, fields))
 
     with change_folder(db, book_id) as folder:
         place_books(db, folder, books)
         if cover:
             cover_service.put_cover(db, folder, cover)
-        if metadata.isbn:
-            add_book_identifier(db, book_id, "isbn", metadata.isbn)
+        isbn = fields.get("isbn")
+        if isbn:
+            add_book_identifier(db, book_id, "isbn", isbn)
 
     forget_temp_after_commit(db, temp_ids)
     return book_id
