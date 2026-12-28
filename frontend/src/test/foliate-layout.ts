@@ -5,6 +5,7 @@ import { vi } from "vitest";
 const WIDTH = 400;
 const HEIGHT = 600;
 const PARAGRAPHS = 18;
+const SECTIONS = ["one", "two", "three"];
 
 interface Box { left: number; top: number; right: number; bottom: number }
 
@@ -25,9 +26,9 @@ export function makeTestBook(firstCfi?: string) {
   const section = (id: string, cfi?: string) => ({ id, cfi, size: 1000, load: async () => "about:blank" });
   return {
     dir: "ltr",
-    sections: [section("one", firstCfi), section("two")],
+    sections: SECTIONS.map((id, index) => section(id, index === 0 ? firstCfi : undefined)),
     resolveHref: (href: string) => ({
-      index: href.startsWith("two") ? 1 : 0,
+      index: SECTIONS.indexOf(href.split("#")[0]),
       anchor: (doc: Document) => doc.getElementById(href.split("#")[1]),
     }),
   };
@@ -111,7 +112,8 @@ export function installFoliateLayout() {
     const frame = document.createElement("iframe");
     document.body.append(frame);
     frames.set(this, frame);
-    setTimeout(() => this.dispatchEvent(new Event("load")), loadDelay);
+    // Фрейм, убранный из документа до конца загрузки, load не присылает.
+    setTimeout(() => { if (this.isConnected) this.dispatchEvent(new Event("load")); }, loadDelay);
   });
 
   const attachShadow = Element.prototype.attachShadow;
@@ -152,11 +154,26 @@ export function installFoliateLayout() {
     return toRect({ left: 0, top: 0, right: WIDTH, bottom: HEIGHT });
   });
 
-  const touch = (type: string, x: number, touches: number) => {
+  const touch = (target: EventTarget, type: string, x: number, touches: number) => {
     const point = { screenX: x, screenY: 300, clientX: x, clientY: 300 };
     const event = new Event(type, { cancelable: true });
     Object.assign(event, { changedTouches: [point], touches: Array.from({ length: touches }, () => point) });
-    content!.dispatchEvent(event);
+    target.dispatchEvent(event);
+  };
+
+  /** Палец лёг; дальше его события идут туда же, даже если раздел на экране сменился. */
+  const finger = () => {
+    const page = container!.querySelector("iframe")!.contentDocument;
+    const target = page === content ? content! : (container!.getRootNode() as ShadowRoot).host;
+    let x = 300;
+    touch(target, "touchstart", x, 1);
+    return {
+      move: (dx: number) => {
+        x = 300 - dx;
+        touch(target, "touchmove", x, 1);
+      },
+      up: () => touch(target, "touchend", x, 0),
+    };
   };
 
   return {
@@ -165,8 +182,7 @@ export function installFoliateLayout() {
       const { doc, index } = (event as CustomEvent<{ doc: Document; index: number }>).detail;
       installRects(doc.defaultView as unknown as typeof globalThis);
       Object.defineProperty(doc, "fonts", { configurable: true, value: { ready: Promise.resolve() } });
-      const name = index === 0 ? "one" : "two";
-      doc.body.innerHTML = Array.from({ length: PARAGRAPHS }, (_, i) => `<p id="p${i}">${name} ${i}</p>`).join("");
+      doc.body.innerHTML = Array.from({ length: PARAGRAPHS }, (_, i) => `<p id="p${i}">${SECTIONS[index]} ${i}</p>`).join("");
       content = doc;
     },
     /** Страницу сдвинул браузер по жесту человека: колесо, палец, полоса. */
@@ -182,15 +198,16 @@ export function installFoliateLayout() {
     },
     /** Палец увёл страницу и отпустил её: `turn` — с размаху, иначе остановился и отпустил. */
     swipe: async (dx: number, turn: boolean) => {
-      touch("touchstart", 300, 1);
+      const { move, up } = finger();
       await settle(5);
-      touch("touchmove", 300 - dx, 1);
+      move(dx);
       if (!turn) {
         await settle(5);
-        touch("touchmove", 300 - dx, 1);
+        move(dx);
       }
-      touch("touchend", 300 - dx, 0);
+      up();
     },
+    finger,
   };
 }
 

@@ -497,6 +497,9 @@ export class Paginator extends HTMLElement {
     #anchor = 0 // anchor view to a fraction (0-1), Range, or Element
     #reportedOffset = 0 // scroll offset at the last `relocate`
     #locked = false // while true, prevent any further navigation
+    /** @type {Promise<void> | null} the jump in progress, chapter load included */
+    #loading = null
+    #destroyed = false
     #styles
     #styleMap = new WeakMap()
     #mediaQuery = matchMedia('(prefers-color-scheme: dark)')
@@ -954,6 +957,7 @@ export class Paginator extends HTMLElement {
                     : null
         }
         this.#touchState = {
+            view: this.#loading ? null : this.#view,
             x: touch?.screenX, y: touch?.screenY,
             // Immutable origin for tap-detection: #onTouchMove mutates x/y
             // to the latest move point, so origin* is needed for total
@@ -963,6 +967,10 @@ export class Paginator extends HTMLElement {
             t: e.timeStamp,
             vx: 0, vy: 0,
         }
+    }
+    // A swipe turns only the chapter it started on, and only while it's in place
+    #canSwipe({ view }) {
+        return !this.#loading && view && view === this.#view
     }
     #onTouchMove(e) {
         const state = this.#touchState
@@ -984,7 +992,7 @@ export class Paginator extends HTMLElement {
         state.vx = dx / dt
         state.vy = dy / dt
         this.#touchScrolled = true
-        this.scrollBy(dx, dy)
+        if (this.#canSwipe(state)) this.scrollBy(dx, dy)
     }
     #onTouchCancel() {
         // OS intercepted the gesture (e.g. iOS home swipe). Mark cancelled
@@ -1055,15 +1063,14 @@ export class Paginator extends HTMLElement {
         this.#touchScrolled = false
         if (this.scrolled) return
 
-        const { vx, vy } = this.#touchState
         this.#touchState = null
 
         // XXX: Firefox seems to report scale as 1... sometimes...?
         // at this point I'm basically throwing `requestAnimationFrame` at
         // anything that doesn't work
         requestAnimationFrame(() => {
-            if (globalThis.visualViewport.scale === 1)
-                this.snap(vx, vy)
+            if (globalThis.visualViewport.scale === 1 && this.#canSwipe(state))
+                this.snap(state.vx, state.vy)
         })
     }
     // allows one to process rects as if they were LTR and horizontal
@@ -1181,6 +1188,7 @@ export class Paginator extends HTMLElement {
     }
     async #display(promise) {
         const { index, src, anchor, onLoad, select } = await promise
+        if (this.#destroyed) return
         this.#index = index
         const hasFocus = this.#view?.document?.hasFocus()
         if (src) {
@@ -1197,6 +1205,7 @@ export class Paginator extends HTMLElement {
             }
             const beforeRender = this.#beforeRender.bind(this)
             await view.load(src, afterLoad, beforeRender)
+            if (this.#destroyed) return
             this.dispatchEvent(new CustomEvent('create-overlayer', {
                 detail: {
                     doc: view.document, index,
@@ -1212,7 +1221,16 @@ export class Paginator extends HTMLElement {
     #canGoToIndex(index) {
         return index >= 0 && index <= this.sections.length - 1
     }
-    async #goTo({ index, anchor, select}) {
+    // One jump at a time: a view replaced while loading never fires `load`,
+    // and the jump waiting for it would never end
+    async #goTo(target) {
+        while (this.#loading) await this.#loading
+        if (this.#destroyed) return
+        const jump = this.#jumpTo(target)
+        this.#loading = jump.catch(() => {}).then(() => { this.#loading = null })
+        await jump
+    }
+    async #jumpTo({ index, anchor, select }) {
         if (index === this.#index) await this.#display({ index, anchor, select })
         else {
             const oldIndex = this.#index
@@ -1274,6 +1292,7 @@ export class Paginator extends HTMLElement {
     async #turnPage(dir, distance) {
         if (this.#locked) return
         this.#locked = true
+        while (this.#loading) await this.#loading
         const shouldGo = await (dir < 0 ? this.#scrollPrev(distance) : this.#scrollNext(distance))
         if (shouldGo) await this.#goToAdjacent(dir)
         if (shouldGo || !this.hasAttribute('animated')) await wait(100)
@@ -1332,6 +1351,7 @@ export class Paginator extends HTMLElement {
         this.#view.document.defaultView.focus()
     }
     destroy() {
+        this.#destroyed = true
         this.#observer.unobserve(this)
         this.#view?.destroy()
         this.#view = null

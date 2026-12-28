@@ -13,10 +13,12 @@ describe("foliate paginator lifecycle", () => {
   });
 });
 
-describe("причина перемещения в relocate", () => {
+describe("листание и смена главы", () => {
   let layout: FoliateLayout;
   let paginator: Paginator;
+  let book: ReturnType<typeof makeTestBook>;
   let reasons: string[];
+  let loaded: number[];
 
   beforeEach(() => {
     layout = installFoliateLayout();
@@ -32,7 +34,8 @@ describe("причина перемещения в relocate", () => {
   async function open(flow: "scrolled" | "paginated") {
     paginator = new Paginator();
     paginator.addEventListener("load", layout.fill);
-    paginator.open(makeTestBook());
+    book = makeTestBook();
+    paginator.open(book);
     paginator.setAttribute("margin", "0px");
     paginator.setAttribute("flow", flow);
     document.body.append(paginator);
@@ -41,6 +44,10 @@ describe("причина перемещения в relocate", () => {
     reasons = [];
     paginator.addEventListener("relocate", (e: Event) => {
       reasons.push((e as CustomEvent<{ reason: string }>).detail.reason);
+    });
+    loaded = [];
+    paginator.addEventListener("load", (e: Event) => {
+      loaded.push((e as CustomEvent<{ index: number }>).detail.index);
     });
   }
 
@@ -154,6 +161,187 @@ describe("причина перемещения в relocate", () => {
       expect(paginator.getContents()[0].index).toBe(to);
       expect(layout.offset()).toBe(to ? firstPage : lastPage);
       expect(reasons.filter((reason) => reason !== "anchor")).toEqual(["edge", "navigation"]);
+    });
+  });
+
+  describe("глава грузится", () => {
+    beforeEach(() => open("paginated"));
+
+    const chapter = () => paginator.getContents()[0].index;
+    const finished = (jump: Promise<unknown>) =>
+      Promise.race([jump.then(() => true), settle(800).then(() => false)]);
+
+    /** После загрузки всё работает: палец и шаг листают по странице. */
+    async function expectPagesTurn() {
+      layout.slowLoad(0);
+      expect(layout.offset()).toBe(400);
+      await layout.swipe(120, true);
+      await settle(50);
+      expect(layout.offset()).toBe(800);
+      expect(await finished(paginator.next())).toBe(true);
+      expect(layout.offset()).toBe(1200);
+    }
+
+    const DIRECTIONS = [["вперёд", 120], ["назад", -120]] as const;
+
+    it.each(DIRECTIONS)("смахивание %s по пустой заготовке ничего не листает", async (_, dx) => {
+      layout.slowLoad(100);
+      const jump = paginator.goTo({ index: 1, anchor: 0 });
+      await settle(20);
+      await layout.swipe(dx, true);
+
+      expect(await finished(jump)).toBe(true);
+      expect(loaded).toEqual([1]);
+      expect(chapter()).toBe(1);
+      await expectPagesTurn();
+    });
+
+    it.each([
+      ["вперёд", "лёг до перехода", 120, 1, 0],
+      ["вперёд", "лёг после начала перехода", 120, 1, 0],
+      ["назад", "лёг до перехода", -120, 0, 2],
+      ["назад", "лёг после начала перехода", -120, 0, 2],
+    ])("смахивание %s на краю прежней главы, пока готовится файл новой: %s", async (_, down, dx, edge, target) => {
+      await paginator.goTo({ index: 1, anchor: edge });
+      loaded.length = 0;
+      const before = layout.offset();
+      book.sections[target].load = () => settle(100).then(() => "about:blank");
+      let finger = layout.finger();
+      const jump = paginator.goTo({ index: target, anchor: 0 });
+      await settle(20);
+      if (down === "лёг после начала перехода") finger = layout.finger();
+      finger.move(dx);
+      expect(layout.offset()).toBe(before);
+      finger.up();
+
+      expect(await finished(jump)).toBe(true);
+      expect(loaded).toEqual([target]);
+      expect(chapter()).toBe(target);
+      await expectPagesTurn();
+    });
+
+    it.each(DIRECTIONS.flatMap(([name, dx]) => [
+      [`лёг до загрузки, поднялся во время неё, ${name}`, dx, "до", "во время"],
+      [`лёг до загрузки, поднялся сразу после, ${name}`, dx, "до", "после"],
+      [`лёг во время загрузки, поднялся сразу после, ${name}`, dx, "во время", "после"],
+    ] as const))("палец %s", async (_, dx, down, up) => {
+      layout.slowLoad(100);
+      let finger = layout.finger();
+      if (down === "до") finger.move(dx);
+      const jump = paginator.goTo({ index: 1, anchor: 0 });
+      await settle(20);
+      if (down === "во время") {
+        finger = layout.finger();
+        finger.move(dx);
+      }
+      if (up === "после") {
+        await jump;
+        finger.move(dx * 1.5);
+      }
+      finger.up();
+      expect(await finished(jump)).toBe(true);
+      await settle(50);
+
+      expect(loaded).toEqual([1]);
+      await expectPagesTurn();
+    });
+
+    it("палец поднялся, и в том же кадре началась смена главы", async () => {
+      await layout.swipe(120, true);
+      const jump = paginator.goTo({ index: 1, anchor: 0 });
+      expect(await finished(jump)).toBe(true);
+      await settle(50);
+
+      expect(loaded).toEqual([1]);
+      await expectPagesTurn();
+    });
+
+    it.each([
+      ["вперёд", 0, 1, 120, () => paginator.next()],
+      ["назад", 1, 0, -120, () => paginator.prev()],
+    ])("смахнул %s через границу и сразу шагнул — глава не пропущена", async (_, from, to, dx, step) => {
+      await paginator.goTo({ index: from, anchor: to });
+      loaded.length = 0;
+      layout.slowLoad(100);
+      await layout.swipe(dx, true);
+      await settle(40);
+
+      expect(await finished(step())).toBe(true);
+      expect(loaded).toEqual([to]);
+      expect(chapter()).toBe(to);
+      expect(layout.offset()).toBe(800);
+    });
+
+    // Зелёный и до правки; ловит версию, которая вместе со смахиванием отбрасывает и касание.
+    it("касание, начатое на прежней главе, остаётся касанием", async () => {
+      const onTap = vi.fn();
+      paginator.addEventListener("tap", onTap);
+      layout.slowLoad(100);
+      const finger = layout.finger();
+      const jump = paginator.goTo({ index: 1, anchor: 0 });
+      await settle(20);
+      finger.up();
+      expect(await finished(jump)).toBe(true);
+
+      expect(onTap).toHaveBeenCalledTimes(1);
+      await expectPagesTurn();
+    });
+
+    it("два перехода ждут один: выполнены по порядку, глава — от последнего", async () => {
+      layout.slowLoad(50);
+      const jumps = [1, 2, 0].map((index) => paginator.goTo({ index, anchor: 0 }));
+
+      expect(await finished(Promise.all(jumps))).toBe(true);
+      expect(loaded).toEqual([1, 2, 0]);
+      expect(chapter()).toBe(0);
+      await expectPagesTurn();
+    });
+
+    it("переход в главу, которая уже грузится, второй раз её не грузит", async () => {
+      layout.slowLoad(50);
+      const jumps = [
+        paginator.goTo({ index: 1, anchor: 0 }),
+        paginator.goTo({ index: 1, anchor: (doc: Document) => doc.getElementById("p7") }),
+      ];
+
+      expect(await finished(Promise.all(jumps))).toBe(true);
+      expect(loaded).toEqual([1]);
+      expect(layout.offset()).toBe(800);
+    });
+
+    // Первый случай зелёный и до правки. Ловят загрузку, которая после отказа числится идущей.
+    it.each([
+      ["файла нет",() => Promise.reject(new Error("нет файла"))],
+      ["вместо адреса пришло не то", () => Promise.resolve(42 as unknown as string)],
+    ])("глава не загрузилась, %s — следующий переход выполняется", async (_, load) => {
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      book.sections[1].load = load;
+      const jumps = [1, 2].map((index) => paginator.goTo({ index, anchor: 0 }));
+
+      expect(await finished(Promise.allSettled(jumps))).toBe(true);
+      expect(chapter()).toBe(2);
+      await expectPagesTurn();
+    });
+
+    it.each([
+      ["грузится фрейм", () => layout.slowLoad(50)],
+      ["готовится файл", () => { book.sections[1].load = () => settle(50).then(() => "about:blank"); }],
+    ])("книгу закрыли, пока %s: ждущий переход и шаг ничего не трогают", async (_, slow) => {
+      slow();
+      const ready = vi.spyOn(book.sections[2], "load");
+      const failed = vi.fn();
+      paginator.goTo({ index: 1, anchor: 0 }).catch(failed);
+      paginator.goTo({ index: 2, anchor: 0 }).catch(failed);
+      paginator.next().catch(failed);
+      await settle(20);
+      reasons.length = 0;
+      paginator.destroy();
+      await settle(300);
+
+      expect(failed).not.toHaveBeenCalled();
+      expect(ready).not.toHaveBeenCalled();
+      expect(paginator.getContents()).toEqual([]);
+      expect(reasons).toEqual([]);
     });
   });
 });

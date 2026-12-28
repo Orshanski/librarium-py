@@ -159,6 +159,28 @@ describe("место чтения: движение человека запис�
       expect(savedPlaces()).toHaveLength(1);
     });
 
+    it.each([["вперёд", 120], ["назад", -120]])("смахивание %s, пока грузится глава чужого места", async (_, dx) => {
+      const { adopt } = await openReader("paginated");
+      await settle();
+      layout.slowLoad(100);
+      await adopt("two#p7");
+      await settle(20);
+      await layout.swipe(dx, true);
+      await settle();
+      layout.slowLoad(0);
+
+      expect(layout.doc().body.textContent).toContain("two");
+      expect(layout.offset()).toBe(800);
+      expect(savedPlaces()).toEqual([]);
+
+      await layout.swipe(-120, true);
+      await settle();
+      expect(savedPlaces()).toHaveLength(1);
+      press("ArrowRight");
+      await settle();
+      expect(savedPlaces()).toHaveLength(2);
+    });
+
     it.each(FLOWS)("открытие с места и пересчёт раскладки после готовности, %s", async (flow) => {
       await openReader(flow);
       const before = layout.offset();
