@@ -1,10 +1,10 @@
-"""Service-layer для tags: raise NotFoundError на отсутствующие теги."""
+"""Service-layer для tags; отсутствующий жанр — NotFoundError из DAL."""
 import sqlite3
 
 from ..dal import tags as dal
 from ..dtos.catalog import UserSort
 from ..dtos.entities import TagCloudResponse, TagDetailResponse, TagSummary
-from ..exceptions import BadInputError, ConflictError, NotFoundError
+from ..exceptions import BadInputError, ConflictError
 from .book_item_builder import row_to_book_card_item
 
 
@@ -28,8 +28,6 @@ def get_tag(
         db, tag_id, user_id,
         author_ids=author_ids, series_ids=series_ids, language=language, sort=sort,
     )
-    if not result:
-        raise NotFoundError("Not found")
     tag_row = result["tag"]
     books = [row_to_book_card_item(r) for r in result["books"]]
     return TagDetailResponse(

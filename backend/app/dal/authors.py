@@ -39,10 +39,16 @@ def list_author_options(db: sqlite3.Connection, *, user_id: int, filters: Catalo
     return cast(list[FilterOptionRow], dicts_from_rows(db.execute(final_sql, params).fetchall()))
 
 
-def get_author_by_id(db: sqlite3.Connection, author_id: int, user_id: int) -> AuthorDetailRow | None:
+def require_author_row(db: sqlite3.Connection, author_id: int) -> dict:
+    """Строка автора; агрегат tags в ней — ещё не разобранный JSON."""
     author = dict_from_row(queries.get_author_by_id(db, id=author_id))
-    if not author:
-        return None
+    if author is None:
+        raise NotFoundError("Автор не найден")
+    return author
+
+
+def get_author_by_id(db: sqlite3.Connection, author_id: int, user_id: int) -> AuthorDetailRow:
+    author = require_author_row(db, author_id)
     parse_book_row_aggregates(author)
 
     rows = dicts_from_rows(queries.get_author_books(db, id=author_id, user_id=user_id))
@@ -86,9 +92,7 @@ def delete_author(db: sqlite3.Connection, author_id: int) -> None:
         NotFoundError: если автор не существует.
         BadInputError: если у автора есть книги (каскадное удаление запрещено).
     """
-    exists = queries.author_exists(db, id=author_id)
-    if not exists:
-        raise NotFoundError("Автор не найден")
+    require_author_row(db, author_id)
     count = queries.count_author_books(db, id=author_id)["c"]
     if count > 0:
         raise BadInputError("Нельзя удалить автора с книгами")

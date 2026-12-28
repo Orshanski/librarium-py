@@ -45,10 +45,9 @@ def get_tag_by_id(
     series_ids: list[int] | None = None,
     language: list[str] | None = None,
     sort: str = "addedDesc",
-) -> TagDetailRow | None:
+) -> TagDetailRow:
+    require_tag_name(db, tag_id)
     tag = dict_from_row(queries.get_tag_header(db, id=tag_id))
-    if not tag:
-        return None
 
     filters: CatalogFilters = {}
     if author_ids:

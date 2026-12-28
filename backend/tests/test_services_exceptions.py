@@ -23,7 +23,7 @@ from app.services import (
 
 class TestAuthorsService:
     def test_get_author_missing_raises_not_found(self, db):
-        with pytest.raises(NotFoundError, match="Not found"):
+        with pytest.raises(NotFoundError, match="Автор не найден"):
             authors_service.get_author(db, 999999, 2)
 
     def test_merge_self_raises_bad_input(self, db):
@@ -45,7 +45,7 @@ class TestAuthorsService:
 
 class TestSeriesService:
     def test_get_series_missing_raises_not_found(self, db):
-        with pytest.raises(NotFoundError, match="Not found"):
+        with pytest.raises(NotFoundError, match="Серия не найдена"):
             series_service.get_series(db, 999999, 2)
 
     def test_merge_self_raises_bad_input(self, db):
@@ -67,24 +67,34 @@ class TestSeriesService:
 
 class TestShelvesService:
     def test_get_missing_shelf_raises_not_found(self, db):
-        with pytest.raises(NotFoundError, match="Not found"):
+        with pytest.raises(NotFoundError, match="Полка не найдена"):
             shelves_service.get_shelf(db, 999999, user_id=1, sort="addedDesc")
 
     def test_update_missing_shelf_raises_not_found(self, db):
-        with pytest.raises(NotFoundError, match="Not found"):
+        with pytest.raises(NotFoundError, match="Полка не найдена"):
             shelves_service.update_shelf(db, 999999, user_id=1, name="x")
 
     def test_delete_missing_shelf_raises_not_found(self, db):
-        with pytest.raises(NotFoundError, match="Not found"):
+        with pytest.raises(NotFoundError, match="Полка не найдена"):
             shelves_service.delete_shelf(db, 999999, user_id=1)
 
     def test_add_book_to_missing_shelf_raises_not_found(self, db):
-        with pytest.raises(NotFoundError, match="Not found"):
+        with pytest.raises(NotFoundError, match="Полка не найдена"):
             shelves_service.add_book(db, 999999, user_id=1, book_id=1)
 
     def test_remove_book_from_missing_shelf_raises_not_found(self, db):
-        with pytest.raises(NotFoundError, match="Not found"):
+        with pytest.raises(NotFoundError, match="Полка не найдена"):
             shelves_service.remove_book(db, 999999, user_id=1, book_id=1)
+
+    @pytest.mark.parametrize(("change", "args"), [
+        (shelves_service.update_shelf_changed, {"name": "x"}),
+        (shelves_service.delete_shelf_changed, {}),
+        (shelves_service.add_book_changed, {"book_id": 1}),
+        (shelves_service.remove_book_changed, {"book_id": 1}),
+    ])
+    def test_every_change_of_a_missing_shelf_raises_not_found(self, db, change, args):
+        with pytest.raises(NotFoundError, match="Полка не найдена"):
+            change(db, 999999, user_id=1, **args)
 
 
 # ---------- T4: tags_service ----------
@@ -92,7 +102,7 @@ class TestShelvesService:
 
 class TestTagsService:
     def test_get_missing_tag_raises_not_found(self, db):
-        with pytest.raises(NotFoundError, match="Not found"):
+        with pytest.raises(NotFoundError, match="Жанр не найден"):
             tags_service.get_tag(db, 999999, user_id=1, author_ids=[], series_ids=[], language=None, sort="addedDesc")
 
 
