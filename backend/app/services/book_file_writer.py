@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from ..config import LIBRARY_DIR, UPLOADS_DIR, db_path_for
 from ..dal import books as dal
 from ..database import add_after_commit_hook
-from ..exceptions import BadInputError, ConflictError, NotFoundError
+from ..exceptions import BadInputError, ConflictError
 from ..fs_utils import assert_within, copy_with_rollback
 from ..pdf_linearize import linearize_pdf_in_place
 from .temp_cleanup import cleanup_temp_session, find_temp_file
@@ -70,11 +70,6 @@ def temp_books(temp_ids: list[str]) -> list[TempBook]:
     if repeated:
         raise ConflictError(f"Выбрано несколько файлов формата {repeated}, а в книге может быть только один")
     return books
-
-
-def require_book(db: sqlite3.Connection, book_id: int) -> None:
-    if not dal.book_exists(db, book_id):
-        raise NotFoundError("Этой книги больше нет в библиотеке")
 
 
 def taken_formats(

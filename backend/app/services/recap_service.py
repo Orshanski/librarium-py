@@ -7,7 +7,7 @@ import uuid
 from ..config import LIBRARY_DIR, MAX_RECAP_SIZE
 from ..dal import books as books_dal
 from ..dtos.recap import RECAP_FORMAT_VERSION
-from ..exceptions import BadInputError, NotFoundError
+from ..exceptions import BadInputError
 
 RECAP_FILENAME = "recap.json"
 _TEMP_PREFIX = "recap.tmp."
@@ -40,8 +40,7 @@ def save_recap(db: sqlite3.Connection, book_id: int, document: dict) -> None:
         raise BadInputError("В документе нет разделов рекапа")
     if not (document.get("retell") or {}).get("parts"):
         raise BadInputError("В документе нет частей пересказа")
-    if not books_dal.book_exists(db, book_id):
-        raise NotFoundError("Книга не найдена")
+    books_dal.require_book(db, book_id)
 
     body = json.dumps(document, ensure_ascii=False)
     if len(body.encode("utf-8")) > MAX_RECAP_SIZE:

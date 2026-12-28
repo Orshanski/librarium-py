@@ -101,7 +101,7 @@ class TestTagsService:
 
 class TestBookServiceRaises:
     def test_delete_book_missing_raises_not_found(self, db):
-        with pytest.raises(NotFoundError, match="Book not found"):
+        with pytest.raises(NotFoundError, match="Книга не найдена"):
             book_service.delete_book(db, 999999)
 
 
@@ -110,7 +110,7 @@ class TestBookServiceRaises:
 
 class TestBookServiceGetBook:
     def test_missing_book_raises_not_found(self, db):
-        with pytest.raises(NotFoundError, match="Book not found"):
+        with pytest.raises(NotFoundError, match="Книга не найдена"):
             book_service.get_book(db, 999999, user_id=1)
 
     def test_existing_book_returns_detail_response(self, db):
@@ -125,7 +125,7 @@ class TestBookServiceGetBook:
 
 class TestBookServiceUpdateBook:
     def test_missing_book_raises_not_found(self, db):
-        with pytest.raises(NotFoundError, match="больше нет в библиотеке"):
+        with pytest.raises(NotFoundError, match="Книга не найдена"):
             book_service.update_book(db, 999999, UpdateBookBody(title="whatever"))
 
     def test_update_existing_book_without_resolves(self, db):

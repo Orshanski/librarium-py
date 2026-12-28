@@ -13,8 +13,7 @@ from PIL import Image
 from ..config import LIBRARY_DIR, UPLOADS_DIR, db_path_for
 from ..cover_embedder import embed_cover
 from ..covers.picture import COVER_MEDIA_TYPES
-from ..dal import books as books_dal
-from ..dal.books import update_cover_path
+from ..dal.books import require_book, update_cover_path
 from ..exceptions import BadInputError, NotFoundError
 from ..fs_utils import assert_within, copy_with_rollback, move_with_rollback, safe_extension
 from ..logging_utils import safe as safe_log
@@ -23,7 +22,6 @@ from .temp_cleanup import cleanup_old_uploads, find_temp_covers, temp_cover_path
 
 log = logging.getLogger("librarium.services.covers")
 
-_BOOK_NOT_FOUND = "Book not found"
 _MAX_IMAGE_PIXELS = 25_000_000
 _ALLOWED_IMAGE_FORMATS = {"JPEG", "PNG", "GIF", "WEBP", "BMP", "TIFF"}
 _THUMB_HEIGHT = 300
@@ -60,8 +58,7 @@ def upload_temp(db: sqlite3.Connection, book_id: int, content: bytes, ext: str) 
       NotFoundError: if book doesn't exist
       BadInputError: if image is unsupported format or corrupted
     """
-    if not books_dal.book_exists(db, book_id):
-        raise NotFoundError(_BOOK_NOT_FOUND)
+    require_book(db, book_id)
 
     # Defense-in-depth: ext-whitelist на уровне сервиса. Router уже валидирует
     # через safe_extension, но любой будущий caller должен пройти ту же проверку.
@@ -144,8 +141,6 @@ def replace_cover(db: sqlite3.Connection, book_id: int) -> bool:
 
     Returns True if a cover was committed, False if no temp cover found.
     """
-    if not books_dal.book_exists(db, book_id):
-        raise NotFoundError(_BOOK_NOT_FOUND)
     book_dir = str(LIBRARY_DIR / str(book_id))
     os.makedirs(book_dir, exist_ok=True)
 
@@ -268,7 +263,6 @@ def get_temp_cover_path(temp_id: str) -> str:
 
 def discard_temp(db: sqlite3.Connection, book_id: int) -> None:
     """Remove any temp cover files for a book. Raises NotFoundError if book doesn't exist."""
-    if not books_dal.book_exists(db, book_id):
-        raise NotFoundError(_BOOK_NOT_FOUND)
+    require_book(db, book_id)
     for f in find_temp_covers(str(book_id)):
         os.remove(assert_within(UPLOADS_DIR, UPLOADS_DIR / f))

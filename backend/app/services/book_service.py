@@ -12,20 +12,18 @@ from ..dtos.books import (
     BookDetailResponse, BookFileLookup, BookListResponse, BookUpdateData, UpdateBookBody,
 )
 from ..events import EventScope, publish_domain_event_after_commit
-from ..exceptions import BadInputError, NotFoundError
+from ..exceptions import BadInputError
 from ..logging_utils import safe as safe_log
 from . import cover_service, filters_service, recap_service, thumb
 from ..dtos.book_card import BookCardItem
 from .book_file_writer import (
-    forget_temp_after_commit, formats_taken_error, place_books, require_book, safe_book_ext, taken_formats,
-    temp_books,
+    forget_temp_after_commit, formats_taken_error, place_books, safe_book_ext, taken_formats, temp_books,
 )
 from .book_item_builder import row_to_book_card_item, row_to_book_detail_item
 from .entity_resolver import resolve_authors, resolve_series, resolve_tags
 
 log = logging.getLogger("librarium.services.books")
 
-_BOOK_NOT_FOUND = "Book not found"
 _LIBRARY_ROOT = os.path.realpath(str(LIBRARY_DIR))
 _LIBRARY_ROOT_PREFIX = _LIBRARY_ROOT + os.sep
 
@@ -188,8 +186,7 @@ def delete_book(db: sqlite3.Connection, book_id: int) -> None:
     DB-first and FSTransaction approaches were tried and reverted — they create
     false transactional guarantees that break at the db_session commit boundary.
     """
-    if not dal.book_exists(db, book_id):
-        raise NotFoundError(_BOOK_NOT_FOUND)
+    dal.require_book(db, book_id)
 
     book_dir = os.path.normpath(os.path.join(_LIBRARY_ROOT, str(int(book_id))))
     if not book_dir.startswith(_LIBRARY_ROOT_PREFIX):
@@ -208,9 +205,7 @@ def delete_book(db: sqlite3.Connection, book_id: int) -> None:
 
 def get_book(db: sqlite3.Connection, book_id: int, user_id: int) -> BookDetailResponse:
     """Get book with files and identifiers. Raises NotFoundError if book absent."""
-    book = dal.get_book_by_id(db, book_id, user_id)
-    if not book:
-        raise NotFoundError(_BOOK_NOT_FOUND)
+    book = dal.require_book_row(db, book_id, user_id)
     files = dal.get_book_files(db, book_id)
     identifiers = dal.get_book_identifiers(db, book_id)
     return BookDetailResponse(
@@ -334,7 +329,7 @@ def update_book(
     всем в payload события bookUpdated.
     Последовательность шагов — spec 2026-04-24-book-format-staging-design.md §5.
     """
-    require_book(db, book_id)
+    dal.require_book(db, book_id)
 
     data: BookUpdateData = cast(
         BookUpdateData,

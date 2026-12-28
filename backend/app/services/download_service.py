@@ -44,9 +44,7 @@ def resolve_download(db: sqlite3.Connection, book_id: int, fmt: str) -> Download
         NotFoundError: if the book, format, or file is missing, or if the
         resolved path escapes LIBRARY_DIR (traversal guard).
     """
-    book = dal.get_book_by_id(db, book_id)
-    if not book:
-        raise NotFoundError("Book not found")
+    book = dal.require_book_row(db, book_id)
 
     files = dal.get_book_files(db, book_id)
     target = next((f for f in files if f["format"].upper() == fmt.upper()), None)

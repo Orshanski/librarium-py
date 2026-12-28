@@ -19,6 +19,7 @@ from ..dtos.books import (
 )
 from ..dtos.catalog import CatalogFilters
 from ..dtos.search import SearchResults
+from ..exceptions import NotFoundError
 from ..search import (
     AUTHORS_SERIES_LIMIT,
     SEARCH_SCORE_CUTOFF,
@@ -247,8 +248,20 @@ def search_books(db: sqlite3.Connection, query: str, limit: int = 50, *, user_id
     return cast(SearchResults, {"books": books, "authors": authors, "series": series})
 
 
-def book_exists(db: sqlite3.Connection, book_id: int) -> bool:
-    return queries.book_exists(db, id=book_id) is not None
+def require_book(db: sqlite3.Connection, book_id: int) -> None:
+    if queries.book_exists(db, id=book_id) is None:
+        raise _no_book()
+
+
+def require_book_row(db: sqlite3.Connection, book_id: int, user_id: int | None = None) -> BookListRow:
+    row = get_book_by_id(db, book_id, user_id)
+    if row is None:
+        raise _no_book()
+    return row
+
+
+def _no_book() -> NotFoundError:
+    return NotFoundError("Книга не найдена")
 
 
 def touch_book(db: sqlite3.Connection, book_id: int) -> None:

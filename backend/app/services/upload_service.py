@@ -17,12 +17,12 @@ from ..zip_utils import safe_zip_read
 from ..parsers import parse_book, ParsedMetadata
 from ..enrichers import enrich_metadata, resolve_genres
 from ..dal.books import (
-    create_book as dal_create_book, add_book_identifier, find_duplicates_by_title, get_book_by_id,
+    create_book as dal_create_book, add_book_identifier, find_duplicates_by_title, require_book_row,
 )
 from . import cover_service
 from .book_file_writer import (
-    BOOK_EXTENSIONS, TempBook, forget_temp_after_commit, formats_taken_error, place_books, require_book,
-    require_stored, taken_formats, temp_books,
+    BOOK_EXTENSIONS, TempBook, forget_temp_after_commit, formats_taken_error, place_books, require_stored,
+    taken_formats, temp_books,
 )
 from .book_item_builder import cover_url
 from .entity_resolver import resolve_authors, resolve_tags, resolve_series
@@ -265,15 +265,13 @@ def add_formats(
     db: sqlite3.Connection, book_id: int, temp_ids: list[str], cover_temp_id: str | None,
 ) -> AddedFormats:
     """Добавить книге файлы форматов, которых у неё нет; обложка `cover_temp_id` достаётся только книге без обложки."""
-    require_book(db, book_id)
+    has_cover = bool(require_book_row(db, book_id)["cover_path"])
     books = temp_books(temp_ids)
     skipped = taken_formats(db, book_id, books)
     new_books = [book for book in books if book.format not in skipped]
     if not new_books:
         raise formats_taken_error(skipped)
 
-    row = get_book_by_id(db, book_id)
-    has_cover = row is not None and bool(row["cover_path"])
     temp_cover = _temp_cover(cover_temp_id) if cover_temp_id and not has_cover else None
     with ExitStack() as stack:
         _place_files(db, book_id, new_books, temp_cover, stack)

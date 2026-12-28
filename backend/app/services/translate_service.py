@@ -10,7 +10,7 @@ from ..config import ANTHROPIC_API_KEY
 from ..dal import books as books_dal
 from ..dtos.books import BookListRow
 from ..dtos.translate import TranslateChatBody
-from ..exceptions import NotFoundError, UpstreamError
+from ..exceptions import UpstreamError
 from ..logging_utils import safe as safe_log
 from ..providers import claude_chat
 
@@ -63,9 +63,7 @@ def prepare_chat(
     """Подсказка и сообщения для Claude. Ошибки здесь уходят обычным ответом, до начала потока."""
     if not ANTHROPIC_API_KEY:
         raise UpstreamError("Translation is not configured")
-    book = books_dal.get_book_by_id(db, body.book_id, user_id)
-    if not book:
-        raise NotFoundError("Not found")
+    book = books_dal.require_book_row(db, body.book_id, user_id)
     opening = opening_message(book, body.paragraph, body.selected_text)
     history: list[BetaMessageParam] = [{"role": m.role, "content": m.text} for m in body.messages]
     return system_prompt(body.target_language), [{"role": "user", "content": opening}, *history]

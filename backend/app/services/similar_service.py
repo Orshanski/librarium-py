@@ -15,9 +15,7 @@ _SOURCE = "litres"
 
 
 def get_similar(db: sqlite3.Connection, book_id: int) -> SimilarResponse:
-    book = books_dal.get_book_by_id(db, book_id)
-    if not book:
-        raise NotFoundError("Not found")
+    book = books_dal.require_book_row(db, book_id)
 
     title = book["title"]
     author_refs = book.get("authors") or []

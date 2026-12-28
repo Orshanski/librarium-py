@@ -1,5 +1,8 @@
 """Gap-coverage for books router error paths (401/403/404)."""
+import pytest
+
 from tests._helpers import assert_error
+from tests._helpers.images import make_jpeg
 
 
 # --- 401 paths ---
@@ -24,17 +27,29 @@ def test_reader_cannot_delete_book(reader_client):
 
 # --- 404 paths ---
 
-def test_update_nonexistent_book_is_404(admin_client):
-    assert_error(admin_client.put("/api/books/999999", json={"title": "X"}),
-                 404, message_matches="больше нет в библиотеке")
+MISSING = 999999
+RECAP = {
+    "version": 1, "bookId": MISSING, "book": {"title": "Т", "authors": []},
+    "recap": {"sections": [{"title": "Р", "kind": "prose", "paragraphs": ["А"]}]},
+    "retell": {"parts": [{"number": 1, "paragraphs": ["А"]}]},
+}
+TRANSLATE = {"bookId": MISSING, "selectedText": "a", "paragraph": "a", "messages": [], "targetLanguage": "ru"}
 
 
-def test_delete_nonexistent_book_is_404(admin_client):
-    assert_error(admin_client.delete("/api/books/999999"),
-                 404, message_matches="not found")
-
-
-def test_get_nonexistent_book_is_404(reader_client):
-    assert_error(reader_client.get("/api/books/999999"),
-                 404, message_matches="not found")
+@pytest.mark.parametrize(("method", "address", "request_args"), [
+    ("GET", f"/api/books/{MISSING}", {}),
+    ("PUT", f"/api/books/{MISSING}", {"json": {"title": "X"}}),
+    ("DELETE", f"/api/books/{MISSING}", {}),
+    ("POST", f"/api/books/{MISSING}/cover", {"files": {"file": ("a.jpg", make_jpeg(), "image/jpeg")}}),
+    ("DELETE", f"/api/books/{MISSING}/cover", {}),
+    ("POST", f"/api/books/{MISSING}/add-format", {"json": {"tempIds": ["gone1234"]}}),
+    ("GET", f"/api/books/{MISSING}/download?format=epub", {}),
+    ("GET", f"/api/books/{MISSING}/similar", {}),
+    ("PUT", f"/api/books/{MISSING}/recap", {"json": RECAP}),
+    ("PUT", f"/api/reader/progress/{MISSING}", {"json": {"position": "ch1", "lastDevice": "x", "fraction": 0.1}}),
+    ("POST", "/api/translate/chat", {"json": TRANSLATE}),
+])
+def test_missing_book_is_named_the_same_everywhere(admin_client, monkeypatch, method, address, request_args):
+    monkeypatch.setattr("app.services.translate_service.ANTHROPIC_API_KEY", "test-key")
+    assert_error(admin_client.request(method, address, **request_args), 404, message_matches="Книга не найдена")
 
