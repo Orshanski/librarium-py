@@ -137,26 +137,22 @@ def health():
     return {"ok": True}
 
 
+async def spa_fallback(path: str):
+    # Containment через relative_to (не startswith — у того parallel-prefix
+    # bypass: /foo/bar".startswith("/foo/ba") = True для соседней папки).
+    frontend_root = FRONTEND_DIST.resolve()
+    candidate = (FRONTEND_DIST / path).resolve()
+    try:
+        candidate.relative_to(frontend_root)
+        inside = True
+    except ValueError:
+        inside = False
+
+    file_path = candidate if inside and candidate.is_file() else FRONTEND_DIST / "index.html"
+    return FileResponse(str(file_path), headers={"Cache-Control": "no-store"})
+
+
 # SPA fallback — must be after all API routes
 if FRONTEND_DIST.exists():
     app.mount("/assets", StaticFiles(directory=str(FRONTEND_DIST / "assets")), name="assets")
-
-    @app.get("/{path:path}")
-    async def spa_fallback(path: str):
-        # Containment через relative_to (не startswith — у того parallel-prefix
-        # bypass: /foo/bar".startswith("/foo/ba") = True для соседней папки).
-        frontend_root = FRONTEND_DIST.resolve()
-        candidate = (FRONTEND_DIST / path).resolve()
-        try:
-            candidate.relative_to(frontend_root)
-            inside = True
-        except ValueError:
-            inside = False
-
-        if inside and candidate.is_file():
-            response = FileResponse(str(candidate))
-            if path == "version.txt":
-                response.headers["Cache-Control"] = "no-store"
-            return response
-
-        return FileResponse(str(FRONTEND_DIST / "index.html"))
+    app.get("/{path:path}")(spa_fallback)
