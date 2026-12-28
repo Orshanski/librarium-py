@@ -404,7 +404,7 @@ describe("book-edit-form — books", () => {
     let uploadCalled = false;
 
     server.use(
-      http.post("/api/upload", () => {
+      http.post("/api/uploads", () => {
         uploadCalled = true;
         return HttpResponse.json({ tempId: "abc123", format: "FB2", metadata: {}, duplicate: null });
       }),
@@ -428,7 +428,7 @@ describe("book-edit-form — books", () => {
   it("форматы названы те же, что на странице загрузки; файл чужого вида не отправляется, причина сказана", async () => {
     const alert = vi.spyOn(window, "alert").mockImplementation(() => {});
     let uploadCalled = false;
-    server.use(http.post("/api/upload", () => {
+    server.use(http.post("/api/uploads", () => {
       uploadCalled = true;
       return HttpResponse.json({ detail: "Отказ сервера" }, { status: 400 });
     }));
@@ -451,7 +451,7 @@ describe("book-edit-form — books", () => {
     let deleteCalled = false;
 
     server.use(
-      http.post("/api/upload", () =>
+      http.post("/api/uploads", () =>
         HttpResponse.json({ tempId: "abc123", format: "FB2", metadata: {}, duplicate: null }),
       ),
       http.delete("/api/uploads/abc123", () => {
@@ -522,7 +522,7 @@ describe("book-edit-form — books", () => {
     };
 
     server.use(
-      http.post("/api/upload", () =>
+      http.post("/api/uploads", () =>
         HttpResponse.json({ tempId: "t1", format: "FB2", metadata: {}, duplicate: null }),
       ),
     );
@@ -612,7 +612,7 @@ describe("book-edit-form — books", () => {
     });
 
     server.use(
-      http.post("/api/upload", () =>
+      http.post("/api/uploads", () =>
         HttpResponse.json({ tempId: "t1", format: "FB2", metadata: {}, duplicate: null }),
       ),
     );
@@ -658,7 +658,7 @@ describe("book-edit-form — books", () => {
     const alertSpy = vi.spyOn(window, "alert").mockImplementation(() => {});
     const user = userEvent.setup();
     server.use(
-      http.post("/api/upload", () => HttpResponse.error()),
+      http.post("/api/uploads", () => HttpResponse.error()),
       http.post("/api/books/:id/cover", () => HttpResponse.error()),
     );
     renderWithProviders(
@@ -680,7 +680,7 @@ describe("book-edit-form — books", () => {
     const deletedIds: string[] = [];
 
     server.use(
-      http.post("/api/upload", () =>
+      http.post("/api/uploads", () =>
         HttpResponse.json({ tempId: `t_${Date.now()}_${Math.random()}`, format: "FB2", metadata: {}, duplicate: null }),
       ),
       http.delete("/api/uploads/:tempId", ({ params }) => {
@@ -731,7 +731,7 @@ describe("book-edit-form — books", () => {
     let deleteTempCalled = false;
 
     server.use(
-      http.post("/api/upload", () =>
+      http.post("/api/uploads", () =>
         HttpResponse.json({ tempId: "dup1", format: "EPUB", metadata: {}, duplicate: null }),
       ),
       http.delete("/api/uploads/dup1", () => {
@@ -790,7 +790,7 @@ describe("book-edit-form — books", () => {
     it("два файла: «Сохранить» недоступна до последнего, вместе с ним сохраняются оба", async () => {
       const user = userEvent.setup();
       const files = held((n) => HttpResponse.json({ tempId: `t${n}`, format: ["FB2", "PDF"][n], metadata: {}, duplicate: null }));
-      server.use(http.post("/api/upload", files.handler));
+      server.use(http.post("/api/uploads", files.handler));
       const onSave = open();
       expect(save()).toBeEnabled();
 
@@ -811,7 +811,7 @@ describe("book-edit-form — books", () => {
 
     it("файл не загрузился — «Сохранить» снова доступна", async () => {
       vi.spyOn(window, "alert").mockImplementation(() => {});
-      server.use(http.post("/api/upload", () => HttpResponse.error()));
+      server.use(http.post("/api/uploads", () => HttpResponse.error()));
       open();
       await userEvent.upload(bookInput(), new File(["x"], "a.fb2"));
       await waitFor(() => expect(window.alert).toHaveBeenCalled());
@@ -839,7 +839,7 @@ describe("book-edit-form — books", () => {
       const file = held(() => HttpResponse.json({ tempId: "book", format: "FB2", metadata: {}, duplicate: null }));
       const cover = held(() => HttpResponse.json({ ok: true, coverTempId: "cover", tempCoverUrl: "/api/uploads/cover/cover" }));
       server.use(
-        http.post("/api/upload", file.handler),
+        http.post("/api/uploads", file.handler),
         http.post("/api/books/:id/cover", cover.handler),
         http.delete("/api/uploads/:id", ({ params }) => {
           deleted.push(params.id);
@@ -862,7 +862,7 @@ describe("book-edit-form — books", () => {
       const alertSpy = vi.spyOn(window, "alert").mockImplementation(() => {});
       const user = userEvent.setup();
       const file = held(() => HttpResponse.error());
-      server.use(http.post("/api/upload", file.handler));
+      server.use(http.post("/api/uploads", file.handler));
       open();
       await user.upload(bookInput(), new File(["x"], "a.fb2"));
       await waitFor(() => expect(file.release).toHaveLength(1));
@@ -887,7 +887,7 @@ describe("book-edit-form — books", () => {
     const uploads = ["new", "extra"];
     const deleted: unknown[] = [];
     server.use(
-      http.post("/api/upload", () =>
+      http.post("/api/uploads", () =>
         HttpResponse.json({ tempId: uploads.shift(), format: "EPUB", metadata: {}, duplicate: null })),
       http.delete("/api/uploads/:id", ({ params }) => {
         deleted.push(params.id);
@@ -918,7 +918,7 @@ describe("book-edit-form — books", () => {
     const uploads = ["one", "two"];
     const answers: (() => void)[] = [];
     server.use(
-      http.post("/api/upload", async () => {
+      http.post("/api/uploads", async () => {
         const tempId = uploads.shift();
         await new Promise<void>((resolve) => answers.push(resolve));
         return HttpResponse.json({ tempId, format: "FB2", metadata: {}, duplicate: null });
@@ -944,7 +944,7 @@ describe("book-edit-form — books", () => {
     const user = userEvent.setup();
 
     server.use(
-      http.post("/api/upload", () =>
+      http.post("/api/uploads", () =>
         HttpResponse.json({ tempId: "rep1", format: "EPUB", metadata: {}, duplicate: null }),
       ),
     );

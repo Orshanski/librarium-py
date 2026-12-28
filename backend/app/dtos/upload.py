@@ -61,17 +61,21 @@ class CreateBookBody(UploadedFilesBody):
 # ---------------------------------------------------------------------------
 
 
-class UploadParseResponse(BaseModel):
+class UploadedFileResponse(BaseModel):
+    """Response for POST /api/uploads."""
+    model_config = RESPONSE_CONFIG
+
+    temp_id: str
+    format: str
+
+
+class UploadParseResponse(UploadedFileResponse):
     """Response for POST /api/upload.
 
     Wire: {tempId, format, metadata: {title, authors, series, seriesNumber,
     description, language, tags, publisher, pubDate, isbn},
     coverUrl, duplicate: {id, title, authors, coverUrl} | null}.
     """
-    model_config = RESPONSE_CONFIG
-
-    temp_id: str
-    format: str
     cover_url: str | None
     """None — в файле нет обложки."""
     metadata: CreateBookMetadataOut

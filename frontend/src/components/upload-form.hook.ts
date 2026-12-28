@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { deleteTempUpload, createBookFromUpload, type UploadMetadata } from "@/api/endpoints/upload";
+import { deleteTempUpload, createBookFromUpload, uploadNewBook, type UploadMetadata } from "@/api/endpoints/upload";
 import { addFormats } from "@/api/endpoints/books";
 import { errorReason } from "@/api/error-reason";
 import type { BookGroup, ReadyEntry, SaveOutcome, UploadDuplicateAction, UploadEntry } from "./upload-form.types";
@@ -34,7 +34,7 @@ function deleteTemp(file: UploadEntry) {
 }
 
 export function useUploadGroups() {
-  const uploadTemp = useTempUpload();
+  const uploadTemp = useTempUpload(uploadNewBook);
   const [groups, setGroups] = useState<BookGroup[]>([]);
   // Загрузка кончается спустя несколько перерисовок: ей нужен список, какой он на этот момент.
   const latest = useRef(groups);

@@ -4,12 +4,16 @@ import logging
 import os
 import sqlite3
 import zipfile
+from collections.abc import Generator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import cast
 
 from ..book_formats import BOOK_EXTENSIONS, file_extension, format_code, format_names
 from ..dtos.books import BookCreateData, DuplicateHit, DuplicateHitItem
-from ..dtos.upload import CreateBookMetadataIn, CreateBookMetadataOut, UploadParseResponse
+from ..dtos.upload import (
+    CreateBookMetadataIn, CreateBookMetadataOut, UploadedFileResponse, UploadParseResponse,
+)
 from ..exceptions import BadInputError
 from ..logging_utils import safe as safe_log
 from ..series_number import format_series_number
@@ -99,37 +103,10 @@ def _duplicate_item(row: DuplicateHit) -> DuplicateHitItem:
     )
 
 
-async def upload_and_parse(db: sqlite3.Connection, content: bytes, filename: str) -> UploadParseResponse:
-    """Upload temp book file, parse metadata, check duplicates.
-
-    Returns UploadParseResponse ready for JSON serialization.
-    Rollback: cleans up temp artifacts created by this call on failure.
-    """
-    ext = file_extension(filename)
-    temp_id = new_temp_id()
-    filename_hint = filename
-
-    # Self-healing orphan GC: снести старые temp'ы до того как положим свои.
-    cleanup_old_uploads()
-
+@contextmanager
+def _temp_files_removed_on_failure(temp_id: str) -> Generator[None]:
     try:
-        if ext == "zip":
-            content, ext, filename_hint = await asyncio.to_thread(_extract_from_zip, content)
-
-        book_path = await asyncio.to_thread(save_temp_book, temp_id, ext, content)
-
-        # Parse + enrich (in thread pool to avoid blocking event loop)
-        meta = await asyncio.to_thread(parse_book, book_path, ext)
-        meta = await asyncio.to_thread(enrich_metadata, meta, ext, filename_hint, book_path)
-        meta.genres = resolve_genres(db, meta.genres)
-
-        temp_cover_url = None
-        if meta.cover is not None:
-            await asyncio.to_thread(save_temp_cover, temp_id, meta.cover)
-            temp_cover_url = cover_service.temp_cover_url(temp_id)
-        duplicate = _check_duplicate(db, meta.title, meta.authors)
-        response = _build_upload_response(meta, temp_id, ext, temp_cover_url, duplicate)
-
+        yield
     except Exception:
         try:
             delete_temp_files(temp_id)
@@ -137,7 +114,51 @@ async def upload_and_parse(db: sqlite3.Connection, content: bytes, filename: str
             log.warning("Failed to remove temp files %s: %s", str(temp_id), safe_log(e))
         raise
 
-    return response
+
+@dataclass(frozen=True)
+class _ReceivedBook:
+    temp_id: str
+    ext: str
+    filename: str
+    """Имя самой книги, а не архива с ней."""
+    path: str
+    meta: ParsedMetadata
+    """Только то, что записано в файле."""
+
+
+async def _receive_book(content: bytes, filename: str) -> _ReceivedBook:
+    """Присланная книга, вынутая из ZIP, проверенная на целость и записанная во временные файлы."""
+    # Self-healing orphan GC: снести старые temp'ы до того как положим свои.
+    cleanup_old_uploads()
+    ext = file_extension(filename)
+    temp_id = new_temp_id()
+    with _temp_files_removed_on_failure(temp_id):
+        if ext == "zip":
+            content, ext, filename = await asyncio.to_thread(_extract_from_zip, content)
+        path = await asyncio.to_thread(save_temp_book, temp_id, ext, content)
+        meta = await asyncio.to_thread(parse_book, path, ext)
+    return _ReceivedBook(temp_id, ext, filename, path, meta)
+
+
+async def upload_book_file(content: bytes, filename: str) -> UploadedFileResponse:
+    """Файл для книги, сведения о которой уже есть."""
+    book = await _receive_book(content, filename)
+    return UploadedFileResponse(temp_id=book.temp_id, format=format_code(book.ext))
+
+
+async def upload_and_parse(db: sqlite3.Connection, content: bytes, filename: str) -> UploadParseResponse:
+    """Файл новой книги: сведения о ней, обложка и похожая книга из библиотеки."""
+    book = await _receive_book(content, filename)
+    with _temp_files_removed_on_failure(book.temp_id):
+        meta = await asyncio.to_thread(enrich_metadata, book.meta, book.ext, book.filename, book.path)
+        meta.genres = resolve_genres(db, meta.genres)
+
+        temp_cover_url = None
+        if meta.cover is not None:
+            await asyncio.to_thread(save_temp_cover, book.temp_id, meta.cover)
+            temp_cover_url = cover_service.temp_cover_url(book.temp_id)
+        duplicate = _check_duplicate(db, meta.title, meta.authors)
+        return _build_upload_response(meta, book.temp_id, book.ext, temp_cover_url, duplicate)
 
 
 def create_book(

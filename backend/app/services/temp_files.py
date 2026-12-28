@@ -91,7 +91,7 @@ def cleanup_old_uploads() -> int:
     """Удалить все файлы в UPLOADS_DIR старше _GRACE_SECONDS.
 
     Вызывается в начале каждого upload-пути (cover_service.upload_temp,
-    upload_service.upload_and_parse) — self-healing GC, без scheduler/cron.
+    upload_service._receive_book) — self-healing GC, без scheduler/cron.
     Возвращает количество удалённых файлов; логирует только при >0.
 
     Идемпотентна и безопасна при параллельных вызовах: race между scandir и

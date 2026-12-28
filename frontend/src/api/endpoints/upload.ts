@@ -23,9 +23,12 @@ export interface UploadDuplicate {
   coverUrl: string | null;
 }
 
-export interface UploadResponse {
+export interface UploadedFile {
   tempId: string;
   format: string;
+}
+
+export interface UploadResponse extends UploadedFile {
   /** null — в файле нет обложки. */
   coverUrl: string | null;
   metadata: UploadMetadata;
@@ -48,13 +51,18 @@ export interface CreateBookResponse {
   bookId: number;
 }
 
-export function uploadTempFile(
-  file: File,
-  opts: UploadOptions = {},
-): Promise<UploadResponse> {
+export type SendFile<T> = (file: File, opts?: UploadOptions) => Promise<T>;
+
+/** Файл новой книги: в ответе и сведения о ней. */
+export const uploadNewBook: SendFile<UploadResponse> = (file, opts) => sendFile("/api/upload", file, opts);
+
+/** Файл для книги, которая уже есть: сведений сервер не ищет. */
+export const uploadBookFile: SendFile<UploadedFile> = (file, opts) => sendFile("/api/uploads", file, opts);
+
+function sendFile<T>(url: string, file: File, opts: UploadOptions = {}): Promise<T> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
-    xhr.open("POST", "/api/upload");
+    xhr.open("POST", url);
     xhr.withCredentials = true;
     xhr.setRequestHeader("X-Requested-With", "XMLHttpRequest");
 
@@ -68,7 +76,7 @@ export function uploadTempFile(
     xhr.onload = () => {
       if (xhr.status === 200) {
         try {
-          resolve(JSON.parse(xhr.responseText) as UploadResponse);
+          resolve(JSON.parse(xhr.responseText) as T);
         } catch {
           reject(new Error("Invalid response"));
         }

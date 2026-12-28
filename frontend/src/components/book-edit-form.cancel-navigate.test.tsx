@@ -54,7 +54,7 @@ describe("book-edit-form — cancel navigate", () => {
   it("cancel_uploads_delete_failure_still_navigates", async () => {
     const user = userEvent.setup();
     server.use(
-      http.post("/api/upload", () =>
+      http.post("/api/uploads", () =>
         HttpResponse.json({ tempId: "t1", format: "FB2", metadata: {}, duplicate: null }),
       ),
       http.delete("/api/uploads/:tempId", () =>

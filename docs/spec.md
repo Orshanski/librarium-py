@@ -144,14 +144,14 @@ Read-side SQL returns nested objects directly — `authors`/`tags` as JSON array
 | Method | Endpoint | Auth | Description |
 |--------|----------|------|-------------|
 | GET | /api/books | reader | List — query: `sort`, `cursor`, `pageSize`, `authorIds`, `tagIds`, `seriesIds`, `language` (camelCase aliases via `Query(alias=...)`) |
-| GET | /api/books/{id} | reader | Detail (metadata, files, identifiers) |
+| GET | /api/books/{id} | reader | Detail (metadata, files, identifiers, `isbn`) |
 | PUT | /api/books/{id} | admin | Update metadata + manage formats (`addFormats`/`deleteFormats`/`coverTempId` in body) |
 | DELETE | /api/books/{id} | admin | Delete book + files |
 | GET | /api/books/{id}/similar | reader | Litres-backed similar books |
 | GET | /api/books/{id}/download | reader | Download file (`format` query) |
 
 There are two entry points for adding a format, by flow:
-- **Edit form (existing book)** — `PUT /api/books/{id}` with `addFormats` (temp ids) / `deleteFormats` / `coverTempId` in body. Unified body covers metadata edit + format edit + cover replace (see `book-format-staging-design` epic).
+- **Edit form (existing book)** — file through `POST /api/uploads`, then `PUT /api/books/{id}` with `addFormats` (temp ids) / `deleteFormats` / `coverTempId` in body. Unified body covers metadata edit + format edit + cover replace (see `book-format-staging-design` epic).
 - **Upload duplicate-action** — `POST /api/books/{id}/add-format` from the upload flow when the user picks "Add format" on a duplicate-detected upload (no metadata changes, only attaches new files from temp storage; a book without a cover gets the one from `coverTempId`).
 
 Cover replace goes through `POST /api/books/{id}/cover`, which returns `coverTempId`, and `PUT /api/books/{id}` with that `coverTempId`. An abandoned temp cover, like any temp file, is removed by `DELETE /api/uploads/{temp_id}`. There are no `/files` endpoints.
@@ -222,7 +222,8 @@ Authors, series, and tags are library-scoped metadata directories, not only proj
 | Method | Endpoint | Auth | Description |
 |--------|----------|------|-------------|
 | GET | /api/search?q= | yes | Fuzzy search (rapidfuzz, see «Catalog search» under Backend Structure). Returns `{books, authors, series}`; `limit` (1-100, default 50) caps books, authors/series capped at 10 hardcoded. Empty/whitespace `q` → empty result |
-| POST | /api/upload | admin | Upload book file (FB2/EPUB/PDF/ZIP) → parse metadata → temp storage |
+| POST | /api/upload | admin | Upload book file (FB2/EPUB/PDF/ZIP) → temp storage → metadata (PDF — by LLM), cover, possible duplicate |
+| POST | /api/uploads | admin | Upload a file for an existing book (edit form): same checks and temp storage as `/api/upload`, returns only `{tempId, format}`; no metadata lookup, no cover |
 | POST | /api/books/create | admin | Create book from temp uploads: `tempIds`, `coverTempId`, edited `metadata` |
 | POST | /api/books/{id}/add-format | admin | Add formats to existing book from temp uploads (`tempIds`, `coverTempId`) → `{added, skipped}`; skipped — formats the book already has |
 | DELETE | /api/uploads/{temp_id} | admin | Remove temp files (book or cover) |

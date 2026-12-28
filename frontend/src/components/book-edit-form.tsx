@@ -6,7 +6,7 @@ import { BookEditFormProps, MetadataPayload, NamedOption, TagOption } from "./bo
 import type { ListOrigin } from "./breadcrumb-origin";
 import { fetchCoverProxy } from "../api/endpoints/metadata";
 import { uploadCover, type CoverUploadResponse } from "../api/endpoints/covers";
-import { deleteTempUpload } from "@/api/endpoints/upload";
+import { deleteTempUpload, uploadBookFile } from "@/api/endpoints/upload";
 import { failureText } from "@/api/error-reason";
 import { useTempUpload } from "@/hooks/useTempUpload";
 import { formatSize } from "@/utils/format-size";
@@ -19,7 +19,7 @@ function splitCsv(s: string | null | undefined): string[] {
 
 export default function BookEditForm({ book, formats: initialFormats, isbn: initialIsbn, options, onSave, editOrigin }: Readonly<BookEditFormProps>) {
   const navigate = useNavigate();
-  const uploadTemp = useTempUpload();
+  const uploadTemp = useTempUpload(uploadBookFile);
   const [title, setTitle] = useState(book.title);
   const [authors, setAuthors] = useState<string[]>(() => book.authors.map((a) => a.name));
   const [authorSearch, setAuthorSearch] = useState("");
