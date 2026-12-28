@@ -10,10 +10,13 @@ FAILED=0
 # В requirements.txt только нижние пороги: проверяются самые свежие версии, те же, что
 # встанут при выкладке. Обновлять здесь нечего.
 PIP_AUDIT="$REPO/backend/venv/bin/pip-audit"
+# CVE-2026-137940 (Pillow): падение при целочисленном делении в ImageMath, сервер ImageMath
+# не вызывает. На 29.12.2026 исправленной версии нет; выйдет — убрать исключение.
+IGNORED=(--ignore-vuln CVE-2026-137940)
 if [ ! -x "$PIP_AUDIT" ]; then
     echo "❌ Нет pip-audit, зависимости сервера не проверены. Поставить: requirements-dev.txt" >&2
     FAILED=1
-elif ! "$PIP_AUDIT" -r "$REPO/backend/requirements.txt"; then
+elif ! "$PIP_AUDIT" -r "$REPO/backend/requirements.txt" "${IGNORED[@]}"; then
     echo "❌ Зависимости сервера не прошли проверку." >&2
     FAILED=1
 fi
