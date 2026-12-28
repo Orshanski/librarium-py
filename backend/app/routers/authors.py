@@ -35,4 +35,5 @@ register_entity_crud(
     logger=log,
     entity_label="author",
     detail_response_model=AuthorDetailResponse,
+    register_delete_empty=True,
 )

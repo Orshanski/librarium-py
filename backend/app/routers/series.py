@@ -37,4 +37,5 @@ register_entity_crud(
     logger=log,
     entity_label="series",
     detail_response_model=SeriesDetailResponse,
+    register_delete_empty=True,
 )

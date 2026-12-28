@@ -1,5 +1,5 @@
 """Entity (authors, series, tags) request DTOs and Response DTOs."""
-from typing import TypedDict
+from typing import Annotated, TypedDict
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -26,6 +26,11 @@ class RenameBody(BaseModel):
 class MergeBody(BaseModel):
     model_config = BODY_CONFIG
     source_id: int = Field(..., ge=1)
+
+
+class DeleteEmptyBody(BaseModel):
+    model_config = BODY_CONFIG
+    ids: list[Annotated[int, Field(ge=1)]] = Field(..., min_length=1)
 
 
 # ---------------------------------------------------------------------------

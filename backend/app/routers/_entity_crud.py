@@ -6,6 +6,7 @@ caller-provided APIRouter:
     PUT    /{entity_id}
     POST   /{entity_id}/merge
     DELETE /{entity_id}
+plus POST /delete-empty when `register_delete_empty=True`.
 
 Plain function, not a decorator / not a metaclass / not a class-returning factory.
 Callers own the router instance (prefix, tags, list endpoint). `list_*` is not
@@ -32,9 +33,10 @@ from fastapi import APIRouter, Depends
 from ..auth import CurrentUser, get_current_user, require_admin
 from ..database import db_session
 from ..dtos import OkResponse
-from ..dtos.entities import RenameBody, MergeBody
+from ..dtos.entities import DeleteEmptyBody, MergeBody, RenameBody
 from ..events import EventScope, publish_domain_event_after_commit
 from ..logging_utils import safe as safe_log
+from ..services.delete_empty import delete_empty
 
 
 def _entity_id_payload_key(entity_label: str) -> str:
@@ -49,6 +51,7 @@ def register_entity_crud(
     entity_label: str,
     detail_response_model: type[Any] | None = None,
     register_get: bool = True,
+    register_delete_empty: bool = False,
 ) -> None:
     """Register up to 4 shared CRUD endpoints on ``router`` (3 when ``register_get=False``).
 
@@ -81,6 +84,8 @@ def register_entity_crud(
         ``get_<entity_label>_name`` is still required (re-read for *Renamed
         payload). Used by tags router which has a custom filtered GET. Default
         True preserves existing authors/series behavior.
+      - ``register_delete_empty``: POST /delete-empty; only authors and series
+        have it.
     """
     rename_fn = getattr(service, f"rename_{entity_label}")
     # authors → merge_authors (plural); series → merge_series (singular == plural).
@@ -158,13 +163,7 @@ def register_entity_crud(
         )
         return OkResponse()
 
-    @router.delete("/{entity_id}", response_model=OkResponse)
-    def delete_entity(
-        entity_id: int,
-        user: Annotated[CurrentUser, Depends(require_admin)],
-        db: Annotated[sqlite3.Connection, Depends(db_session)],
-    ):
-        delete_fn(db, entity_id)
+    def announce_deleted(db: sqlite3.Connection, entity_id: int, user: CurrentUser) -> None:
         publish_domain_event_after_commit(
             db,
             scope=EventScope(kind="library"),
@@ -175,4 +174,25 @@ def register_entity_crud(
             "Deleted %s=%d by user_id=%s",
             str(entity_label), int(entity_id), str(user.user_id),
         )
+
+    @router.delete("/{entity_id}", response_model=OkResponse)
+    def delete_entity(
+        entity_id: int,
+        user: Annotated[CurrentUser, Depends(require_admin)],
+        db: Annotated[sqlite3.Connection, Depends(db_session)],
+    ):
+        delete_fn(db, entity_id)
+        announce_deleted(db, entity_id, user)
         return OkResponse()
+
+    if register_delete_empty:
+        @router.post("/delete-empty", response_model=OkResponse)
+        def delete_empty_entities(
+            body: DeleteEmptyBody,
+            user: Annotated[CurrentUser, Depends(require_admin)],
+            # scope="function": запись в базу — до ответа, иначе об отказе записи человек не узнает.
+            db: Annotated[sqlite3.Connection, Depends(db_session, scope="function")],
+        ):
+            for entity_id in delete_empty(db, body.ids, delete_fn):
+                announce_deleted(db, entity_id, user)
+            return OkResponse()
