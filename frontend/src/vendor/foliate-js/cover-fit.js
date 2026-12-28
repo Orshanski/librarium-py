@@ -1,3 +1,5 @@
+import { naturalSize } from './image-size.js'
+
 // Cover-page image fit: scale the cover into the page column, width-driven, capped by
 // the page content height, centered vertically. Pure (no DOM) so it is unit-tested with
 // numbers — jsdom does not compute layout. See applyCoverFit below for the DOM glue.
@@ -19,6 +21,8 @@ export const computeCoverFit = ({ columnWidth, height, maxImageHeight, imgWidth,
     return { width: Math.round(targetW), height: Math.round(targetH), marginTop }
 }
 
+const findCoverImage = doc => doc.querySelector('.cover-page img') ?? doc.querySelector('img')
+
 // Find the cover image in a cover document and size it via computeCoverFit. Works for
 // FB2 / synthetic-EPUB (`.cover-page img`) and native-EPUB (publisher's doc — fall back to
 // the first <img>; a native cover may be SVG-wrapped or text-only, then there is no <img>
@@ -31,13 +35,12 @@ export const computeCoverFit = ({ columnWidth, height, maxImageHeight, imgWidth,
 // to fix there, not this scaler's. (Decision: Alexey 2026-05-30 — responsibility principle.)
 export const applyCoverFit = (doc, layout, pageStyles) => {
     if (!doc?.body || !layout) return
-    const img = doc.querySelector('.cover-page img') ?? doc.querySelector('img')
-    if (!img) return
-    const imgWidth = img.naturalWidth || Number(img.getAttribute('width')) || 0
-    const imgHeight = img.naturalHeight || Number(img.getAttribute('height')) || 0
+    const img = findCoverImage(doc)
+    const size = img && naturalSize(img)
+    if (!size) return
     const fit = computeCoverFit({
         columnWidth: layout.columnWidth, height: layout.height, maxImageHeight: layout.maxImageHeight,
-        imgWidth, imgHeight,
+        imgWidth: size.width, imgHeight: size.height,
     })
     if (!fit) return
     pageStyles.set(img, {
@@ -45,6 +48,13 @@ export const applyCoverFit = (doc, layout, pageStyles) => {
         'height': `${fit.height}px`,
         'margin-top': `${fit.marginTop}px`,
     }, '')
+}
+
+/** In the scrolled flow the cover stands in the text like any picture, in the middle of the column. */
+export const centerCover = (doc, pageStyles) => {
+    if (!doc?.body) return
+    const cover = findCoverImage(doc) ?? doc.querySelector('svg')
+    if (cover) pageStyles.set(cover, { 'display': 'block', 'margin-inline': 'auto' })
 }
 
 // A spread shows the cover on its right page, after a blank left one.

@@ -1,7 +1,7 @@
 {
   "name": "librarium-frontend",
   "private": true,
-  "buildVersion": 2,
+  "buildVersion": 3,
   "type": "module",
   "scripts": {
     "dev": "vite",
