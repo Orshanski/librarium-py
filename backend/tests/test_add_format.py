@@ -18,9 +18,9 @@ def test_add_format_happy_path(admin_client):
     temp_id = data["tempId"]
 
     # Add format to book 1 (имеет FB2)
-    resp = admin_client.post("/api/books/1/add-format", json={"tempId": temp_id})
+    resp = admin_client.post("/api/books/1/add-format", json={"tempIds": [temp_id]})
     result = assert_ok(resp)
-    assert result["format"] == "EPUB"
+    assert result["added"] == ["EPUB"]
 
     # Проверить в БД
     test_data = os.environ["DATA_DIR"]
@@ -44,7 +44,7 @@ def test_add_format_duplicate_rejected(admin_client):
     temp_id = data["tempId"]
 
     # Книга 1 уже имеет FB2
-    resp = admin_client.post("/api/books/1/add-format", json={"tempId": temp_id})
+    resp = admin_client.post("/api/books/1/add-format", json={"tempIds": [temp_id]})
     assert_error(resp, 409)
 
 
@@ -55,12 +55,12 @@ def test_add_format_nonexistent_book(admin_client):
     data = assert_ok(upload)
     temp_id = data["tempId"]
 
-    resp = admin_client.post("/api/books/999/add-format", json={"tempId": temp_id})
+    resp = admin_client.post("/api/books/999/add-format", json={"tempIds": [temp_id]})
     assert_error(resp, 404)
 
 
-def test_add_format_rollback_on_move_failure(client):
-    """При ошибке shutil.move — БД не меняется, сиротских файлов нет."""
+def test_add_format_rollback_on_copy_failure(client):
+    """При ошибке копирования — БД не меняется, сиротских файлов нет."""
     client.post("/api/auth/login", json={"username": "admin", "password": "admin123"})
 
     with open(FIXTURES / "minimal.epub", "rb") as f:
@@ -72,8 +72,8 @@ def test_add_format_rollback_on_move_failure(client):
     no_raise = TestClient(app, raise_server_exceptions=False, cookies=client.cookies)
     no_raise.headers.update({"X-Requested-With": "XMLHttpRequest"})
 
-    with patch("app.fs_utils.shutil.move", side_effect=OSError("disk full")):
-        resp = no_raise.post("/api/books/1/add-format", json={"tempId": temp_id})
+    with patch("app.fs_utils.shutil.copyfile", side_effect=OSError("disk full")):
+        resp = no_raise.post("/api/books/1/add-format", json={"tempIds": [temp_id]})
     assert_error(resp, 500)
 
     # Сиротский файл не должен остаться

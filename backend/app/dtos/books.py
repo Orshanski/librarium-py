@@ -145,6 +145,7 @@ class DuplicateHit(TypedDict):
     """Строка из `find_duplicates_by_title` — субмножество колонок книги для upload-dedup UI."""
     id: int
     title: str
+    updated_at: str
     authors: list[AuthorRef]
 
 
@@ -178,6 +179,8 @@ class DuplicateHitItem(BaseModel):
     id: int
     title: str
     authors: list[AuthorRef]
+    cover_url: str | None
+    """None — у книги нет обложки."""
 
 
 class BookDetailResponse(BaseModel):

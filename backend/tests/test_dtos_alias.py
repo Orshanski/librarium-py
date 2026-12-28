@@ -57,9 +57,9 @@ def test_book_identifier_item_serialises_camel():
 
 
 def test_duplicate_hit_item_serialises_camel():
-    item = DuplicateHitItem(id=1, title="X", authors=[AuthorRef(id=1, name="A")])
+    item = DuplicateHitItem(id=1, title="X", authors=[AuthorRef(id=1, name="A")], cover_url="/c")
     wire = item.model_dump(by_alias=True)
-    assert wire == {"id": 1, "title": "X", "authors": [{"id": 1, "name": "A"}]}
+    assert wire == {"id": 1, "title": "X", "authors": [{"id": 1, "name": "A"}], "coverUrl": "/c"}
 
 
 def test_shelf_summary_serialises_camel():

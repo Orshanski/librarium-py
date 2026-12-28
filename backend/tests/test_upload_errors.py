@@ -54,9 +54,9 @@ def test_create_book_empty_title_is_400(admin_client):
     temp_id = upload.json()["tempId"]
     resp = admin_client.post(
         "/api/books/create",
-        json={"tempId": temp_id, "metadata": {"title": "", "authors": "A"}},
+        json={"tempIds": [temp_id], "metadata": {"title": "", "authors": "A"}},
     )
-    assert_error(resp, 400, message_matches="title required")
+    assert_error(resp, 400, message_matches="нет названия")
 
 
 def test_upload_zip_multiple_books_is_400(admin_client):

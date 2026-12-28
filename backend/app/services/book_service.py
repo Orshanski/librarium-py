@@ -71,6 +71,13 @@ def _library_event_payload_parts(response: BookDetailResponse) -> tuple[dict[str
     return book, detail
 
 
+def library_event_snapshot(
+    db: sqlite3.Connection, book_id: int, user_id: int,
+) -> tuple[dict[str, object], dict[str, object]]:
+    """Книга и её деталь, какими их несёт библиотечное событие."""
+    return _library_event_payload_parts(get_book(db, book_id, user_id))
+
+
 def _current_isbn(detail: BookDetailResponse) -> str | None:
     for identifier in detail.identifiers:
         if identifier.type == "isbn":

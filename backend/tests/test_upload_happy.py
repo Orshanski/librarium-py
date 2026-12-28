@@ -108,21 +108,21 @@ def test_upload_duplicate_detection(admin_client):
     assert data["duplicate"]["title"] == "Minimal Test Book"
 
 
-def test_upload_no_cover_returns_null_cover_url(admin_client):
+def test_upload_without_cover(admin_client):
     with open(FIXTURES / "no-cover.fb2", "rb") as f:
         resp = admin_client.post("/api/upload",
                                  files={"file": ("no-cover.fb2", f, "application/octet-stream")})
     data = assert_ok(resp)
-    assert data["metadata"]["coverUrl"] is None
+    assert data["hasCover"] is False
 
 
-def test_upload_with_cover_returns_cover_url(admin_client):
+def test_upload_with_cover(admin_client):
     with open(FIXTURES / "with-cover.fb2", "rb") as f:
         resp = admin_client.post("/api/upload",
                                  files={"file": ("with-cover.fb2", f, "application/octet-stream")})
     data = assert_ok(resp)
-    assert data["metadata"]["coverUrl"] is not None
-    assert data["metadata"]["coverUrl"].startswith("/api/uploads/cover/")
+    assert data["hasCover"] is True
+    assert admin_client.get(f"/api/uploads/cover/{data['tempId']}").status_code == 200
 
 
 class TestBuildUploadResponseSeriesNumber:
@@ -145,7 +145,7 @@ class TestBuildUploadResponseSeriesNumber:
             cover_data=None,
             cover_ext=None,
         )
-        resp = _build_upload_response(meta, temp_id="t1", ext="fb2", cover_url=None, duplicate=None)
+        resp = _build_upload_response(meta, temp_id="t1", ext="fb2", has_cover=False, duplicate=None)
         return resp.metadata.series_number
 
     def test_none(self):

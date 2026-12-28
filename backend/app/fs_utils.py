@@ -67,6 +67,18 @@ def move_with_rollback(src: str, dst: str) -> Iterator[str]:
 
 
 @contextmanager
+def copy_with_rollback(src: str, dst: str) -> Iterator[str]:
+    """Скопировать файл src → dst. При exception удалить dst; src остаётся в любом случае."""
+    try:
+        shutil.copyfile(src, dst)
+        yield dst
+    except Exception:
+        if os.path.exists(dst):
+            os.remove(dst)
+        raise
+
+
+@contextmanager
 def write_with_rollback(path: str, content: bytes) -> Iterator[str]:
     """Записать content в path. При exception удалить path."""
     with open(path, "wb") as f:

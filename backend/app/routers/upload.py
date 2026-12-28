@@ -8,13 +8,16 @@ from ..auth import CurrentUser, require_admin
 from ..config import MAX_BOOK_SIZE
 from ..database import db_session
 from ..dtos import OkResponse
-from ..dtos.upload import AddFormatResponse, CreateBookBody, CreateBookResponse, AddFormatBody, UploadParseResponse
+from ..dtos.upload import (
+    AddFormatResponse, CreateBookBody, CreateBookResponse, UploadedFilesBody, UploadParseResponse,
+)
 from ..events import EventScope, publish_domain_event_after_commit
 from ..exceptions import BadInputError
 from ..logging_utils import safe as safe_log
+from ..services import book_service
 from ..services.temp_cleanup import cleanup_temp_session
 from ..services.upload_service import (
-    upload_and_parse, create_book, add_format, BOOK_EXTENSIONS,
+    upload_and_parse, create_book, add_formats, BOOK_EXTENSIONS,
 )
 from ._validators import TempIdStr
 
@@ -67,7 +70,7 @@ def create_book_from_upload(
     user: Annotated[CurrentUser, Depends(require_admin)],
     db: Annotated[sqlite3.Connection, Depends(db_session)],
 ):
-    book_id = create_book(db, body.temp_id, body.metadata)
+    book_id = create_book(db, body.temp_ids, body.cover_temp_id, body.metadata)
     publish_domain_event_after_commit(
         db,
         scope=EventScope(kind="library"),
@@ -81,19 +84,24 @@ def create_book_from_upload(
 @router.post("/api/books/{book_id}/add-format", response_model=AddFormatResponse)
 def add_format_endpoint(
     book_id: int,
-    body: AddFormatBody,
+    body: UploadedFilesBody,
     user: Annotated[CurrentUser, Depends(require_admin)],
     db: Annotated[sqlite3.Connection, Depends(db_session)],
 ):
-    fmt = add_format(db, book_id, body.temp_id)
+    result = add_formats(db, book_id, body.temp_ids, body.cover_temp_id)
+    payload: dict[str, object] = {"book": {"id": book_id}, "changedFields": ["files"]}
+    if result.cover_added:
+        # У обложки новый адрес: списки берут его из события.
+        book, detail = book_service.library_event_snapshot(db, book_id, user.user_id)
+        payload = {"book": book, "changedFields": ["files", "coverPath"], "detail": detail}
     publish_domain_event_after_commit(
         db,
         scope=EventScope(kind="library"),
         event_type="bookUpdated",
-        payload={"book": {"id": book_id}, "changedFields": ["files"]},
+        payload=payload,
     )
     log.info(
-        "Added format=%s book=%d by user_id=%s",
-        safe_log(str(fmt)), int(book_id), str(user.user_id),
+        "Added formats=%s book=%d by user_id=%s",
+        safe_log(",".join(result.added)), int(book_id), str(user.user_id),
     )
-    return AddFormatResponse(format=fmt)
+    return AddFormatResponse(added=result.added, skipped=result.skipped)

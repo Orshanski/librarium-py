@@ -5,25 +5,26 @@ import sqlite3
 import uuid
 import zipfile
 from contextlib import ExitStack
+from dataclasses import dataclass
 from pathlib import Path
-from typing import cast
 
-from ..config import UPLOADS_DIR, db_path_for
+from ..config import LIBRARY_DIR, UPLOADS_DIR
+from ..database import add_after_commit_hook
 from ..dtos.books import BookCreateData, DuplicateHit, DuplicateHitItem
 from ..dtos.upload import CreateBookMetadataIn, CreateBookMetadataOut, UploadParseResponse
-from ..exceptions import BadInputError
-from ..fs_utils import move_with_rollback
+from ..exceptions import BadInputError, ConflictError, NotFoundError
+from ..fs_utils import copy_with_rollback
 from ..logging_utils import safe as safe_log
 from ..zip_utils import safe_zip_read
 from ..parsers import parse_book, ParsedMetadata
 from ..enrichers import enrich_metadata, resolve_genres
 from ..dal.books import (
-    create_book as dal_create_book, update_cover_path, add_book_identifier,
-    find_duplicates_by_title,
+    create_book as dal_create_book, add_book_identifier, book_exists,
+    find_duplicates_by_title, get_book_files,
 )
-from .book_file_writer import (
-    book_dir_and_dst, prepare_book_format_path, register_and_linearize,
-)
+from . import cover_service
+from .book_file_writer import prepare_book_format_path, register_and_linearize
+from .book_item_builder import cover_url
 from .entity_resolver import resolve_authors, resolve_tags, resolve_series
 from .temp_cleanup import (
     cleanup_old_uploads, cleanup_temp_session, find_temp_covers, find_temp_file,
@@ -87,14 +88,14 @@ async def _save_temp_book(content: bytes, temp_id: str, ext: str, temp_artifacts
 
 async def _save_cover_if_present(
     meta: ParsedMetadata, temp_id: str, temp_artifacts: list[str]
-) -> str | None:
-    """Write cover bytes to a temp file if present. Returns cover URL or None."""
+) -> bool:
+    """Write cover bytes to a temp file if present. Returns whether there is a cover."""
     if not (meta.cover_data and meta.cover_ext):
-        return None
+        return False
     cover_path = _temp_cover_path(temp_id, meta.cover_ext)
     await asyncio.to_thread(Path(cover_path).write_bytes, meta.cover_data)
     temp_artifacts.append(cover_path)
-    return f"/api/uploads/cover/{temp_id}"
+    return True
 
 
 def _cleanup_temp_artifacts(temp_artifacts: list[str]) -> None:
@@ -114,7 +115,7 @@ def _build_upload_response(
     meta: ParsedMetadata,
     temp_id: str,
     ext: str,
-    cover_url: str | None,
+    has_cover: bool,
     duplicate: DuplicateHit | None,
 ) -> UploadParseResponse:
     """Assemble UploadParseResponse from parsed metadata and upload context."""
@@ -125,6 +126,7 @@ def _build_upload_response(
     return UploadParseResponse(
         temp_id=temp_id,
         format=ext.upper(),
+        has_cover=has_cover,
         metadata=CreateBookMetadataOut(
             title=meta.title,
             authors=", ".join(meta.authors),
@@ -136,9 +138,17 @@ def _build_upload_response(
             publisher=meta.publisher or "",
             pub_date=meta.pub_date or "",
             isbn=meta.isbn or "",
-            cover_url=cover_url,
         ),
-        duplicate=cast(DuplicateHitItem | None, duplicate),
+        duplicate=_duplicate_item(duplicate) if duplicate else None,
+    )
+
+
+def _duplicate_item(row: DuplicateHit) -> DuplicateHitItem:
+    return DuplicateHitItem(
+        id=row["id"],
+        title=row["title"],
+        authors=row["authors"],
+        cover_url=cover_url(row["id"], row["updated_at"]) if cover_service.has_cover(row["id"]) else None,
     )
 
 
@@ -168,9 +178,9 @@ async def upload_and_parse(db: sqlite3.Connection, content: bytes, filename: str
         meta = await asyncio.to_thread(enrich_metadata, meta, ext, filename_hint, book_path)
         meta.genres = resolve_genres(db, meta.genres)
 
-        cover_url = await _save_cover_if_present(meta, temp_id, temp_artifacts)
+        has_cover = await _save_cover_if_present(meta, temp_id, temp_artifacts)
         duplicate = _check_duplicate(db, meta.title, meta.authors)
-        response = _build_upload_response(meta, temp_id, ext, cover_url, duplicate)
+        response = _build_upload_response(meta, temp_id, ext, has_cover, duplicate)
 
     except BadInputError:
         # Domain validation error from _extract_from_zip — middleware → 400.
@@ -182,22 +192,59 @@ async def upload_and_parse(db: sqlite3.Connection, content: bytes, filename: str
     return response
 
 
-def create_book(db: sqlite3.Connection, temp_id: str, metadata: CreateBookMetadataIn) -> int:
-    """Create book from uploaded temp file.
+def _kept(temp_file: str | None) -> str:
+    if not temp_file:
+        raise BadInputError("Файл больше не хранится на сервере, загрузите книгу заново")
+    return temp_file
+
+
+def _temp_books(temp_ids: list[str]) -> list[str]:
+    return [_kept(find_temp_file(temp_id)) for temp_id in temp_ids]
+
+
+def _temp_cover(temp_id: str) -> str:
+    return _kept(next(iter(find_temp_covers(temp_id)), None))
+
+
+def _format_of(temp_file: str) -> str:
+    return temp_file.rsplit(".", 1)[-1].upper()
+
+
+def _place_files(
+    db: sqlite3.Connection, book_id: int, temp_files: list[str], temp_cover: str | None, stack: ExitStack,
+) -> None:
+    """Скопировать файлы и обложку в книгу; откат копий — на `stack`. Временные файлы нужны для повтора."""
+    for temp_file in temp_files:
+        fmt = _format_of(temp_file)
+        dst = prepare_book_format_path(db, book_id, fmt, fmt.lower())
+        stack.enter_context(copy_with_rollback(str(UPLOADS_DIR / temp_file), dst))
+        register_and_linearize(db, book_id, dst, fmt.lower())
+    if temp_cover:
+        stack.enter_context(cover_service.first_cover(db, book_id, temp_cover))
+
+
+def _forget_temp_after_commit(db: sqlite3.Connection, temp_ids: list[str]) -> None:
+    def forget() -> None:
+        for temp_id in temp_ids:
+            cleanup_temp_session(temp_id)
+
+    if not add_after_commit_hook(db, forget):
+        forget()
+
+
+def create_book(
+    db: sqlite3.Connection, temp_ids: list[str], cover_temp_id: str | None, metadata: CreateBookMetadataIn,
+) -> int:
+    """Create book from uploaded temp files: все файлы, обложка и сведения или ничего.
 
     Returns book_id.
-    Rollback: multi-file moves unwound via ExitStack — on exception inside the
-    with-block both the book file and the optional cover roll back automatically.
     """
     title = metadata.title.strip()
     if not title:
-        raise BadInputError("Title required")
+        raise BadInputError("У книги нет названия")
 
-    temp_file = find_temp_file(temp_id)
-    if not temp_file:
-        raise BadInputError("Temp file not found")
-
-    ext = temp_file.rsplit(".", 1)[-1]
+    temp_files = _temp_books(temp_ids)
+    temp_cover = _temp_cover(cover_temp_id) if cover_temp_id else None
 
     series_number = None
     if metadata.series_number:
@@ -223,56 +270,53 @@ def create_book(db: sqlite3.Connection, temp_id: str, metadata: CreateBookMetada
     }
     book_id = dal_create_book(db, create_data)
 
-    book_dir, book_dst = book_dir_and_dst(book_id, ext)
-    src = str(UPLOADS_DIR / temp_file)
-
+    book_dir = LIBRARY_DIR / str(book_id)
     try:
         with ExitStack() as stack:
-            stack.enter_context(move_with_rollback(src, book_dst))
-            register_and_linearize(db, book_id, book_dst, ext)
-
-            cover_files = find_temp_covers(temp_id)
-            if cover_files:
-                cover_src = str(UPLOADS_DIR / cover_files[0])
-                cover_ext = cover_src.rsplit(".", 1)[-1]
-                cover_dst = os.path.join(book_dir, f"cover.{cover_ext}")
-                stack.enter_context(move_with_rollback(cover_src, cover_dst))
-                update_cover_path(db, book_id, db_path_for(book_id, f"cover.{cover_ext}"))
-
+            _place_files(db, book_id, temp_files, temp_cover, stack)
             if metadata.isbn:
                 add_book_identifier(db, book_id, "isbn", metadata.isbn)
     except Exception:
-        # ExitStack rolled back the moves → book_dir is empty. Remove it, otherwise
+        # ExitStack rolled back the copies → book_dir is empty. Remove it, otherwise
         # library/ accumulates orphan dirs from failed create_book attempts: DAL
         # rollback releases the book_id for the next create, but the empty dir
         # stays around forever.
-        if os.path.isdir(book_dir) and not os.listdir(book_dir):
-            os.rmdir(book_dir)
+        if book_dir.is_dir() and not any(book_dir.iterdir()):
+            book_dir.rmdir()
         raise
 
+    _forget_temp_after_commit(db, temp_ids)
     return book_id
 
 
-def add_format(db: sqlite3.Connection, book_id: int, temp_id: str) -> str:
-    """Add a format to an existing book from uploaded temp file.
+@dataclass(frozen=True)
+class AddedFormats:
+    added: list[str]
+    skipped: list[str]
+    """Форматы, которые у книги уже были."""
+    cover_added: bool
 
-    Returns format string (e.g. "PDF").
-    Rollback: move_with_rollback removes dst on exception inside the with-block.
-    """
-    temp_file = find_temp_file(temp_id)
-    if not temp_file:
-        raise BadInputError("Temp file not found")
 
-    ext = temp_file.rsplit(".", 1)[-1]
-    fmt = ext.upper()
-    dst = prepare_book_format_path(db, book_id, fmt, ext)
-    src = str(UPLOADS_DIR / temp_file)
+def add_formats(
+    db: sqlite3.Connection, book_id: int, temp_ids: list[str], cover_temp_id: str | None,
+) -> AddedFormats:
+    """Добавить книге файлы форматов, которых у неё нет; обложка `cover_temp_id` достаётся только книге без обложки."""
+    if not book_exists(db, book_id):
+        raise NotFoundError("Этой книги больше нет в библиотеке")
+    temp_files = _temp_books(temp_ids)
+    existing = {f["format"] for f in get_book_files(db, book_id)}
+    new_files = [f for f in temp_files if _format_of(f) not in existing]
+    skipped = [_format_of(f) for f in temp_files if _format_of(f) in existing]
+    if not new_files:
+        label = "Формат" if len(skipped) == 1 else "Форматы"
+        raise ConflictError(f"{label} {', '.join(skipped)} уже есть")
 
-    with move_with_rollback(src, dst):
-        register_and_linearize(db, book_id, dst, ext)
+    temp_cover = _temp_cover(cover_temp_id) if cover_temp_id and not cover_service.has_cover(book_id) else None
+    with ExitStack() as stack:
+        _place_files(db, book_id, new_files, temp_cover, stack)
 
-    cleanup_temp_session(temp_id)
-    return fmt
+    _forget_temp_after_commit(db, temp_ids)
+    return AddedFormats([_format_of(f) for f in new_files], skipped, cover_added=temp_cover is not None)
 
 
 def _check_duplicate(db: sqlite3.Connection, title: str, authors: list[str]) -> DuplicateHit | None:

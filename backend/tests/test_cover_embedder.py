@@ -338,7 +338,7 @@ class TestCoverCommitIntegration:
             )
         assert upload.status_code == 200
         resp = admin_client.post(
-            f"/api/books/{book_id}/add-format", json={"tempId": upload.json()["tempId"]}
+            f"/api/books/{book_id}/add-format", json={"tempIds": [upload.json()["tempId"]]}
         )
         assert resp.status_code == 200
 

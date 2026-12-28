@@ -19,6 +19,10 @@ from typing import Any
 from ..dtos.book_card import BookCardItem, BookDetailItem
 
 
+def cover_url(book_id: int, updated_at: str) -> str:
+    return f"/api/covers/{book_id}?t={updated_at}"
+
+
 def row_to_book_card_item(row: Mapping[str, Any]) -> BookCardItem:
     """Maps a DAL row (snake_case) into BookCardItem.
 
@@ -37,7 +41,7 @@ def row_to_book_card_item(row: Mapping[str, Any]) -> BookCardItem:
         authors=row.get("authors") or [],
         series=row.get("series"),
         series_number=row.get("series_number"),
-        cover_path=f"/api/covers/{book_id}?t={updated_at}",
+        cover_path=cover_url(book_id, updated_at),
         rating=row.get("rating"),
         is_read=bool(is_read_raw) if is_read_raw is not None else False,
         tags=row.get("tags") or [],
@@ -68,7 +72,7 @@ def row_to_book_detail_item(row: Mapping[str, Any], *, has_recap: bool) -> BookD
         authors=row.get("authors") or [],
         series=row.get("series"),
         series_number=row.get("series_number"),
-        cover_path=f"/api/covers/{book_id}?t={updated_at}",
+        cover_path=cover_url(book_id, updated_at),
         rating=row.get("rating"),
         is_read=bool(is_read_raw) if is_read_raw is not None else False,
         sort_title=row.get("sort_title"),

@@ -4,6 +4,8 @@ import logging
 import os
 import sqlite3
 import zipfile
+from collections.abc import Generator
+from contextlib import contextmanager
 
 from lxml import etree  # pyright: ignore[reportAttributeAccessIssue]  # lxml stubs miss etree
 from PIL import Image
@@ -13,7 +15,7 @@ from ..cover_embedder import embed_cover
 from ..dal import books as books_dal
 from ..dal.books import update_cover_path
 from ..exceptions import BadInputError, NotFoundError
-from ..fs_utils import assert_within, move_with_rollback, safe_extension
+from ..fs_utils import assert_within, copy_with_rollback, move_with_rollback, safe_extension
 from ..logging_utils import safe as safe_log
 from . import thumb
 from .temp_cleanup import cleanup_old_uploads
@@ -183,6 +185,22 @@ def _commit(db: sqlite3.Connection, book_id: int) -> bool:
     _try_embed(db, book_id)
 
     return True
+
+
+@contextmanager
+def first_cover(db: sqlite3.Connection, book_id: int, temp_file: str) -> Generator[None]:
+    """Дать книге без обложки временную обложку `temp_file`; при exception внутри with-блока убрать её."""
+    ext = safe_extension(temp_file, COVER_MEDIA_TYPES)
+    src = assert_within(UPLOADS_DIR, UPLOADS_DIR / temp_file)
+    dst = assert_within(LIBRARY_DIR, LIBRARY_DIR / str(book_id) / f"cover.{ext}")
+    with copy_with_rollback(src, dst):
+        update_cover_path(db, book_id, db_path_for(book_id, f"cover.{ext}"))
+        thumb.invalidate(book_id)
+        yield
+
+
+def has_cover(book_id: int) -> bool:
+    return find_cover(str(LIBRARY_DIR / str(book_id))) is not None
 
 
 def find_cover(book_dir: str) -> str | None:

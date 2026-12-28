@@ -2,7 +2,7 @@
 
 Используется тремя call sites:
 - book_service.update_book шаг 3 (file via shutil.copyfile из UPLOADS_DIR)
-- upload_service.add_format (файл из temp)
+- upload_service.add_formats (файлы из temp)
 - upload_service.create_book (новая книга из temp + опционально cover)
 
 Функции оставлены узкими: guards + path build, либо linearize + DAL. Rollback

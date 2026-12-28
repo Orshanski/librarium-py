@@ -486,7 +486,7 @@ def test_update_book_commit_cover_race_does_not_publish_cover_path(
 def test_add_format_publishes_files_change(admin_client, captured_domain_events):
     temp_id = _upload_temp(admin_client, "minimal.epub")
 
-    assert_ok(admin_client.post("/api/books/1/add-format", json={"tempId": temp_id}))
+    assert_ok(admin_client.post("/api/books/1/add-format", json={"tempIds": [temp_id]}))
 
     assert captured_domain_events == [
         {
@@ -502,7 +502,7 @@ def test_add_format_publishes_files_change(admin_client, captured_domain_events)
 def test_invalid_add_format_publishes_nothing(admin_client, captured_domain_events):
     temp_id = _upload_temp(admin_client, "minimal.epub")
 
-    assert_error(admin_client.post("/api/books/999/add-format", json={"tempId": temp_id}), 404)
+    assert_error(admin_client.post("/api/books/999/add-format", json={"tempIds": [temp_id]}), 404)
 
     assert captured_domain_events == []
 
@@ -528,7 +528,7 @@ def test_upload_create_publishes_book_created(admin_client, captured_domain_even
         admin_client.post(
             "/api/books/create",
             json={
-                "tempId": temp_id,
+                "tempIds": [temp_id],
                 "metadata": {"title": "Created Event Book", "authors": "Event Author"},
             },
         )

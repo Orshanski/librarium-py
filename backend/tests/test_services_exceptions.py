@@ -260,15 +260,15 @@ class TestCoverServiceRaises:
 class TestUploadServiceRaises:
     def test_create_book_missing_title_raises_bad_input(self, db):
         from app.services import upload_service
-        with pytest.raises(BadInputError, match="Title required"):
-            upload_service.create_book(db, temp_id="nonexistent", metadata=CreateBookMetadataIn(title=""))
+        with pytest.raises(BadInputError, match="нет названия"):
+            upload_service.create_book(db, ["nonexistent"], None, CreateBookMetadataIn(title=""))
 
     def test_create_book_missing_temp_raises_bad_input(self, db):
         from app.services import upload_service
-        with pytest.raises(BadInputError, match="Temp file not found"):
-            upload_service.create_book(db, temp_id="doesnotexist", metadata=CreateBookMetadataIn(title="X"))
+        with pytest.raises(BadInputError, match="больше не хранится"):
+            upload_service.create_book(db, ["doesnotexist"], None, CreateBookMetadataIn(title="X"))
 
     def test_add_format_missing_temp_raises_bad_input(self, db):
         from app.services import upload_service
-        with pytest.raises(BadInputError, match="Temp file not found"):
-            upload_service.add_format(db, book_id=1, temp_id="doesnotexist")
+        with pytest.raises(BadInputError, match="больше не хранится"):
+            upload_service.add_formats(db, 1, ["doesnotexist"], None)
