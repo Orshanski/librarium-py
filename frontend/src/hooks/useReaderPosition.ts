@@ -4,6 +4,7 @@ import {
   getProgress, saveProgress as saveLocalProgress,
   adoptServerProgressLocal, removeProgress,
 } from "../utils/offline-storage";
+import { onPageReturn } from "../utils/page-return";
 import { createPushQueue } from "../utils/push-queue";
 import { pushProgressToServerCAS } from "../utils/reader-sync";
 import { getProgress as apiGetProgress, type ReadingProgressState } from "../api/endpoints/reader";
@@ -144,7 +145,7 @@ export function useReaderPosition({ bookId: id, format, positionKind, deviceName
 
     const bookId = Number(id);
     const resume = async () => {
-      if (document.visibilityState === "hidden" || !navigator.onLine) return;
+      if (!navigator.onLine) return;
       try {
         const localProgress = await getProgress(bookId).catch(() => null);
         if (localProgress && !localProgress.synced) {
@@ -166,16 +167,7 @@ export function useReaderPosition({ bookId: id, format, positionKind, deviceName
       }
     };
 
-    const onVisibilityChange = () => {
-      if (document.visibilityState === "visible") {
-        void resume();
-      }
-    };
-
-    document.addEventListener("visibilitychange", onVisibilityChange);
-    return () => {
-      document.removeEventListener("visibilitychange", onVisibilityChange);
-    };
+    return onPageReturn(() => void resume());
   }, [adoptServerProgress, id, positionKind, pushProgressToServer]);
 
   const handleSavePosition = useCallback((positionValue: string | number, fraction: number) => {

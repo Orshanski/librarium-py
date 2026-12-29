@@ -3,7 +3,6 @@ import logging
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request
-from fastapi.responses import StreamingResponse
 
 from ..auth import CurrentUser, get_current_user
 from ..events import (
@@ -16,6 +15,7 @@ from ..events import (
     next_publication_after,
     oldest_publication_id,
 )
+from ._sse_response import sse_response
 
 router = APIRouter(tags=["events"])
 SSE_KEEPALIVE_INTERVAL_SECONDS = 15.0
@@ -91,12 +91,4 @@ async def stream_events(request: Request, user: Annotated[CurrentUser, Depends(g
             except asyncio.CancelledError:
                 break
 
-    return StreamingResponse(
-        event_stream(),
-        media_type="text/event-stream",
-        headers={
-            "Cache-Control": "no-cache",
-            "Connection": "keep-alive",
-            "X-Accel-Buffering": "no",
-        },
-    )
+    return sse_response(event_stream())

@@ -1,5 +1,6 @@
 import { domainEvents } from "@/domain/events";
 import type { DomainEventMap } from "@/domain/events";
+import { clearServerCopies } from "./clear-server-copies";
 import type { MetadataCacheStore } from "./store";
 
 type EventBus = typeof domainEvents;
@@ -12,8 +13,19 @@ const FILTER_OPTION_NAMESPACES = [
 ];
 
 export function registerMetadataCacheHandlers(store: MetadataCacheStore, bus: EventBus): () => void {
+  const subscribe = <E extends keyof DomainEventMap>(type: E, apply: (payload: DomainEventMap[E]) => void) => (
+    bus.subscribe(type, (payload) => {
+      try {
+        apply(payload);
+      } catch (error) {
+        // Хранилище браузера отказало посреди правки: часть копий осталась старой, и событие больше не придёт.
+        clearServerCopies();
+        throw error;
+      }
+    })
+  );
   const unsubscribers = [
-    bus.subscribe("bookUpdated", (payload: DomainEventMap["bookUpdated"]) => {
+    subscribe("bookUpdated", (payload: DomainEventMap["bookUpdated"]) => {
       store.applyBookUpdate(payload);
       // Проводной detail чищен от user-полей, поэтому применяется только
       // слиянием в уже кэшированную запись (rating/isRead переживают
@@ -38,85 +50,85 @@ export function registerMetadataCacheHandlers(store: MetadataCacheStore, bus: Ev
         invalidateUserFilteredMetadataViewsAfterBookStructureChange(store);
       }
     }),
-    bus.subscribe("bookCreated", () => {
+    subscribe("bookCreated", () => {
       store.invalidateBookLists();
       invalidateUserFilteredMetadataViewsAfterBookStructureChange(store);
       invalidatePublisherOptionsAfterPublisherChange(store);
     }),
-    bus.subscribe("bookDeleted", (payload) => {
+    subscribe("bookDeleted", (payload) => {
       store.invalidateBookLists();
       invalidateUserFilteredMetadataViewsAfterBookStructureChange(store);
       store.invalidate(`book/${payload.bookId}`);
       invalidatePublisherOptionsAfterPublisherChange(store);
       invalidateShelfMembershipViewsAfterBookDelete(store, payload.bookId);
     }),
-    bus.subscribe("shelfMembershipChanged", (payload) => {
+    subscribe("shelfMembershipChanged", (payload) => {
       store.applyShelfMembershipChange(payload);
       store.invalidate(`book-shelves/${payload.bookId}`);
       store.invalidate("shelves");
     }),
-    bus.subscribe("authorRenamed", (payload) => {
+    subscribe("authorRenamed", (payload) => {
       store.applyAuthorRename(payload);
     }),
-    bus.subscribe("authorMerged", (payload) => {
+    subscribe("authorMerged", (payload) => {
       store.invalidate(`author/${payload.targetId}`);
       store.invalidate(`author/${payload.sourceId}`);
       invalidateBookDetailsAfterStructuralEntityChange(store);
       store.invalidateBookLists();
       invalidateUserFilteredMetadataViewsAfterBookStructureChange(store);
     }),
-    bus.subscribe("authorDeleted", (payload) => {
+    subscribe("authorDeleted", (payload) => {
       store.invalidate(`author/${payload.authorId}`);
       invalidateBookDetailsAfterStructuralEntityChange(store);
       store.invalidateBookLists();
       invalidateUserFilteredMetadataViewsAfterBookStructureChange(store);
     }),
-    bus.subscribe("seriesRenamed", (payload) => {
+    subscribe("seriesRenamed", (payload) => {
       store.applySeriesRename(payload);
     }),
-    bus.subscribe("seriesMerged", (payload) => {
+    subscribe("seriesMerged", (payload) => {
       store.invalidate(`series/${payload.targetId}`);
       store.invalidate(`series/${payload.sourceId}`);
       invalidateBookDetailsAfterStructuralEntityChange(store);
       store.invalidateBookLists();
       invalidateUserFilteredMetadataViewsAfterBookStructureChange(store);
     }),
-    bus.subscribe("seriesDeleted", (payload) => {
+    subscribe("seriesDeleted", (payload) => {
       store.invalidate(`series/${payload.seriesId}`);
       invalidateBookDetailsAfterStructuralEntityChange(store);
       store.invalidateBookLists();
       invalidateUserFilteredMetadataViewsAfterBookStructureChange(store);
     }),
-    bus.subscribe("tagRenamed", (payload) => {
+    subscribe("tagRenamed", (payload) => {
       store.applyTagRename(payload);
     }),
-    bus.subscribe("tagMerged", (payload) => {
+    subscribe("tagMerged", (payload) => {
       store.invalidate(`tag/${payload.targetId}`);
       store.invalidate(`tag/${payload.sourceId}`);
       invalidateBookDetailsAfterStructuralEntityChange(store);
       store.invalidateBookLists();
       invalidateUserFilteredMetadataViewsAfterBookStructureChange(store);
     }),
-    bus.subscribe("tagDeleted", (payload) => {
+    subscribe("tagDeleted", (payload) => {
       store.invalidate(`tag/${payload.tagId}`);
       invalidateBookDetailsAfterStructuralEntityChange(store);
       store.invalidateBookLists();
       invalidateUserFilteredMetadataViewsAfterBookStructureChange(store);
     }),
-    bus.subscribe("shelfCreated", () => {
+    subscribe("shelfCreated", () => {
       store.invalidate("shelves");
     }),
-    bus.subscribe("shelfRenamed", (payload) => {
+    subscribe("shelfRenamed", (payload) => {
       store.invalidate("shelves");
       store.applyShelfRename(payload);
     }),
-    bus.subscribe("shelfDeleted", (payload) => {
+    subscribe("shelfDeleted", (payload) => {
       store.invalidate("shelves");
       store.invalidate(`shelf/${payload.shelfId}`);
       store.invalidateBookLists();
       store.invalidateNamespacePrefix("book-shelves/");
     }),
-    bus.subscribe("bookRatingChanged", (payload) => {
+    subscribe("bookRatingChanged", (payload) => {
       // applyBookUpdate проходит по всем книгосписковым entries; для записей с
       // source=shelf-best классификатор classifyBookUpdateForBookList помечает
       // изменение rating как структурное и удаляет entry. Отдельная инвалидация
@@ -124,17 +136,17 @@ export function registerMetadataCacheHandlers(store: MetadataCacheStore, bus: Ev
       store.applyBookUpdate({ book: { id: payload.bookId, rating: payload.rating }, changedFields: ["rating"] });
       patchCachedBookDetail(store, payload.bookId, { rating: payload.rating });
     }),
-    bus.subscribe("bookReadChanged", (payload) => {
+    subscribe("bookReadChanged", (payload) => {
       // Аналогично: source=shelf-reading-now + изменение read — структурное
       // удаление через applyBookUpdate. Фиксированный shelf/reading-now мёртв.
       store.applyBookUpdate({ book: { id: payload.bookId, isRead: payload.isRead }, changedFields: ["read"] });
       patchCachedBookDetail(store, payload.bookId, { isRead: payload.isRead });
     }),
-    bus.subscribe("bookHiddenChanged", (payload) => {
+    subscribe("bookHiddenChanged", (payload) => {
       store.invalidate(`book/${payload.bookId}`);
       invalidateUserFilteredMetadataViewsAfterHiddenChange(store);
     }),
-    bus.subscribe("readingProgressChanged", (payload) => {
+    subscribe("readingProgressChanged", (payload) => {
       store.applyReadingProgressChange(payload);
     }),
   ];

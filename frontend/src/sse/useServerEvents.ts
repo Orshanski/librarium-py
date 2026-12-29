@@ -3,15 +3,20 @@ import { getMe } from "@/api/endpoints/auth";
 import { UnauthenticatedError } from "@/api/errors";
 import { clearServerCopies } from "@/cache/clear-server-copies";
 import { refreshOfflineSnapshots } from "@/utils/offline-metadata-refresh";
-import { isEventCursor, readLastAppliedEventId, writeLastAppliedEventId } from "./cursor";
+import { onPageReturn } from "@/utils/page-return";
+import {
+  copiesIncludeEvent,
+  isEventCursor,
+  markCopiesIncludeEvent,
+  readLastAppliedEventId,
+  writeLastAppliedEventId,
+} from "./cursor";
 import { applyServerEvent } from "./server-events";
 
 const FIRST_RECONNECT_DELAY_MS = 1_000;
 const MAX_RECONNECT_DELAY_MS = 30_000;
 /** Соединение, прожившее столько, считается исправным: следующая пауза снова наименьшая. */
 const STABLE_CONNECTION_MS = 60_000;
-/** Возвращение на страницу ускоряет подключение не чаще: иначе быстрые переключения дали бы частые запросы. */
-const RETURN_INTERVAL_MS = 30_000;
 
 type UseServerEventsOptions = {
   userId?: number;
@@ -24,18 +29,16 @@ export function useServerEvents(enabled: boolean, { userId }: UseServerEventsOpt
   }, [enabled, userId]);
 }
 
-/** Держит поток событий открытым; возвращает функцию, которая его закрывает. */
 function openEventStream(userId: number): () => void {
   let events: EventSource;
   let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
   let reconnectDelay = FIRST_RECONNECT_DELAY_MS;
-  let lastReturnAt = -Infinity;
   let closed = false;
   let chain = Promise.resolve();
 
   const close = () => {
     closed = true;
-    document.removeEventListener("visibilitychange", onVisibilityChange);
+    stopListeningForReturn();
     clearTimeout(reconnectTimer);
     events.close();
   };
@@ -47,19 +50,38 @@ function openEventStream(userId: number): () => void {
         await task();
       } catch (error) {
         console.warn(warning, error);
-        if (closed) return;
-        close();
-        clearServerCopies();
+        if (!closed) close();
       }
     });
   };
 
   const applyDomainEvent = async (data: string) => {
-    const raw = JSON.parse(data);
-    const lastApplied = readLastAppliedEventId(userId);
-    if (typeof raw?.eventId === "number" && lastApplied !== null && raw.eventId <= lastApplied) return;
-    const envelope = await applyServerEvent(raw);
-    if (!closed) writeLastAppliedEventId(userId, envelope.eventId);
+    let eventId: unknown;
+    let inCopies = false;
+    try {
+      const raw = JSON.parse(data);
+      eventId = raw?.eventId;
+      if (isEventCursor(eventId)) {
+        const lastApplied = readLastAppliedEventId(userId);
+        if (lastApplied !== null && eventId <= lastApplied) return;
+        inCopies = copiesIncludeEvent(userId, eventId);
+      }
+      const envelope = await applyServerEvent(raw, {
+        inCopies,
+        onCopiesUpdated: () => {
+          inCopies = true;
+          if (isEventCursor(eventId)) markCopiesIncludeEvent(userId, eventId);
+        },
+      });
+      if (!closed) writeLastAppliedEventId(userId, envelope.eventId);
+    } catch (error) {
+      if (!inCopies) {
+        clearServerCopies();
+        // Без отметки то же событие стирало бы копии при каждой загрузке страницы.
+        if (isEventCursor(eventId)) markCopiesIncludeEvent(userId, eventId);
+      }
+      throw error;
+    }
   };
 
   const applyStart = async (data: string) => {
@@ -67,10 +89,10 @@ function openEventStream(userId: number): () => void {
   };
 
   const applyReset = async (data: string) => {
+    clearServerCopies();
     const raw = JSON.parse(data);
     if (raw?.reason !== "publication_cursor_expired") throw new Error("bad server reset event");
     const resumeAfter = parseResumeAfter(raw);
-    clearServerCopies();
     await refreshOfflineSnapshots();
     if (!closed) writeLastAppliedEventId(userId, resumeAfter);
   };
@@ -89,12 +111,10 @@ function openEventStream(userId: number): () => void {
     connect(readLastAppliedEventId(userId) ?? 0);
   };
 
-  const onVisibilityChange = () => {
-    if (document.visibilityState !== "visible" || Date.now() - lastReturnAt < RETURN_INTERVAL_MS) return;
-    lastReturnAt = Date.now();
+  const stopListeningForReturn = onPageReturn(() => {
     reconnectDelay = FIRST_RECONNECT_DELAY_MS;
     if (reconnectTimer !== undefined) reconnect();
-  };
+  });
 
   const connect = (since: number | null) => {
     const url = since === null ? "/api/events/stream" : `/api/events/stream?since=${since}`;
@@ -123,7 +143,6 @@ function openEventStream(userId: number): () => void {
     };
   };
 
-  document.addEventListener("visibilitychange", onVisibilityChange);
   connect(readLastAppliedEventId(userId));
   return close;
 }

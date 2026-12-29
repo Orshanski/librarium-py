@@ -27,6 +27,7 @@ describe("list scroll validity", () => {
     expect(readScrollEntries()).toEqual(entries);
   });
 
+  // Ловит ответ "structural" вместо "summary-stale" при смене жанров.
   it("смена жанра книги не сбивает место на странице её автора", () => {
     const entries: ScrollEntry[] = [{
       url: "/authors/1",

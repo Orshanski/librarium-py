@@ -1,6 +1,5 @@
 """Перевод выделенного: подсказка, первое сообщение, поток событий, вызов Claude, эндпоинт."""
 import asyncio
-import json
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
@@ -9,19 +8,9 @@ import pytest
 from app.dtos._refs import AuthorRef
 from app.providers import claude_chat
 from app.services import translate_service
+from tests._helpers.sse import parse_sse
 
 URL = "/api/translate/chat"
-
-
-def _parse_sse(text: str) -> list[tuple[str, dict]]:
-    events = []
-    for block in text.strip().split("\n\n"):
-        lines = block.split("\n")
-        name = next(line[len("event: "):] for line in lines if line.startswith("event: "))
-        data_lines = [line[len("data: "):] for line in lines if line.startswith("data: ")]
-        assert len(data_lines) == 1, f"данные события — одной строкой: {block!r}"
-        events.append((name, json.loads(data_lines[0])))
-    return events
 
 
 def _body(book_id: int, **overrides) -> dict:
@@ -198,7 +187,7 @@ def test_translate_streams_deltas_then_done(reader_client, book_id, fake_stream)
     assert resp.status_code == 200
     assert resp.headers["content-type"].startswith("text/event-stream")
     assert resp.headers["x-accel-buffering"] == "no"
-    assert _parse_sse(resp.text) == [
+    assert parse_sse(resp.text) == [
         ("delta", {"text": "Их "}),
         ("delta", {"text": "было\nнесколько."}),
         ("done", {}),
@@ -237,7 +226,7 @@ def test_translate_model_stop_ends_with_its_error_not_done(
 ):
     fake_stream.script["raise"] = error
     with caplog.at_level("INFO", logger="librarium.translate"):
-        events = _parse_sse(reader_client.post(URL, json=_body(book_id)).text)
+        events = parse_sse(reader_client.post(URL, json=_body(book_id)).text)
     assert events == [
         ("delta", {"text": "Их "}),
         ("delta", {"text": "было\nнесколько."}),
@@ -250,7 +239,7 @@ def test_translate_api_failure_ends_with_generic_error(reader_client, book_id, f
     fake_stream.script["chunks"] = []
     fake_stream.script["raise"] = RuntimeError("overloaded\nFORGED line")
     with caplog.at_level("WARNING", logger="librarium.translate"):
-        events = _parse_sse(reader_client.post(URL, json=_body(book_id)).text)
+        events = parse_sse(reader_client.post(URL, json=_body(book_id)).text)
     assert events == [("error", {"message": translate_service.FAILURE_MESSAGE})]
     message = _log_message(caplog)
     assert "overloaded\\nFORGED line" in message

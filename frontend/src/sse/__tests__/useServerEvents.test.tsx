@@ -14,6 +14,9 @@ import { readScrollEntries, writeScrollEntries } from "@/scroll/list-scroll-vali
 import { server } from "@/test/msw/server";
 import { AuthProvider } from "@/auth";
 import * as offlineRefresh from "@/utils/offline-metadata-refresh";
+import { registerMetadataCacheHandlers } from "@/cache/handlers";
+import { STORAGE_PREFIX } from "@/cache/storage/persistence";
+import { buildSseCursorStorageKey } from "../cursor";
 import { registerCursorCriticalServerEventHandler } from "../server-events";
 import { useServerEvents } from "../useServerEvents";
 
@@ -159,7 +162,7 @@ describe("useServerEvents", () => {
   });
 
   it("opens EventSource with the current user's stored cursor", () => {
-    localStorage.setItem("librarium_sse_last_applied_event_id:user:2", "41");
+    localStorage.setItem(buildSseCursorStorageKey(2), "41");
 
     render(<Harness enabled={true} userId={2} />);
 
@@ -167,7 +170,7 @@ describe("useServerEvents", () => {
   });
 
   it("omits since for malformed stored cursors so the server starts at current tail", () => {
-    localStorage.setItem("librarium_sse_last_applied_event_id:user:2", "1e6");
+    localStorage.setItem(buildSseCursorStorageKey(2), "1e6");
 
     render(<Harness enabled={true} userId={2} />);
 
@@ -186,7 +189,7 @@ describe("useServerEvents", () => {
       event: { type: "bookDeleted", payload: { bookId: 7 } },
     });
 
-    await waitFor(() => expect(localStorage.getItem("librarium_sse_last_applied_event_id:user:2")).toBe("5"));
+    await waitFor(() => expect(localStorage.getItem(buildSseCursorStorageKey(2))).toBe("5"));
     expect(handler).toHaveBeenCalledWith({ bookId: 7 });
   });
 
@@ -215,12 +218,12 @@ describe("useServerEvents", () => {
 
       await waitFor(() => expect(handler).toHaveBeenCalledWith({ bookId: 7 }));
       expect(handler).not.toHaveBeenCalledWith({ bookId: 8 });
-      expect(localStorage.getItem("librarium_sse_last_applied_event_id:user:2")).toBeNull();
+      expect(localStorage.getItem(buildSseCursorStorageKey(2))).toBeNull();
 
       firstApplication.resolve();
 
       await waitFor(() => expect(handler).toHaveBeenCalledWith({ bookId: 8 }));
-      expect(localStorage.getItem("librarium_sse_last_applied_event_id:user:2")).toBe("6");
+      expect(localStorage.getItem(buildSseCursorStorageKey(2))).toBe("6");
     } finally {
       unregister();
     }
@@ -257,7 +260,7 @@ describe("useServerEvents", () => {
       await waitFor(() => expect(source.closed).toBe(true));
       expect(warn).toHaveBeenCalledTimes(1);
       expect(handler).not.toHaveBeenCalledWith({ bookId: 8 });
-      expect(localStorage.getItem("librarium_sse_last_applied_event_id:user:2")).toBeNull();
+      expect(localStorage.getItem(buildSseCursorStorageKey(2))).toBeNull();
     } finally {
       unregister();
     }
@@ -280,12 +283,12 @@ describe("useServerEvents", () => {
 
     await waitFor(() => expect(warn).toHaveBeenCalledTimes(1));
     expect(source.closed).toBe(true);
-    expect(localStorage.getItem("librarium_sse_last_applied_event_id:user:2")).toBeNull();
+    expect(localStorage.getItem(buildSseCursorStorageKey(2))).toBeNull();
     expect(handler).not.toHaveBeenCalled();
   });
 
   it("skips duplicate event ids already applied for the same user", () => {
-    localStorage.setItem("librarium_sse_last_applied_event_id:user:2", "5");
+    localStorage.setItem(buildSseCursorStorageKey(2), "5");
     const handler = vi.fn();
     domainEvents.subscribe("bookDeleted", handler);
 
@@ -298,7 +301,7 @@ describe("useServerEvents", () => {
     });
 
     expect(handler).not.toHaveBeenCalled();
-    expect(localStorage.getItem("librarium_sse_last_applied_event_id:user:2")).toBe("5");
+    expect(localStorage.getItem(buildSseCursorStorageKey(2))).toBe("5");
   });
 
   it("handles reset by clearing metadata and scroll state, refreshing offline snapshots, then storing resumeAfterEventId", async () => {
@@ -311,7 +314,7 @@ describe("useServerEvents", () => {
       resumeAfterEventId: 44,
     });
 
-    await waitFor(() => expect(localStorage.getItem("librarium_sse_last_applied_event_id:user:2")).toBe("44"));
+    await waitFor(() => expect(localStorage.getItem(buildSseCursorStorageKey(2))).toBe("44"));
     expect(offlineRefresh.refreshOfflineSnapshots).toHaveBeenCalledTimes(1);
     expect(metadataCache.get("books", "catalog")).toBeUndefined();
     expect(readScrollEntries()).toEqual([]);
@@ -338,7 +341,7 @@ describe("useServerEvents", () => {
         resumeAfterEventId: 44,
       });
 
-      expect(localStorage.getItem("librarium_sse_last_applied_event_id:user:2")).toBeNull();
+      expect(localStorage.getItem(buildSseCursorStorageKey(2))).toBeNull();
       expect(metadataCache.get("books", "catalog")).toEqual({ books: [{ id: 1 }], hasMore: false });
       expect(readScrollEntries()).toEqual([
         expect.objectContaining({ url: "/", scrollTop: 100 }),
@@ -346,7 +349,7 @@ describe("useServerEvents", () => {
 
       firstApplication.resolve();
 
-      await waitFor(() => expect(localStorage.getItem("librarium_sse_last_applied_event_id:user:2")).toBe("44"));
+      await waitFor(() => expect(localStorage.getItem(buildSseCursorStorageKey(2))).toBe("44"));
       expect(metadataCache.get("books", "catalog")).toBeUndefined();
       expect(readScrollEntries()).toEqual([]);
     } finally {
@@ -355,7 +358,7 @@ describe("useServerEvents", () => {
   });
 
   it("does not lower the cursor when a reset resumes after an older event", async () => {
-    localStorage.setItem("librarium_sse_last_applied_event_id:user:2", "50");
+    localStorage.setItem(buildSseCursorStorageKey(2), "50");
     metadataCache.set("books", "catalog", { books: [{ id: 1 }], hasMore: false });
 
     render(<Harness enabled={true} userId={2} />);
@@ -366,7 +369,7 @@ describe("useServerEvents", () => {
 
     await waitFor(() => expect(metadataCache.get("books", "catalog")).toBeUndefined());
     expect(offlineRefresh.refreshOfflineSnapshots).toHaveBeenCalledTimes(1);
-    expect(localStorage.getItem("librarium_sse_last_applied_event_id:user:2")).toBe("50");
+    expect(localStorage.getItem(buildSseCursorStorageKey(2))).toBe("50");
   });
 
   it("warns and does not write cursor for invalid reset events", async () => {
@@ -382,12 +385,12 @@ describe("useServerEvents", () => {
 
     await waitFor(() => expect(warn).toHaveBeenCalledTimes(1));
     expect(source.closed).toBe(true);
-    expect(localStorage.getItem("librarium_sse_last_applied_event_id:user:2")).toBeNull();
+    expect(localStorage.getItem(buildSseCursorStorageKey(2))).toBeNull();
   });
 
   it("uses separate cursor keys when user id changes and closes the old EventSource", () => {
-    localStorage.setItem("librarium_sse_last_applied_event_id:user:2", "10");
-    localStorage.setItem("librarium_sse_last_applied_event_id:user:3", "20");
+    localStorage.setItem(buildSseCursorStorageKey(2), "10");
+    localStorage.setItem(buildSseCursorStorageKey(3), "20");
 
     const { rerender } = render(<Harness enabled={true} userId={2} />);
     expect(FakeEventSource.instances[0].url).toBe("/api/events/stream?since=10");
@@ -414,16 +417,99 @@ describe("useServerEvents", () => {
     expect(FakeEventSource.instances[0].closed).toBe(true);
   });
 
+  describe("сбой применения события", () => {
+    const catalog = { books: [{ id: 7, rating: 1 }], hasMore: false };
+    const bookDeleted = {
+      eventId: 6,
+      publishedAt: "2026-05-27T08:00:00Z",
+      scope: { kind: "library" },
+      event: { type: "bookDeleted", payload: { bookId: 7 } },
+    };
+    const last = () => FakeEventSource.instances[FakeEventSource.instances.length - 1];
+
+    beforeEach(() => {
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      localStorage.setItem(buildSseCursorStorageKey(2), "5");
+      metadataCache.set("books", "catalog", catalog, {
+        context: { kind: "book-list", key: "/", source: "catalog", sort: "addedDesc" },
+      });
+      writeScrollEntries([{ url: "/", scrollTop: 100 }]);
+    });
+
+    it("хранилище браузера отказало в записи копии: копии стёрты, поток работает дальше", async () => {
+      registerMetadataCacheHandlers(metadataCache, domainEvents);
+      const setItem = sessionStorage.setItem.bind(sessionStorage);
+      vi.spyOn(sessionStorage, "setItem").mockImplementation((key, value) => {
+        if (key.startsWith(STORAGE_PREFIX)) throw new DOMException("full", "QuotaExceededError");
+        setItem(key, value);
+      });
+
+      render(<Harness enabled={true} userId={2} />);
+      last().emitDomain({
+        eventId: 6,
+        publishedAt: "2026-05-27T08:00:00Z",
+        scope: { kind: "user", userId: 2 },
+        event: { type: "bookRatingChanged", payload: { bookId: 7, rating: 5 } },
+      });
+
+      await waitFor(() => expect(localStorage.getItem(buildSseCursorStorageKey(2))).toBe("6"));
+      expect(metadataCache.get("books", "catalog")).toBeUndefined();
+      expect(readScrollEntries()).toEqual([]);
+      expect(last().closed).toBe(false);
+    });
+
+    it("не удалась чистка офлайн-книг: копии остаются, повторно событие в них не вносится, чистка повторяется", async () => {
+      const cleanup = vi.fn().mockRejectedValueOnce(new Error("idb failed")).mockResolvedValue(undefined);
+      const unregister = registerCursorCriticalServerEventHandler("bookDeleted", cleanup);
+      const published = vi.fn();
+      domainEvents.subscribe("bookDeleted", published);
+
+      try {
+        const { rerender } = render(<Harness enabled={true} userId={2} />);
+        last().emitDomain(bookDeleted);
+        await waitFor(() => expect(last().closed).toBe(true));
+        expect(metadataCache.get("books", "catalog")).toEqual(catalog);
+        expect(readScrollEntries()).toEqual([expect.objectContaining({ url: "/", scrollTop: 100 })]);
+        expect(localStorage.getItem(buildSseCursorStorageKey(2))).toBe("5");
+
+        rerender(<Harness enabled={false} userId={2} />);
+        rerender(<Harness enabled={true} userId={2} />);
+        last().emitDomain(bookDeleted);
+        await waitFor(() => expect(localStorage.getItem(buildSseCursorStorageKey(2))).toBe("6"));
+
+        expect(cleanup).toHaveBeenCalledTimes(2);
+        expect(published).toHaveBeenCalledTimes(1);
+      } finally {
+        unregister();
+      }
+    });
+
+    it("одно и то же неразбираемое событие стирает копии один раз", async () => {
+      const broken = { ...bookDeleted, event: { type: "незнакомое", payload: {} } };
+      const { rerender } = render(<Harness enabled={true} userId={2} />);
+      last().emitDomain(broken);
+      await waitFor(() => expect(metadataCache.get("books", "catalog")).toBeUndefined());
+
+      metadataCache.set("books", "catalog", catalog);
+      rerender(<Harness enabled={false} userId={2} />);
+      rerender(<Harness enabled={true} userId={2} />);
+      last().emitDomain(broken);
+      await waitFor(() => expect(last().closed).toBe(true));
+
+      expect(metadataCache.get("books", "catalog")).toEqual(catalog);
+    });
+  });
+
   describe("переподключение", () => {
     beforeEach(() => {
       vi.useFakeTimers();
     });
 
-    const cursorKey = "librarium_sse_last_applied_event_id:user:2";
     const last = () => FakeEventSource.instances[FakeEventSource.instances.length - 1];
 
     it("после обрыва копии и места прокрутки остаются, поток продолжается с последнего применённого события", async () => {
-      localStorage.setItem(cursorKey, "5");
+      localStorage.setItem(buildSseCursorStorageKey(2),"5");
       metadataCache.set("books", "catalog", { books: [{ id: 1 }], hasMore: false });
       writeScrollEntries([{ url: "/", scrollTop: 100 }]);
 
@@ -545,21 +631,16 @@ describe("useServerEvents", () => {
         expect(FakeEventSource.instances).toHaveLength(7);
       });
 
-      it("быстрые переключения туда-сюда лишних подключений не дают", async () => {
+      it("второе возвращение подряд тоже не ждёт, но пока попытка идёт, новой не начинает", async () => {
         render(<Harness enabled={true} userId={2} />);
         await failFiveTimes();
-        let failed = last();
-        for (let halfSecond = 0; halfSecond < 40; halfSecond += 1) {
-          returnToPage();
-          if (last() !== failed) {
-            failed = last();
-            failed.dropConnection();
-          }
-          await vi.advanceTimersByTimeAsync(500);
-        }
+        returnToPage();
+        returnToPage();
+        expect(FakeEventSource.instances).toHaveLength(6);
 
-        // За 20 секунд: сразу при возвращении, затем через 1, 2, 4 и 8 секунд.
-        expect(FakeEventSource.instances).toHaveLength(10);
+        last().dropConnection();
+        returnToPage();
+        expect(FakeEventSource.instances).toHaveLength(7);
       });
 
       it("обрыв, о котором браузер сообщил после возвращения, тоже ждёт секунду", async () => {
@@ -575,19 +656,20 @@ describe("useServerEvents", () => {
         expect(FakeEventSource.instances).toHaveLength(7);
       });
 
+      // Ловит подключение без проверки, что поток оборван, и подписку без проверки, что страница видна.
       it("исправный поток не переоткрывается, уход со страницы ничего не ускоряет", async () => {
         render(<Harness enabled={true} userId={2} />);
         last().onopen?.();
         returnToPage();
         expect(FakeEventSource.instances).toHaveLength(1);
 
-        await vi.advanceTimersByTimeAsync(31_000);
         last().dropConnection();
         vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
         returnToPage();
         expect(FakeEventSource.instances).toHaveLength(1);
       });
 
+      // Ловит закрытие потока, забывшее снять подписку на возвращение.
       it("после размонтирования не подключается", async () => {
         const { unmount } = render(<Harness enabled={true} userId={2} />);
         last().dropConnection();
@@ -599,6 +681,7 @@ describe("useServerEvents", () => {
       });
     });
 
+    // Два теста ловят закрытие потока, забывшее снять таймер.
     it("размонтирование отменяет отложенное подключение", async () => {
       const { unmount } = render(<Harness enabled={true} userId={2} />);
       last().dropConnection();
@@ -617,6 +700,7 @@ describe("useServerEvents", () => {
       expect(FakeEventSource.instances).toHaveLength(1);
     });
 
+    // Ловит таймер, поставленный после ответа о входе без проверки, что поток уже закрыт.
     it("смена человека отменяет подключение прежнего, даже если ответ о входе ещё в пути", async () => {
       const session = deferred<never>();
       vi.spyOn(authApi, "getMe").mockReturnValue(session.promise);

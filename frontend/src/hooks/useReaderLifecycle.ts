@@ -1,5 +1,6 @@
 import { RefObject, useEffect } from "react";
 import type { EbookReaderHandle } from "../types/reader-handle";
+import { onPageReturn } from "../utils/page-return";
 
 export function useReaderLifecycle(
   readerRef: RefObject<EbookReaderHandle | null>,
@@ -29,14 +30,11 @@ export function useReaderLifecycle(
   }, [bookReady, clearResumePosition, readerRef, resumePosition]);
 
   useEffect(() => {
-    const handler = () => {
-      if (document.visibilityState !== "visible") return;
+    return onPageReturn(() => {
       if (!bookReady) return;
       if (!readerRef.current?.hasRenderer()) {
         globalThis.location.reload();
       }
-    };
-    document.addEventListener("visibilitychange", handler);
-    return () => document.removeEventListener("visibilitychange", handler);
+    });
   }, [bookReady, readerRef]);
 }

@@ -6,6 +6,7 @@ import {
   type LocalProgress,
   type LocalSettings,
 } from "@/utils/offline-storage";
+import { onPageReturn } from "@/utils/page-return";
 import {
   pushProgressToServerCAS as defaultPushProgressToServerCAS,
   pushSettingsToServer as defaultPushSettingsToServer,
@@ -95,15 +96,14 @@ export function installAppLifecycleForApp(deps: AppLifecycleDeps = {}): () => vo
   win.addEventListener("online", onOnline);
   cleanup.push(() => win.removeEventListener("online", onOnline));
 
-  const onVisibilityChange = async (): Promise<void> => {
-    if (doc.visibilityState !== "visible" || !nav.onLine) return;
+  const onReturn = async (): Promise<void> => {
+    if (!nav.onLine) return;
     if (!isReaderActive(win)) {
       await syncUnsyncedProgress();
     }
     await syncUnsyncedSettings();
   };
-  doc.addEventListener("visibilitychange", onVisibilityChange);
-  cleanup.push(() => doc.removeEventListener("visibilitychange", onVisibilityChange));
+  cleanup.push(onPageReturn(() => void onReturn(), doc));
 
   const onOffline = (): void => {
     void evictExpired().catch((err) => warn("Failed to evict expired books on offline:", err));
