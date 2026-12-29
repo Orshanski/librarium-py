@@ -96,15 +96,9 @@ export function registerCursorCriticalServerEventHandler<E extends keyof DomainE
   };
 }
 
-export async function applyServerEvent(
-  raw: unknown,
-  { inCopies = false, onCopiesUpdated }: { inCopies?: boolean; onCopiesUpdated?: () => void } = {},
-): Promise<ServerEventEnvelope> {
+export async function applyServerEvent(raw: unknown): Promise<ServerEventEnvelope> {
   const envelope = parseServerEvent(raw);
-  if (!inCopies) {
-    domainEvents.publish(envelope.event.type, envelope.event.payload);
-    onCopiesUpdated?.();
-  }
+  domainEvents.publish(envelope.event.type, envelope.event.payload);
   await applyCursorCriticalHandlers(envelope.event.type, envelope.event.payload);
   return envelope;
 }

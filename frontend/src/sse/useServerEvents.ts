@@ -4,13 +4,7 @@ import { UnauthenticatedError } from "@/api/errors";
 import { clearServerCopies } from "@/cache/clear-server-copies";
 import { refreshOfflineSnapshots } from "@/utils/offline-metadata-refresh";
 import { onPageReturn } from "@/utils/page-return";
-import {
-  copiesIncludeEvent,
-  isEventCursor,
-  markCopiesIncludeEvent,
-  readLastAppliedEventId,
-  writeLastAppliedEventId,
-} from "./cursor";
+import { isEventCursor, readLastAppliedEventId, writeLastAppliedEventId } from "./cursor";
 import { applyServerEvent } from "./server-events";
 
 const FIRST_RECONNECT_DELAY_MS = 1_000;
@@ -56,32 +50,11 @@ function openEventStream(userId: number): () => void {
   };
 
   const applyDomainEvent = async (data: string) => {
-    let eventId: unknown;
-    let inCopies = false;
-    try {
-      const raw = JSON.parse(data);
-      eventId = raw?.eventId;
-      if (isEventCursor(eventId)) {
-        const lastApplied = readLastAppliedEventId(userId);
-        if (lastApplied !== null && eventId <= lastApplied) return;
-        inCopies = copiesIncludeEvent(userId, eventId);
-      }
-      const envelope = await applyServerEvent(raw, {
-        inCopies,
-        onCopiesUpdated: () => {
-          inCopies = true;
-          if (isEventCursor(eventId)) markCopiesIncludeEvent(userId, eventId);
-        },
-      });
-      if (!closed) writeLastAppliedEventId(userId, envelope.eventId);
-    } catch (error) {
-      if (!inCopies) {
-        clearServerCopies();
-        // Без отметки то же событие стирало бы копии при каждой загрузке страницы.
-        if (isEventCursor(eventId)) markCopiesIncludeEvent(userId, eventId);
-      }
-      throw error;
-    }
+    const raw = JSON.parse(data);
+    const lastApplied = readLastAppliedEventId(userId);
+    if (isEventCursor(raw?.eventId) && lastApplied !== null && raw.eventId <= lastApplied) return;
+    const envelope = await applyServerEvent(raw);
+    if (!closed) writeLastAppliedEventId(userId, envelope.eventId);
   };
 
   const applyStart = async (data: string) => {
@@ -89,10 +62,10 @@ function openEventStream(userId: number): () => void {
   };
 
   const applyReset = async (data: string) => {
-    clearServerCopies();
     const raw = JSON.parse(data);
     if (raw?.reason !== "publication_cursor_expired") throw new Error("bad server reset event");
     const resumeAfter = parseResumeAfter(raw);
+    clearServerCopies();
     await refreshOfflineSnapshots();
     if (!closed) writeLastAppliedEventId(userId, resumeAfter);
   };

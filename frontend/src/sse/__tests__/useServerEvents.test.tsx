@@ -401,22 +401,6 @@ describe("useServerEvents", () => {
     expect(FakeEventSource.instances[1].url).toBe("/api/events/stream?since=20");
   });
 
-  it("стирает копии и места прокрутки, когда событие не применилось, и больше не подключается", async () => {
-    vi.useFakeTimers();
-    vi.spyOn(console, "warn").mockImplementation(() => {});
-    metadataCache.set("books", "catalog", { books: [{ id: 1 }], hasMore: false });
-    writeScrollEntries([{ url: "/", scrollTop: 100 }]);
-
-    render(<Harness enabled={true} userId={2} />);
-    FakeEventSource.instances[0].emitRawDomain("{bad json");
-    await vi.advanceTimersByTimeAsync(10 * 60_000);
-
-    expect(metadataCache.get("books", "catalog")).toBeUndefined();
-    expect(readScrollEntries()).toEqual([]);
-    expect(FakeEventSource.instances).toHaveLength(1);
-    expect(FakeEventSource.instances[0].closed).toBe(true);
-  });
-
   describe("сбой применения события", () => {
     const catalog = { books: [{ id: 7, rating: 1 }], hasMore: false };
     const bookDeleted = {
@@ -459,11 +443,10 @@ describe("useServerEvents", () => {
       expect(last().closed).toBe(false);
     });
 
-    it("не удалась чистка офлайн-книг: копии остаются, повторно событие в них не вносится, чистка повторяется", async () => {
+    // Этот и следующий ловят стирание копий при любом сбое применения.
+    it("не удалась чистка офлайн-книг: копии остаются, следующее подключение повторяет чистку", async () => {
       const cleanup = vi.fn().mockRejectedValueOnce(new Error("idb failed")).mockResolvedValue(undefined);
       const unregister = registerCursorCriticalServerEventHandler("bookDeleted", cleanup);
-      const published = vi.fn();
-      domainEvents.subscribe("bookDeleted", published);
 
       try {
         const { rerender } = render(<Harness enabled={true} userId={2} />);
@@ -475,29 +458,27 @@ describe("useServerEvents", () => {
 
         rerender(<Harness enabled={false} userId={2} />);
         rerender(<Harness enabled={true} userId={2} />);
+        expect(last().url).toBe("/api/events/stream?since=5");
         last().emitDomain(bookDeleted);
         await waitFor(() => expect(localStorage.getItem(buildSseCursorStorageKey(2))).toBe("6"));
 
         expect(cleanup).toHaveBeenCalledTimes(2);
-        expect(published).toHaveBeenCalledTimes(1);
       } finally {
         unregister();
       }
     });
 
-    it("одно и то же неразбираемое событие стирает копии один раз", async () => {
-      const broken = { ...bookDeleted, event: { type: "незнакомое", payload: {} } };
-      const { rerender } = render(<Harness enabled={true} userId={2} />);
-      last().emitDomain(broken);
-      await waitFor(() => expect(metadataCache.get("books", "catalog")).toBeUndefined());
-
-      metadataCache.set("books", "catalog", catalog);
-      rerender(<Harness enabled={false} userId={2} />);
-      rerender(<Harness enabled={true} userId={2} />);
-      last().emitDomain(broken);
-      await waitFor(() => expect(last().closed).toBe(true));
+    it("событие не разобрано: копии остаются, отметка не сдвигается, поток больше не подключается", async () => {
+      vi.useFakeTimers();
+      render(<Harness enabled={true} userId={2} />);
+      last().emitDomain({ ...bookDeleted, event: { type: "незнакомое", payload: {} } });
+      await vi.advanceTimersByTimeAsync(10 * 60_000);
 
       expect(metadataCache.get("books", "catalog")).toEqual(catalog);
+      expect(readScrollEntries()).toEqual([expect.objectContaining({ url: "/", scrollTop: 100 })]);
+      expect(localStorage.getItem(buildSseCursorStorageKey(2))).toBe("5");
+      expect(FakeEventSource.instances).toHaveLength(1);
+      expect(last().closed).toBe(true);
     });
   });
 
