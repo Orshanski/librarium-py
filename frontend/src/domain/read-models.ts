@@ -1,6 +1,7 @@
 import type { BookChangedField } from "./events";
 
-export type ValidityDecision = "patchable" | "structural" | "unaffected";
+/** "summary-stale" — порядок и состав списка прежние, устарела сводка над ним: её собирает сервер. */
+export type ValidityDecision = "patchable" | "structural" | "summary-stale" | "unaffected";
 
 export type BookListSource =
   | "catalog"
@@ -88,6 +89,9 @@ export function classifyBookUpdateForBookList(
     return "structural";
   }
   if (changedFields.includes("read") && context.source === "shelf-reading-now") return "structural";
+  // На странице автора — жанры всех его книг, на странице серии — авторы всех её книг.
+  if (changedFields.includes("tags") && context.source === "author-detail") return "summary-stale";
+  if (changedFields.includes("authors") && context.source === "series-detail") return "summary-stale";
   return "patchable";
 }
 

@@ -1,4 +1,5 @@
 import { domainEvents, type BookChangedField, type DomainEventMap } from "@/domain/events";
+import { isEventCursor } from "./cursor";
 
 export type ServerEventScope = { kind: "library" } | { kind: "user"; userId: number };
 
@@ -114,7 +115,7 @@ async function applyCursorCriticalHandlers<E extends keyof DomainEventMap>(
 
 function parseServerEvent(raw: unknown): ServerEventEnvelope {
   const envelope = expectRecord(raw, "bad server event");
-  if (typeof envelope.eventId !== "number") throw new Error("bad server event id");
+  if (!isEventCursor(envelope.eventId)) throw new Error("bad server event id");
   if (typeof envelope.publishedAt !== "string") throw new Error("bad server event publishedAt");
 
   const scope = parseScope(envelope.scope);

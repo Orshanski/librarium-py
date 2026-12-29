@@ -27,6 +27,21 @@ describe("list scroll validity", () => {
     expect(readScrollEntries()).toEqual(entries);
   });
 
+  // Ловит ответ "structural" вместо "summary-stale" при смене жанров.
+  it("смена жанра книги не сбивает место на странице её автора", () => {
+    const entries: ScrollEntry[] = [{
+      url: "/authors/1",
+      scrollTop: 300,
+      context: { kind: "book-list", key: "/authors/1", source: "author-detail", authorId: 1, sort: "addedDesc" },
+    }];
+    writeScrollEntries(entries);
+    registerScrollInvalidationHandlers(domainEvents);
+
+    domainEvents.publish("bookUpdated", { book: { id: 1 }, changedFields: ["tags"], affected: { tagIds: [5] } });
+
+    expect(readScrollEntries()).toEqual(entries);
+  });
+
   it("removes catalog entry for structural create", () => {
     writeScrollEntries([{
       url: "/",

@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from typing import Any, Literal, Never, TypedDict, cast
 
 from .database import add_after_commit_hook, open_event_db
+from .sse_format import format_sse
 
 log = logging.getLogger("librarium.events")
 _last_prune_at: str | None = None
@@ -248,12 +249,15 @@ def oldest_publication_id() -> int | None:
         db.close()
 
 
+def format_sse_start(resume_after_event_id: int) -> str:
+    return format_sse("start", {"resumeAfterEventId": resume_after_event_id})
+
+
 def format_sse_reset(resume_after_event_id: int) -> str:
-    payload = {
+    return format_sse("reset", {
         "reason": "publication_cursor_expired",
         "resumeAfterEventId": resume_after_event_id,
-    }
-    return f"event: reset\ndata: {json.dumps(payload, ensure_ascii=False, separators=(',', ':'))}\n\n"
+    })
 
 
 def prune_old_publications(retention_days: int = 30, now_iso: str | None = None) -> int:
@@ -325,4 +329,4 @@ def publish_domain_event_after_commit(
 
 
 def format_sse_event(event: ServerEvent) -> str:
-    return f"event: domain\ndata: {json.dumps(event, ensure_ascii=False, separators=(',', ':'))}\n\n"
+    return format_sse("domain", event)

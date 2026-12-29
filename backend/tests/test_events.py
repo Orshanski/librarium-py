@@ -2,8 +2,11 @@ import asyncio
 import json
 import sqlite3
 import threading
+from typing import Any, cast
 
 import pytest
+
+from tests._helpers.sse import FakeRequest, parse_sse
 
 # Happy-path ожидания реального пробуждения waiter'а: щедрый верхний предел, чтобы на
 # нагруженном CI-раннере таймер wait_for не истёк раньше, чем publish/close дойдёт через
@@ -492,15 +495,13 @@ def test_sse_format_uses_domain_event_name_and_json_payload():
         "event": {"type": "bookDeleted", "payload": {"bookId": 7}},
     })
 
-    assert text.startswith("event: domain\n")
     assert text.endswith("\n\n")
-    data_line = next(line for line in text.splitlines() if line.startswith("data: "))
-    assert json.loads(data_line.removeprefix("data: ")) == {
+    assert parse_sse(text) == [("domain", {
         "eventId": 3,
         "publishedAt": "2026-05-27T12:00:00Z",
         "scope": {"kind": "library"},
         "event": {"type": "bookDeleted", "payload": {"bookId": 7}},
-    }
+    })]
 
 
 def test_events_stream_requires_auth(anon_client):
@@ -517,17 +518,11 @@ def test_events_stream_sets_sse_proxy_safe_headers(monkeypatch):
         async def wait_for_publication(self, *, user_id, timeout):
             raise AssertionError("stream should stop before waiting")
 
-    class FakeRequest:
-        query_params = {}
-
-        async def is_disconnected(self):
-            return True
-
     monkeypatch.setattr(events_router, "broker", FakeBroker())
     monkeypatch.setattr(events_router, "current_publication_tail", lambda: 0)
 
     response = asyncio.run(
-        events_router.stream_events(FakeRequest(), CurrentUser(user_id=2, role="reader"))
+        events_router.stream_events(cast(Any, FakeRequest(disconnect_after=0)),CurrentUser(user_id=2, role="reader"))
     )
 
     assert response.headers["cache-control"] == "no-cache"
@@ -560,22 +555,12 @@ def test_events_stream_reads_from_since_and_then_pings(monkeypatch):
             await asyncio.sleep(0)
             raise asyncio.TimeoutError
 
-    class FakeRequest:
-        query_params = {"since": "10"}
-
-        def __init__(self):
-            self.disconnect_checks = 0
-
-        async def is_disconnected(self):
-            self.disconnect_checks += 1
-            return self.disconnect_checks > 3
-
     async def scenario():
         monkeypatch.setattr(events_router, "next_publication_after", fake_next_publication_after)
         monkeypatch.setattr(events_router, "broker", FakeBroker())
         monkeypatch.setattr(events_router, "SSE_KEEPALIVE_INTERVAL_SECONDS", 0.001)
         response = await events_router.stream_events(
-            FakeRequest(),
+            cast(Any, FakeRequest("10", disconnect_after=3)),
             CurrentUser(user_id=2, role="reader"),
         )
         iterator = response.body_iterator.__aiter__()
@@ -605,25 +590,16 @@ def test_events_stream_missing_since_starts_at_current_tail(monkeypatch):
             assert user_id == 2
             raise asyncio.TimeoutError
 
-    class FakeRequest:
-        query_params = {}
-
-        def __init__(self):
-            self.disconnect_checks = 0
-
-        async def is_disconnected(self):
-            self.disconnect_checks += 1
-            return self.disconnect_checks > 1
-
     async def scenario():
         monkeypatch.setattr(events_router, "current_publication_tail", lambda: 44)
         monkeypatch.setattr(events_router, "next_publication_after", fake_next_publication_after)
         monkeypatch.setattr(events_router, "broker", FakeBroker())
         response = await events_router.stream_events(
-            FakeRequest(),
+            cast(Any, FakeRequest(disconnect_after=1)),
             CurrentUser(user_id=2, role="reader"),
         )
         iterator = response.body_iterator.__aiter__()
+        assert await iterator.__anext__() == 'event: start\ndata: {"resumeAfterEventId":44}\n\n'
         with pytest.raises(StopAsyncIteration):
             await iterator.__anext__()
 
@@ -631,31 +607,61 @@ def test_events_stream_missing_since_starts_at_current_tail(monkeypatch):
     assert seen == [44]
 
 
+@pytest.mark.parametrize(
+    ("since", "expected"),
+    [
+        ("мусор", ["start", "domain"]),
+        # Ловят `start`, который уходит и тем, кто назвал своё место.
+        ("0", ["domain", "domain"]),
+        ("1", ["domain"]),
+    ],
+)
+def test_events_stream_names_its_position_only_to_clients_without_one(since, expected):
+    from app.auth import CurrentUser
+    from app.events import EventBroker, EventScope
+    from app.routers import events as events_router
+
+    def publish(book_id):
+        EventBroker(queue_size=2).publish_nowait(
+            scope=EventScope(kind="library"),
+            event_type="bookDeleted",
+            payload={"bookId": book_id},
+        )
+
+    async def scenario():
+        publish(1)
+        response = await events_router.stream_events(
+            cast(Any, FakeRequest(since)),
+            CurrentUser(user_id=2, role="reader"),
+        )
+        publish(2)
+        iterator = response.body_iterator.__aiter__()
+        return [str(await iterator.__anext__()) for _ in expected]
+
+    messages = parse_sse("".join(asyncio.run(scenario())))
+
+    assert [name for name, _ in messages] == expected
+    if expected[0] == "start":
+        assert messages[0][1] == {"resumeAfterEventId": 1}
+    assert messages[-1][1]["eventId"] == 2
+
+
 def test_events_stream_sends_reset_when_cursor_is_before_retained_floor(monkeypatch):
     from app.auth import CurrentUser
     from app.routers import events as events_router
-
-    class FakeRequest:
-        query_params = {"since": "4"}
-
-        async def is_disconnected(self):
-            return True
 
     async def scenario():
         monkeypatch.setattr(events_router, "current_publication_tail", lambda: 15)
         monkeypatch.setattr(events_router, "oldest_publication_id", lambda: 10)
         response = await events_router.stream_events(
-            FakeRequest(),
+            cast(Any, FakeRequest("4", disconnect_after=0)),
             CurrentUser(user_id=2, role="reader"),
         )
         iterator = response.body_iterator.__aiter__()
-        text = await iterator.__anext__()
-        assert text.startswith("event: reset\n")
-        data_line = next(line for line in text.splitlines() if line.startswith("data: "))
-        assert json.loads(data_line.removeprefix("data: ")) == {
+        assert parse_sse(str(await iterator.__anext__())) == [("reset", {
             "reason": "publication_cursor_expired",
             "resumeAfterEventId": 15,
-        }
+        })]
 
     asyncio.run(scenario())
 
@@ -684,22 +690,13 @@ def test_events_stream_rechecks_log_after_missed_notification_timeout(monkeypatc
             assert user_id == 2
             raise asyncio.TimeoutError
 
-    class FakeRequest:
-        query_params = {"since": "11"}
-
-        def __init__(self):
-            self.disconnected = False
-
-        async def is_disconnected(self):
-            return self.disconnected
-
     async def scenario():
-        request = FakeRequest()
+        request = FakeRequest("11")
         monkeypatch.setattr(events_router, "next_publication_after", fake_next_publication_after)
         monkeypatch.setattr(events_router, "broker", FakeBroker())
         monkeypatch.setattr(events_router, "SSE_KEEPALIVE_INTERVAL_SECONDS", 0.001)
         response = await events_router.stream_events(
-            request,
+            cast(Any, request),
             CurrentUser(user_id=2, role="reader"),
         )
         iterator = response.body_iterator.__aiter__()
@@ -720,16 +717,10 @@ def test_events_stream_logs_and_closes_on_malformed_publication(monkeypatch, cap
     def fake_next_publication_after(*, user_id, cursor):
         raise MalformedPublicationError("malformed SSE publication envelope")
 
-    class FakeRequest:
-        query_params = {"since": "1"}
-
-        async def is_disconnected(self):
-            return False
-
     async def scenario():
         monkeypatch.setattr(events_router, "next_publication_after", fake_next_publication_after)
         response = await events_router.stream_events(
-            FakeRequest(),
+            cast(Any, FakeRequest("1")),
             CurrentUser(user_id=2, role="reader"),
         )
         iterator = response.body_iterator.__aiter__()

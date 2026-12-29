@@ -48,7 +48,6 @@ function setOnline(value: boolean): void {
 function createDeps(overrides: Partial<AppLifecycleDeps> = {}): AppLifecycleDeps {
   return {
     window,
-    document,
     navigator,
     isProd: false,
     evictExpired: vi.fn().mockResolvedValue(0),

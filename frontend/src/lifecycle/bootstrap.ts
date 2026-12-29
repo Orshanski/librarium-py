@@ -6,6 +6,7 @@ import {
   type LocalProgress,
   type LocalSettings,
 } from "@/utils/offline-storage";
+import { onPageReturn } from "@/utils/page-return";
 import {
   pushProgressToServerCAS as defaultPushProgressToServerCAS,
   pushSettingsToServer as defaultPushSettingsToServer,
@@ -25,7 +26,6 @@ type ServiceWorkerNavigator = Navigator & {
 
 export interface AppLifecycleDeps {
   window?: LifecycleWindow;
-  document?: Document;
   navigator?: ServiceWorkerNavigator;
   isProd?: boolean;
   evictExpired?: () => Promise<number>;
@@ -50,7 +50,6 @@ export function installAppLifecycleForApp(deps: AppLifecycleDeps = {}): () => vo
   if (cleanupInstalled) return cleanupInstalled;
 
   const win = deps.window ?? globalThis;
-  const doc = deps.document ?? document;
   const nav = deps.navigator ?? navigator;
   const isProd = deps.isProd ?? import.meta.env.PROD;
   const evictExpired = deps.evictExpired ?? defaultEvictExpired;
@@ -95,15 +94,14 @@ export function installAppLifecycleForApp(deps: AppLifecycleDeps = {}): () => vo
   win.addEventListener("online", onOnline);
   cleanup.push(() => win.removeEventListener("online", onOnline));
 
-  const onVisibilityChange = async (): Promise<void> => {
-    if (doc.visibilityState !== "visible" || !nav.onLine) return;
+  const onReturn = async (): Promise<void> => {
+    if (!nav.onLine) return;
     if (!isReaderActive(win)) {
       await syncUnsyncedProgress();
     }
     await syncUnsyncedSettings();
   };
-  doc.addEventListener("visibilitychange", onVisibilityChange);
-  cleanup.push(() => doc.removeEventListener("visibilitychange", onVisibilityChange));
+  cleanup.push(onPageReturn(() => void onReturn()));
 
   const onOffline = (): void => {
     void evictExpired().catch((err) => warn("Failed to evict expired books on offline:", err));
